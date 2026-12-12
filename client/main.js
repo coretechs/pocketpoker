@@ -1,4 +1,9 @@
 // client/main.js — entry point: identity, subscriptions, timers.
+//
+// The identity (playerId, name, table, spectator flag) lives in localStorage:
+// it survives tabs, windows, and restarts, so the persisted stacks follow the
+// player. Two windows of one browser therefore share the playerId — the
+// second join replaces the first socket.
 
 import { STATE, onChange } from "./state.js";
 import { initDom, render, renderTimers } from "./render.js";
@@ -11,11 +16,11 @@ function newId () {
 }
 
 function init () {
-	STATE.playerId = sessionStorage.getItem("playerId") || newId();
-	sessionStorage.setItem("playerId", STATE.playerId);
-	STATE.playerName = sessionStorage.getItem("playerName") || "";
-	STATE.tableName = sessionStorage.getItem("tableName") || "";
-	STATE.spectator = sessionStorage.getItem("spectator") === "1";
+	STATE.playerId = localStorage.getItem("playerId") || newId();
+	localStorage.setItem("playerId", STATE.playerId);
+	STATE.playerName = localStorage.getItem("playerName") || "";
+	STATE.tableName = localStorage.getItem("tableName") || "";
+	STATE.spectator = localStorage.getItem("spectator") === "1";
 
 	initDom();
 	onChange(render);

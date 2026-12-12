@@ -31,7 +31,7 @@ async function harness () {
 	let dom = new JSDOM(HTML, { url: "http://localhost:8442/" });
 	global.window = dom.window;
 	global.document = dom.window.document;
-	global.sessionStorage = dom.window.sessionStorage;
+	global.localStorage = dom.window.localStorage;
 	fake.sent.length = 0;
 
 	let render = await import("../client/render.js?v=" + (++loadCount));
@@ -41,7 +41,7 @@ async function harness () {
 		dom: dom,
 		S: state.STATE,
 		$: id => dom.window.document.getElementById(id),
-		session: dom.window.sessionStorage
+		local: dom.window.localStorage
 	});
 }
 
@@ -111,11 +111,11 @@ test("state: snapshots, event dedupe, cap, errors, me(), clearSeat", async () =>
 	assert.equal(last.text, "⚠ not your turn");
 	assert.equal(last.kind, "error");
 
-	h.session.setItem("playerName", "You");
+	h.local.setItem("playerName", "You");
 	h.clearSeat();
 	assert.equal(S.snapshot, null);
 	assert.equal(S.playerName, "");
-	assert.equal(h.session.getItem("playerName"), null);
+	assert.equal(h.local.getItem("playerName"), null);
 });
 
 test("header: join controls, join intent, chat, leave, reconnect hint", async () => {
@@ -137,7 +137,7 @@ test("header: join controls, join intent, chat, leave, reconnect hint", async ()
 		msg: "join",
 		payload: { playerId: "you", name: "Bob", tableName: "Friday Table" }
 	} ]);
-	assert.equal(h.session.getItem("playerName"), "Bob");
+	assert.equal(h.local.getItem("playerName"), "Bob");
 
 	// seated: join controls give way to leave + chat
 	h.applyState(snap({ players: [ seat("you", "Bob"), seat("ada", "Ada") ] }));
@@ -562,7 +562,7 @@ test("spectator: the spectate intent, and the watch view without seat or cards",
 		msg: "join",
 		payload: { playerId: "you", name: "Wendy", tableName: "House Table", spectator: true }
 	} ]);
-	assert.equal(h.session.getItem("spectator"), "1", "the watch survives a reload");
+	assert.equal(h.local.getItem("spectator"), "1", "the watch survives a reload");
 
 	// a spectator snapshot: the table is there, the hand is not
 	h.applyState(snap({
@@ -616,7 +616,7 @@ test("spectator: the spectate intent, and the watch view without seat or cards",
 	h.$("leave").click();
 	await settle();
 	assert.equal(h.S.spectator, false);
-	assert.equal(h.session.getItem("spectator"), null);
+	assert.equal(h.local.getItem("spectator"), null);
 	assert.equal(h.$("spectate").hidden, false);
 	assert.equal(h.$("join").hidden, false);
 });
@@ -684,7 +684,7 @@ test("lobby: the table list drives the pre-join view", async () => {
 		msg: "join",
 		payload: { playerId: "you", name: "Bob", tableName: "High Table" }
 	});
-	assert.equal(h.session.getItem("tableName"), "High Table");
+	assert.equal(h.local.getItem("tableName"), "High Table");
 
 	// seated: the game view returns, Back to Lobby appears
 	h.applyState(snap({ table: "High Table", sb: 25, bb: 50, players: [ seat("you", "Bob"), seat("ada", "Ada") ] }));
@@ -701,7 +701,7 @@ test("lobby: the table list drives the pre-join view", async () => {
 	assert.equal(h.S.snapshot, null);
 	assert.equal(h.S.tableName, "");
 	assert.equal(h.S.playerName, "Bob");
-	assert.equal(h.session.getItem("tableName"), null);
+	assert.equal(h.local.getItem("tableName"), null);
 	assert.equal(h.$("lobby").hidden, false);
 	assert.equal(h.$("main").hidden, true);
 	assert.equal(h.$("backLobby").hidden, true);

@@ -40,6 +40,7 @@ export default defineConfig([
 			globals: {
 				io: "readonly",
 				sessionStorage: "readonly",
+				localStorage: "readonly",
 				crypto: "readonly",
 				window: "readonly",
 				document: "readonly"

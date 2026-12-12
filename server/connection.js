@@ -1,6 +1,6 @@
 // server/connection.js — session registry: playerId ↔ socket binding.
 //
-// Sessions are keyed by the stable playerId the client keeps in sessionStorage,
+// Sessions are keyed by the stable playerId the client keeps in localStorage,
 // so a reconnect resumes the same seat. The Map dedupes by playerId; grace
 // timers (armed by the handlers on disconnect) bound the registry, and their
 // deadlines (graceEndsAt) feed the admin's session view.

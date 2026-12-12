@@ -41,11 +41,11 @@ export function join () {
 
 	return intent("join", payload).then(ack => {
 		if(ack && ack.ok) {
-			sessionStorage.setItem("playerName", STATE.playerName);
-			sessionStorage.setItem("tableName", STATE.tableName);
+			localStorage.setItem("playerName", STATE.playerName);
+			localStorage.setItem("tableName", STATE.tableName);
 			// the spectator flag rides along so a reload resumes the watch
-			if(STATE.spectator) sessionStorage.setItem("spectator", "1");
-			else sessionStorage.removeItem("spectator");
+			if(STATE.spectator) localStorage.setItem("spectator", "1");
+			else localStorage.removeItem("spectator");
 		}
 		return ack;
 	});

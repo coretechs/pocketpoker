@@ -75,9 +75,9 @@ export function clearSeat () {
 	STATE.playerName = "";
 	STATE.peek = false;
 	STATE.spectator = false;
-	sessionStorage.removeItem("playerName");
-	sessionStorage.removeItem("spectator");
-	sessionStorage.removeItem("tableName");
+	localStorage.removeItem("playerName");
+	localStorage.removeItem("spectator");
+	localStorage.removeItem("tableName");
 	notify();
 }
 
@@ -87,7 +87,7 @@ export function clearTable () {
 	STATE.tableName = "";
 	STATE.peek = false;
 	STATE.spectator = false;
-	sessionStorage.removeItem("spectator");
-	sessionStorage.removeItem("tableName");
+	localStorage.removeItem("spectator");
+	localStorage.removeItem("tableName");
 	notify();
 }
