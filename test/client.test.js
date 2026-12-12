@@ -485,6 +485,42 @@ test("seats: rows, flags, classes, status, swap, reorder, removal", async () => 
 	assert.ok(Number(cd.dataset.countdown) > Date.now());
 });
 
+test("seats: the winner's box lights bold green until the round resets", async () => {
+	let h = await harness();
+	reset(h.S);
+	let list = h.$("playerList");
+	let rows = () => [ ...list.children ];
+	let result = { round: 1, board: [], rank: null, pots: [ { amount: 35, winners: [ "Ada" ] } ], winners: [ "Ada" ] };
+
+	// the showdown snapshot carries the result: Ada's box is the winner's
+	h.applyState(snap({
+		status: "showdown", result: result,
+		players: [ seat("you", "You", { folded: true }), seat("ada", "Ada") ]
+	}));
+	h.render();
+	assert.ok(rows()[1].className.includes("winner"), "the winner's box lights up");
+	let pill = rows()[1].querySelector(".winnerFlag");
+	assert.equal(pill.hidden, false);
+	assert.equal(pill.textContent, "Winner");
+	assert.equal(rows()[0].querySelector(".winnerFlag").hidden, true, "the loser stays quiet");
+	assert.ok(!rows()[0].className.includes("winner"));
+
+	// the round resets: the aged-out result stops matching and the light goes out
+	h.applyState(snap({ status: "waiting", round: 2, result: result, players: [ seat("you", "You"), seat("ada", "Ada") ] }));
+	h.render();
+	assert.ok(!rows()[1].className.includes("winner"), "the highlight clears with the round");
+	assert.equal(rows()[1].querySelector(".winnerFlag").hidden, true);
+
+	// and a fresh result lights the new winner — a split pot lights every winner
+	h.applyState(snap({
+		status: "showdown", round: 2,
+		result: { round: 2, board: [], rank: null, pots: [], winners: [ "You", "Ada" ] },
+		players: [ seat("you", "You"), seat("ada", "Ada") ]
+	}));
+	h.render();
+	assert.ok(rows()[0].className.includes("winner") && rows()[1].className.includes("winner"), "a split pot lights both winners");
+});
+
 test("seats: the ring is not re-appended when nothing moves", async () => {
 	let h = await harness();
 	reset(h.S);

@@ -128,6 +128,12 @@ status-line move, 2026-12-12.)
   the reveal — the winner's cards go to nobody but the winner (their own
   `you.hand`). `evaluateStreet`'s `live.length <= 1` branch is the single
   place the flag is set; `reset()` clears it.
+- **Winner light (2026-12-12)**: the winner's seat box lights bold green —
+  edge, name, and a "Winner" pill in the header (`.seat.winner` /
+  `.winnerFlag`) — from the result until the round resets. The client keys
+  it on `result.round === s.round`, so the aged-out result after
+  `nextRound` drops the light on its own, with no server change; split pots
+  light every winner and uncontested wins light too (the result names them).
 
 ## Gotchas worth remembering
 

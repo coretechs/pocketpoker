@@ -412,6 +412,29 @@ p {
   font-weight: bold;
 }
 
+/* the hand's winner, from the result until the round resets: the box's edge
+   and name go bold green and the header carries a Winner pill */
+.seat.winner {
+  border-color: var(--chip-green);
+  box-shadow: 0 0 0 1px var(--chip-green), var(--card-shadow);
+}
+
+.seat.winner .seatName {
+  color: var(--chip-green);
+  font-weight: bold;
+}
+
+.winnerFlag {
+  flex: 0 0 auto;
+  padding: 0 0.35rem;
+  border-radius: 0.65rem;
+  background-color: var(--chip-green);
+  color: #103310;
+  font-size: 0.65rem;
+  font-weight: bold;
+  line-height: 1.1rem;
+}
+
 .seat.offline {
   opacity: 0.6;
   font-style: italic;

@@ -364,6 +364,7 @@ function buildSeat () {
 		head = el("div", "seatHead"),
 		name = el("span", "seatName"),
 		flag = el("span", "dealerFlag", "D"),
+		winner = el("span", "winnerFlag", "Winner"),
 		blind = el("span", "blindFlag"),
 		money = el("div", "seatMoney"),
 		chips = el("span", "seatChips"),
@@ -376,15 +377,16 @@ function buildSeat () {
 
 	flag.hidden = true;
 	flag.title = "Dealer button";
+	winner.hidden = true;
 	blind.hidden = true;
 	swap.hidden = true;
 	swap.title = "Swap seats with this player";
 
-	head.append(flag, name, blind);
+	head.append(flag, name, winner, blind);
 	money.append(chips, wager, total);
 	foot.append(status, cards, swap);
 	row.append(head, money, foot);
-	return { row: row, head: head, name: name, flag: flag, blind: blind, chips: chips, wager: wager, total: total, foot: foot, status: status, cards: cards, swap: swap, cardSig: null };
+	return { row: row, head: head, name: name, flag: flag, winner: winner, blind: blind, chips: chips, wager: wager, total: total, foot: foot, status: status, cards: cards, swap: swap, cardSig: null };
 }
 
 // seat indices posting the blinds, mirroring Table.blinds() in poker.js: a
@@ -419,6 +421,12 @@ function updateSeat (refs, s, p, idx) {
 	// the hand total joins the street wager only once the two differ
 	refs.total.textContent = p.total && p.total !== p.wager ? "tot " + p.total : "";
 
+	// the winner's box lights bold green from the result until the round
+	// resets: the result's round matches the snapshot's only while it is the
+	// live one — nextRound ages it out, beginHand clears it
+	let wins = !!(s.result && s.result.round === s.round && Array.isArray(s.result.winners) && s.result.winners.includes(p.name));
+	refs.winner.hidden = !wins;
+
 	let cls = "seat";
 	if(p.id === STATE.playerId) cls += " you";
 	if(idx === s.button) cls += " dealer";
@@ -426,6 +434,7 @@ function updateSeat (refs, s, p, idx) {
 	if(p.allIn) cls += " allin";
 	if(!p.connected) cls += " offline";
 	if(s.turn === p.id) cls += " turn";
+	if(wins) cls += " winner";
 	refs.row.className = cls;
 	refs.row.dataset.seat = idx;
 
