@@ -137,6 +137,11 @@ status-line move, 2026-12-12.)
 - **Seat foot order (2026-12-12)**: the cards lead the seat's foot row
   (hard left, never shifted); the status — folded, the turn clock — and the
   swap button flow to their right.
+- **Player box side-by-side (2026-12-12)**: `#playerBox` is a flex row —
+  the hole cards hold the lower-left in a fixed 96px column
+  (`#playerCards`), the action options (`#playerButtons`, `flex: 1`, wrapping)
+  flow to their right in the same box. The wrapper row around the buttons is
+  gone; the ids the renderer and tests use are unchanged.
 
 ## Gotchas worth remembering
 

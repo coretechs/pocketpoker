@@ -612,6 +612,10 @@ test("cards: opponent backs, showdown reveals, board, pot, own hand peek", async
 	}));
 	h.render();
 
+	// the box lays its two halves side by side: cards hold the left, the
+	// options flow to their right in the same box
+	assert.deepEqual([ ...h.$("playerBox").children ].map(e => e.id), [ "playerCards", "playerButtons" ]);
+
 	// board + pot
 	assert.equal(h.$("gameCards").querySelectorAll("img").length, 3);
 	assert.equal(h.$("pot").hidden, false);

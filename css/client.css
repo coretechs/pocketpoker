@@ -448,8 +448,12 @@ p {
   margin-top: 0.5rem;
 }
 
+/* the player box is a side-by-side row: the hole cards hold the lower-left
+   of the box, the action options flow to their right in the same box */
 #playerBox {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
   min-width: 150px;
   padding: 0.4rem;
   /* the seat's dark-card language: the flat grey read like a different app
@@ -460,11 +464,13 @@ p {
   box-shadow: var(--card-shadow);
 }
 
-/* the hole cards: the box's own row, a notch shorter than the board's */
+/* the hole cards: a fixed left column, a notch shorter than the board's,
+   so the options beside them never push the cards around */
 #playerCards {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
   height: 96px;
-  margin: 0.1rem;
-  justify-content: center;
   padding: 0.3rem 0;
 }
 
@@ -474,6 +480,11 @@ p {
   flex-wrap: wrap;
   gap: 0.4rem;
   align-items: center;
+}
+
+/* the options take the box's remaining width and wrap within it */
+#playerButtons {
+  flex: 1;
 }
 
 .raiseSlider {
