@@ -74,9 +74,9 @@ These cost debugging time; don't "simplify" them away:
 - **Cross-tab identity**: moving `playerId`/`playerName` from
   `sessionStorage` to `localStorage` would make the persisted stacks work
   across tabs and browser restarts (see gotcha 7).
-- **Plan bookkeeping**: `REFACTORING_PLAN.md` is stale — its status block
-  stops at Phase 5 (85 tests) and §7 still lists raise granularity and blinds
-  as open. Worth closing out when convenient.
+- **Plan bookkeeping**: `REFACTORING_PLAN.md` status block stops at Phase 5
+  (85 tests) — all open §7 decisions are now closed. The status block itself
+  is worth a final refresh when convenient.
 - Housekeeping: `package.json` version bumped to 1.0.0 (all refactoring phases
   and UI overhaul Phases 1a–4a shipped). `serve-favicon` is a dep solely for one
   static file (fine, but could go if it ever bothers).
