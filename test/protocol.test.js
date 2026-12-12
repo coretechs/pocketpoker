@@ -20,10 +20,11 @@ const stacksDir = fs.mkdtempSync(path.join(os.tmpdir(), "pokerpoker-protocol-"))
 let bootCount = 0;
 test.after(() => fs.rmSync(stacksDir, { recursive: true, force: true }));
 
-async function boot (options, stacksPath) {
+async function boot (options, stacksPath, adminPassword) {
 	return start({
 		port: 0,
 		stacksPath: stacksPath || path.join(stacksDir, "stacks-" + (++bootCount) + ".json"),
+		adminPassword: adminPassword,
 		options: Object.assign({ turnMs: 2000, startMs: 60, resultMs: 120, graceMs: 30000 }, options)
 	});
 }
@@ -601,4 +602,71 @@ test("bust: leave and rejoin cannot start a hand with one player", async t => {
 	assert.equal(s.players[0].id, "p1");
 	assert.ok(p1.events.some(e => /Player0 is out of chips and stands/.test(e.text)), "the stand is logged");
 	assert.ok(p1.states.every(x => x.status === "waiting"), "no one-player hand was ever dealt");
+});
+
+test("admin: the gate, the live roster, and chip overrides", async t => {
+	let srv = await boot({ startMs: 5000, turnMs: 5000 }, undefined, "s3cret");
+	let p0 = await makePlayer(srv, "p0", "Player0"),
+		p1 = await makePlayer(srv, "p1", "Player1");
+
+	let ack = await p0.join();
+	assert.equal(ack.ok, true);
+	await p0.seated();
+	ack = await p1.join();
+	assert.equal(ack.ok, true);
+	await p1.seated();
+
+	// the admin page's socket: it never joins a table, it just signs in
+	let admin = await makePlayer(srv, "admin", "AdminSocket");
+	t.after(() => shutdown(srv, [p0, p1, admin]));
+
+	// gated until the right password lands
+	ack = await admin.emit("adminRoster", {});
+	assert.equal(ack.code, "not-admin");
+	ack = await admin.emit("adminLogin", { password: "nope" });
+	assert.equal(ack.code, "bad-password");
+	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 5000 });
+	assert.equal(ack.code, "not-admin");
+
+	ack = await admin.emit("adminLogin", { password: "s3cret" });
+	assert.equal(ack.ok, true);
+	assert.deepEqual(ack.players.map(p => p.id).sort(), [ "p0", "p1" ]);
+	let p0row = ack.players.find(p => p.id === "p0");
+	assert.equal(p0row.chips, 1000);
+	assert.equal(p0row.table, "House Table");
+	assert.equal(p0row.connected, true);
+
+	// the override lands live: the roster pushes, the seated snapshot syncs,
+	// the store persists it, and the table logs it
+	let pushed = new Promise(resolve => admin.socket.once("adminRoster", resolve));
+	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 2500 });
+	assert.deepEqual(ack, { ok: true, chips: 2500 });
+	let roster = await pushed;
+	assert.equal(roster.find(p => p.id === "p0").chips, 2500);
+	assert.equal(srv.stacks.get("p0"), 2500, "the override persists");
+	await p0.until(s => s.players.find(p => p.id === "p0").chips === 2500, "the snapshot syncs");
+	assert.ok(p0.events.some(e => /The admin sets Player0 to 2500 chips/.test(e.text)), "the override is logged");
+
+	// mid-hand the override still lands: the new stack shows on the felt
+	ack = await p0.emit("start", {});
+	assert.equal(ack.ok, true);
+	await p0.until(s => s.status === "inhand", "the hand runs");
+	ack = await admin.emit("adminSetChips", { playerId: "p1", chips: 5000 });
+	assert.equal(ack.ok, true);
+	await p1.until(s => s.status === "inhand" && s.players.find(p => p.id === "p1").chips === 5000, "mid-hand sync");
+
+	// joins and leaves ride the same push: p1 leaves, the roster drops them
+	let gone = new Promise(resolve => admin.socket.once("adminRoster", resolve));
+	ack = await p1.emit("leave", {});
+	assert.equal(ack.ok, true);
+	roster = await gone;
+	assert.deepEqual(roster.map(p => p.id), [ "p0" ]);
+
+	// refusals
+	ack = await admin.emit("adminSetChips", { playerId: "nobody", chips: 10 });
+	assert.equal(ack.code, "not-found");
+	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 1.5 });
+	assert.equal(ack.code, "bad-payload");
+	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: -5 });
+	assert.equal(ack.code, "bad-payload");
 });

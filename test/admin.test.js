@@ -1,0 +1,149 @@
+// test/admin.test.js — the admin back-office page under jsdom.
+//
+// The page's socket is a fake that records emitted intents and answers acks
+// from a per-test script; the DOM comes from the real html/admin.html, and
+// admin.js is re-imported fresh per test.
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { JSDOM } = require("jsdom");
+
+const HTML = fs.readFileSync(path.join(__dirname, "..", "html", "admin.html"), "utf8");
+
+// the fake socket admin.js binds to on first import
+const fake = {
+	handlers: {},
+	sent: [],
+	acks: {},              // msg → ack, or (payload) → ack
+	on (ev, fn) { fake.handlers[ev] = fn; },
+	emit (msg, payload, ack) {
+		fake.sent.push({ msg: msg, payload: payload });
+		let answer = fake.acks[msg];
+		if(typeof answer === "function") answer = answer(payload);
+		if(ack) ack(answer !== undefined ? answer : { ok: true });
+	}
+};
+global.io = () => fake;
+
+let loadCount = 0;
+
+async function harness (storedPassword) {
+	let dom = new JSDOM(HTML, { url: "http://localhost:8442/admin" });
+	global.window = dom.window;
+	global.document = dom.window.document;
+	global.sessionStorage = dom.window.sessionStorage;
+	if(storedPassword !== undefined) dom.window.sessionStorage.setItem("adminPassword", storedPassword);
+	fake.sent.length = 0;
+	fake.acks = {};
+
+	await import("../client/admin.js?v=" + (++loadCount));
+	return {
+		dom: dom,
+		$: id => dom.window.document.getElementById(id),
+		session: dom.window.sessionStorage,
+		rows: () => [ ...dom.window.document.querySelectorAll("#rosterBody tr") ]
+	};
+}
+
+const settle = () => new Promise(r => setTimeout(r, 0));
+
+// roster rows shaped like server/lobby.js roster()
+const players = [
+	{ id: "a", name: "Ann", table: "House Table", status: "waiting", chips: 1000, wager: 0, total: 0, connected: true },
+	{ id: "b", name: "Bob", table: "High Table", status: "inhand", chips: 850, wager: 50, total: 125, connected: false }
+];
+
+const cells = tr => [ ...tr.querySelectorAll("td") ].map(td => td.textContent);
+
+test("admin: the gate signs in, the roster renders, and an override goes out", async () => {
+	let h = await harness();
+	let $ = h.$;
+
+	fake.acks.adminLogin = payload => payload.password === "s3cret" ?
+		{ ok: true, players: players } :
+		{ ok: false, code: "bad-password", message: "wrong password" };
+	fake.acks.adminRoster = { ok: true, players: players };
+	fake.acks.adminSetChips = payload => payload.chips === 2500 ?
+		{ ok: true, chips: 2500 } :
+		{ ok: false, code: "bad-payload", message: "bad chips" };
+
+	// sign in through the gate
+	$("adminPassword").value = "s3cret";
+	$("adminLogin").click();
+	await settle();
+
+	assert.equal($("gate").hidden, true);
+	assert.equal($("roster").hidden, false);
+	assert.equal(h.session.getItem("adminPassword"), "s3cret", "the password is stored for the next socket");
+
+	// the roster renders as keyed rows: dot, name, table, status, chips, bet
+	let rows = h.rows();
+	assert.equal(rows.length, 2);
+	assert.deepEqual(cells(rows[0]).slice(0, 6), [ "●", "Ann", "House Table", "waiting", "1000", "" ]);
+	assert.deepEqual(cells(rows[1]).slice(0, 6), [ "○", "Bob", "High Table", "in hand", "850", "bet 50" ]);
+	assert.equal(rows[0].querySelector("td").className, "on");
+	assert.equal(rows[1].querySelector("td").className, "off");
+
+	// a server push updates the rows in place, and a leaver's row drops
+	fake.handlers.adminRoster([ players[0], Object.assign({}, players[1], { chips: 900 }) ]);
+	assert.equal(h.rows()[1].querySelectorAll("td")[4].textContent, "900");
+	fake.handlers.adminRoster([ players[0] ]);
+	assert.equal(h.rows().length, 1, "the leaver's row is gone");
+
+	// a bad input never leaves the page
+	let input = h.rows()[0].querySelector("input");
+	input.value = "-5";
+	h.rows()[0].querySelector("button").click();
+	await settle();
+	assert.equal(fake.sent.some(x => x.msg === "adminSetChips"), false);
+	assert.match($("rosterMsg").textContent, /whole number/);
+
+	// the override: type a stack, press Set
+	input.value = "2500";
+	h.rows()[0].querySelector("button").click();
+	await settle();
+
+	let set = fake.sent.find(x => x.msg === "adminSetChips");
+	assert.deepEqual(set.payload, { playerId: "a", chips: 2500 });
+	assert.equal($("rosterMsg").textContent, "Ann set to 2500 chips");
+	assert.equal(input.value, "", "the input clears after a set");
+
+	// a reconnect re-signs the stored password automatically
+	fake.sent.length = 0;
+	fake.handlers.connect();
+	await settle();
+	assert.deepEqual(fake.sent.find(x => x.msg === "adminLogin").payload, { password: "s3cret" });
+});
+
+test("admin: refusals surface at the gate, and a lost session returns there", async () => {
+	let h = await harness();
+	let $ = h.$;
+
+	// a wrong password keeps the gate, and nothing is stored
+	fake.acks.adminLogin = { ok: false, code: "bad-password", message: "wrong password" };
+	$("adminPassword").value = "nope";
+	$("adminLogin").click();
+	await settle();
+	assert.equal($("gate").hidden, false, "the gate stays");
+	assert.equal($("gateMsg").textContent, "⚠ wrong password");
+	assert.equal(h.session.getItem("adminPassword"), null);
+
+	// signed in off the login ack; then the server says not-admin: back to the gate
+	let h2 = await harness();
+	fake.acks.adminLogin = { ok: true, players: players };
+	fake.acks.adminSetChips = { ok: false, code: "not-admin", message: "this socket has not signed in" };
+	h2.$("adminPassword").value = "s3cret";
+	h2.$("adminLogin").click();
+	await settle();
+	assert.equal(h2.$("gate").hidden, true);
+	assert.equal(h2.rows().length, 2, "the roster came with the login ack");
+
+	h2.rows()[0].querySelector("input").value = "10";
+	h2.rows()[0].querySelector("button").click();
+	await settle();
+	assert.equal(h2.$("gate").hidden, false, "the gate returns");
+	assert.equal(h2.$("roster").hidden, true);
+	assert.equal(h2.$("gateMsg").textContent, "⚠ session lost — sign in again");
+});

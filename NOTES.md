@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-codebase audit, 2026-12-12.)
+admin back office, 2026-12-12.)
 
 ## Where things stand
 
@@ -19,7 +19,17 @@ codebase audit, 2026-12-12.)
   board cards with drop shadows, chip-like gold pot plaque, and poker-style
   3D action buttons (red Fold, blue Call / green Check, gold Raise, dark
   All-in) with hover/active/disabled states. Pure CSS; HTML/JS unchanged.
-- **127 tests, lint clean.** `npm test` (node --test), `npm run lint`,
+- **Admin back office (2026-12-12)**: `/admin` (linked in the header) is a
+  standalone password-protected page beside the game — the live roster of
+  every seated player across the tables, with real-time chip overrides.
+  `server/admin.js` gates a small sibling protocol over the same socket bus
+  (`adminLogin` / `adminRoster` / `adminSetChips`); `Lobby.roster()` and
+  `Lobby.setChips()` do the work. An override is the new settled truth: it
+  persists to the stacks file, logs to the table, and syncs every snapshot,
+  so the felt shows it mid-hand. The password comes from `ADMIN_PASSWORD`
+  (default `admin`); the roster is pushed after overrides and registry
+  changes, and the page polls every two seconds.
+- **132 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
 - **Seat boxes (2026-12-12)**: the ring seats went from one-line bars to
   compact three-row boxes — identity (disc/pill/name), money (stack, street
@@ -83,6 +93,13 @@ These cost debugging time; don't "simplify" them away:
    And `joinPlayer` refuses a seated rename onto another player's name:
    the engine's blinds eviction leaves *by name*, so two players under one
    name would evict the wrong seat.
+9. **`close()` halts the lobby**: `srv.close()` runs `Lobby.halt()` (every
+   room's start/turn/result timers) and `Sessions.clearGrace()` (every
+   grace timer). Left running, a shut-down room keeps cycling hands —
+   deal, timeout, payout — and rewrites the stacks file behind the closed
+   door. The protocol suite deletes its tmp stacks dir after the last test,
+   so the stray write surfaced as an ENOENT uncaughtException attributed to
+   an unrelated, long-finished test. Don't move the halt out of `close()`.
 
 ## Next-time candidates
 

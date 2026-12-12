@@ -18,6 +18,11 @@ to the multi-table view. The dealer (button holder) starts each hand, or the
 table auto-starts after a grace period. Blinds default to 10/25 and are
 configurable per table; buy-ins are 1000 chips.
 
+`/admin` (linked in the header) is the password-protected back office: the
+live roster of every seated player with chip counts, and real-time chip
+overrides per player. The password comes from `ADMIN_PASSWORD` (default
+`admin`): `ADMIN_PASSWORD=s3cret npm start`.
+
 ## Test & lint
 
 ```sh
@@ -41,12 +46,14 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   ├── lobby.js           table registry, room lifecycle, timers, snapshots
 │   ├── connection.js      socket ↔ player sessions, reconnect, grace period
 │   ├── stacks.js          chip-stack persistence (flat JSON of settled stacks)
-│   └── handlers.js        protocol v1: validated handlers, one per message
+│   ├── handlers.js        protocol v1: validated handlers, one per message
+│   └── admin.js           admin back office: password gate, roster, chip overrides
 ├── client/
 │   ├── main.js            entry: identity, subscriptions, timer tick
 │   ├── state.js           the latest snapshot + event log
 │   ├── render.js          render(state): signature-keyed DOM updates, no logic
-│   └── actions.js         user intents → socket.emit, ack failures → log
+│   ├── actions.js         user intents → socket.emit, ack failures → log
+│   └── admin.js           the /admin page: gate, keyed roster rows, overrides
 ├── test/
 │   ├── evaluator.test.js  hand ranking units
 │   ├── betting.test.js    turn order, min-raises, short shoves units
@@ -58,8 +65,10 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   ├── persistence.test.js stacks surviving server restarts, over sockets
 │   ├── simulation.test.js 300-round property sims (chip conservation, valid pots)
 │   ├── protocol.test.js   socket-level integration against a booted server
-│   └── client.test.js     client modules under jsdom
-└── html/index.html        the page; css/ + images/ are served as-is
+│   ├── client.test.js     client modules under jsdom
+│   └── admin.test.js      the /admin page under jsdom
+└── html/                  index.html (the page) + admin.html (back office);
+                           css/ + images/ are served as-is
 ```
 
 Design rules:
@@ -128,6 +137,27 @@ the socket.io ack.
 | `not-your-turn` / `no-hand` / `rejected` | `action` refusals (engine rejected the wager) |
 | `swap-failed` | `sit` could not complete the swap |
 | `replaced` | *(error event)* the same playerId connected from another socket |
+| `bad-password` / `not-admin` | admin protocol: wrong password, or a socket that never signed in |
+| `not-found` | admin `setChips`: no seated player under that id |
+
+### Admin back office
+
+`/admin` is a standalone page beside the game. It speaks a small sibling
+protocol over the same socket bus, gated by the admin password
+(`ADMIN_PASSWORD` env, default `admin`):
+
+| message        | payload                | notes |
+|----------------|------------------------|-------|
+| `adminLogin`   | `{ password }`         | marks the socket as admin; the ack carries the roster |
+| `adminRoster`  | `{}`                   | `{ ok, players }` — every seated player across the tables: `{ id, name, table, status, chips, wager, total, connected }` |
+| `adminSetChips`| `{ playerId, chips }`  | overrides a seated player's stack (whole chips ≥ 0), mid-hand or between |
+
+The override is the new settled truth: it persists to the stacks file, logs
+to the table ("The admin sets X to N chips"), and syncs every snapshot, so
+the felt shows it immediately. A short stack stands at the next hand start,
+as always. The server pushes the roster to admin sockets after overrides and
+whenever the table registry changes; the page also polls every two seconds.
+Spectators hold no chips and stay off the roster.
 
 ## Room options
 

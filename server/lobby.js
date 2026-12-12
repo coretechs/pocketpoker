@@ -526,6 +526,12 @@ class Lobby {
 		this.broadcastTables();
 	}
 
+	// stop the world: every room's timers die with the server, so a closed
+	// lobby never cycles a hand — or writes the stacks file — on its own
+	halt () {
+		for(let room of this.rooms.values()) room.clearTimers();
+	}
+
 	list () {
 		return [ ...this.rooms.values() ].map(r => ({
 			name: r.name,
@@ -536,9 +542,53 @@ class Lobby {
 		}));
 	}
 
-	// push the table registry to every socket watching the lobby
+	// the admin roster: every seated player across the tables with their live
+	// chips and connection flag. Spectators hold no chips and stay off the list.
+	roster () {
+		let out = [];
+		for(let room of this.rooms.values()) {
+			for(let p of room.table.players) {
+				out.push({
+					id: p.id,
+					name: p.name,
+					table: room.name,
+					status: room.status,
+					chips: p.chips,
+					wager: p.wager,
+					total: p.total,
+					connected: room.isConnected(p.id)
+				});
+			}
+		}
+		return out;
+	}
+
+	// admin override: set a seated player's stack to `chips`, right now —
+	// mid-hand or between. The value persists to the stacks file (the admin's
+	// word is the new settled truth), the table logs it, and every snapshot
+	// syncs so the felt shows the change immediately.
+	setChips (playerId, chips) {
+		if(typeof playerId !== "string" || !playerId.trim()) return err("bad-payload", "playerId is required");
+		if(!Number.isInteger(chips) || chips < 0) return err("bad-payload", "chips must be a whole number of at least 0");
+
+		for(let room of this.rooms.values()) {
+			let p = room.table.getPlayer(playerId.trim());
+			if(!p) continue;
+
+			p.chips = chips;
+			if(this.deps.stacks && this.deps.stacks.set(p.id, chips)) this.deps.stacks.save();
+			room.logLine("The admin sets " + p.name + " to " + chips + " chips", "info");
+			room.sync();
+			return { ok: true, chips: chips };
+		}
+		return err("not-found", "no such player at any table");
+	}
+
+	// push the table registry to every socket watching the lobby; the admin
+	// back office (deps.adminSync, wired by server.js) rides along
 	broadcastTables () {
 		this.deps.io.emit("tables", this.list());
+		if(this.deps.adminSync) this.deps.adminSync();
 	}
 }
 

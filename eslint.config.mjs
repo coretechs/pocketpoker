@@ -9,6 +9,7 @@ export default defineConfig([
 			globals: {
 				console: "readonly",
 				process: "readonly",
+				Buffer: "readonly",
 				require: "readonly",
 				setTimeout: "readonly",
 				setInterval: "readonly",

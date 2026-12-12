@@ -1,0 +1,92 @@
+/* the admin back office: the game's monospace-on-black look, a header bar,
+   and one roster table with per-row chip overrides */
+
+body {
+  color: white;
+  background-color: #000000;
+  font-family: monospace, "Courier New", Courier;
+  font-size: 1rem;
+  margin: 0;
+  padding: 0 0.5rem 0.5rem;
+}
+
+#adminHeader {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.3rem 0.5rem;
+  margin: 0 -0.5rem 0.6rem;
+  background-color: #111111;
+}
+
+#adminHeader h1 {
+  font-size: 1.2rem;
+  margin: 0.2rem 0;
+}
+
+#adminHeader a {
+  color: #99ff99;
+}
+
+input {
+  color: white;
+  background-color: #333333;
+  border-radius: 2px;
+  border: none;
+  min-height: 1.8rem;
+}
+
+input[type="number"] {
+  width: 6rem;
+}
+
+button {
+  min-height: 2rem;
+  font-weight: bold;
+}
+
+#gate .row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+#gate label {
+  width: auto;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  max-width: 60rem;
+}
+
+th, td {
+  text-align: left;
+  padding: 0.25rem 0.6rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+th {
+  color: #aaaaaa;
+  font-weight: normal;
+  font-size: 0.85rem;
+}
+
+/* the connection dot: live green, lapsed grey */
+td.on { color: #66dd66; }
+td.off { color: #777777; }
+
+td:nth-child(5) {                    /* chips */
+  color: #99ff99;
+  font-weight: bold;
+}
+
+td:nth-child(6) {                    /* street wager */
+  color: #ffdd44;
+}
+
+.msg {
+  color: #aaaaaa;
+  font-size: 0.85rem;
+}

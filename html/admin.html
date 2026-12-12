@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Pocket Poker — Admin</title>
+<meta name="description" content="Admin back office for Pocket Poker: the live player roster and chip overrides.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="content-type" content="text/html; charset=UTF-8">
+<link href="/css/admin.css" rel="stylesheet">
+<script src="/socket.io/socket.io.js"></script>
+<script type="module" src="/client/admin.js"></script>
+</head>
+<body>
+<div id="adminHeader">
+	<h1>Pocket Poker — Admin</h1>
+	<a href="/">← Back to the tables</a>
+</div>
+<div id="gate">
+	<div class="row">
+		<label for="adminPassword">Password:</label>
+		<input type="password" id="adminPassword" autocomplete="current-password" />
+		<button id="adminLogin">Sign in</button>
+		<span id="gateMsg" class="msg"></span>
+	</div>
+</div>
+<div id="roster" hidden>
+	<table>
+		<thead>
+			<tr><th></th><th>Player</th><th>Table</th><th>Status</th><th>Chips</th><th>Bet</th><th>New chips</th><th></th></tr>
+		</thead>
+		<tbody id="rosterBody"></tbody>
+	</table>
+	<p id="rosterMsg" class="msg"></p>
+</div>
+</body>
+</html>

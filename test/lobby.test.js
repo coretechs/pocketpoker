@@ -245,3 +245,56 @@ test("lobby: a seated player cannot rename onto another name", () => {
 	assert.ok(room.joinPlayer("a", "Alice"), "a free name renames fine");
 	assert.equal(room.table.getPlayer("a").name, "Alice");
 });
+
+test("lobby: the admin roster lists every seated player across the tables", () => {
+	let lobby = fakeLobby();
+	lobby.getOrCreate("House").joinPlayer("a", "Ann");
+	lobby.getOrCreate("House").joinPlayer("b", "Bob");
+	lobby.getOrCreate("High").joinPlayer("c", "Cy");
+	lobby.deps.sessions.bind("a", "Ann", "sock-a", "House", "player");
+
+	let roster = lobby.roster();
+	assert.equal(roster.length, 3);
+
+	let ann = roster.find(p => p.id === "a");
+	assert.deepEqual(
+		{ table: ann.table, status: ann.status, chips: ann.chips, wager: ann.wager, connected: ann.connected },
+		{ table: "House", status: "waiting", chips: 1000, wager: 0, connected: true });
+	assert.equal(roster.find(p => p.id === "b").connected, false, "an unbound session reads as disconnected");
+	assert.equal(roster.find(p => p.id === "c").table, "High");
+});
+
+test("lobby: setChips overrides the stack, persists it, and logs the table", () => {
+	let saved = new Map([ [ "a", 1000 ] ]),
+		saves = 0;
+	let lobby = new Lobby({
+		io: fakeIo(),
+		sessions: new Sessions(),
+		stacks: {
+			get: id => saved.get(id),
+			set: ( id, v ) => { if(saved.get(id) === v) return false; saved.set(id, v); return true; },
+			save: () => saves++
+		},
+		options: Object.assign({}, DEFAULTS)
+	});
+	let room = lobby.getOrCreate("House Table");
+	room.joinPlayer("a", "Ann");
+	room.joinPlayer("b", "Bob");
+
+	assert.deepEqual(lobby.setChips("a", 2500), { ok: true, chips: 2500 });
+	assert.equal(room.table.getPlayer("a").chips, 2500, "the seat carries the new stack");
+	assert.equal(saved.get("a"), 2500, "the override persists");
+	assert.equal(saves, 1, "and is flushed");
+	assert.ok(room.log.some(l => /The admin sets Ann to 2500 chips/.test(l.text)), "the table logs the override");
+
+	// the same value again costs the file nothing
+	lobby.setChips("a", 2500);
+	assert.equal(saves, 1);
+
+	// refusals
+	assert.equal(lobby.setChips("nobody", 10).code, "not-found");
+	assert.equal(lobby.setChips("", 10).code, "bad-payload");
+	assert.equal(lobby.setChips("a", 1.5).code, "bad-payload");
+	assert.equal(lobby.setChips("a", -1).code, "bad-payload");
+	assert.equal(lobby.setChips("a", undefined).code, "bad-payload");
+});
