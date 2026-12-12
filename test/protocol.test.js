@@ -20,11 +20,12 @@ const stacksDir = fs.mkdtempSync(path.join(os.tmpdir(), "pokerpoker-protocol-"))
 let bootCount = 0;
 test.after(() => fs.rmSync(stacksDir, { recursive: true, force: true }));
 
-async function boot (options, stacksPath, adminPassword) {
+async function boot (options, stacksPath, adminPassword, adminThrottle) {
 	return start({
 		port: 0,
 		stacksPath: stacksPath || path.join(stacksDir, "stacks-" + (++bootCount) + ".json"),
 		adminPassword: adminPassword,
+		adminThrottle: adminThrottle,
 		options: Object.assign({ turnMs: 2000, startMs: 60, resultMs: 120, graceMs: 30000 }, options)
 	});
 }
@@ -732,6 +733,31 @@ test("admin: the gate, the live roster, and chip overrides", async t => {
 	assert.equal(ack.code, "bad-payload");
 	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: -5 });
 	assert.equal(ack.code, "bad-payload");
+});
+
+test("admin: the login gate throttles repeated wrong passwords", async t => {
+	// a short lock keeps the test quick: three failures lock for 200ms
+	let srv = await boot({}, undefined, "s3cret", { maxFails: 3, lockMs: 200 });
+	let admin = await makePlayer(srv, "admin", "AdminSocket");
+	t.after(() => shutdown(srv, [admin]));
+
+	for(let i = 0; i < 3; i++) {
+		let ack = await admin.emit("adminLogin", { password: "nope" });
+		assert.equal(ack.code, "bad-password");
+	}
+
+	// the lock answers before the password is read: even the right one waits,
+	// and the socket stays out of the gated messages
+	let ack = await admin.emit("adminLogin", { password: "s3cret" });
+	assert.equal(ack.code, "locked");
+	assert.match(ack.message, /try again in/);
+	ack = await admin.emit("adminRoster", {});
+	assert.equal(ack.code, "not-admin");
+
+	// and when the lock lifts, the right password signs in
+	await sleep(250);
+	ack = await admin.emit("adminLogin", { password: "s3cret" });
+	assert.equal(ack.ok, true);
 });
 
 test("admin: stands, tables, broadcasts, sessions, and sign-out", async t => {

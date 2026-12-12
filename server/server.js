@@ -41,7 +41,7 @@ function buildApp () {
 	return app;
 }
 
-function start ({ port = process.env.PORT || 8442, options = {}, stacksPath = path.join(ROOT, "stacks.json"), adminPassword } = {}) {
+function start ({ port = process.env.PORT || 8442, options = {}, stacksPath = path.join(ROOT, "stacks.json"), adminPassword, adminThrottle } = {}) {
 	let app = buildApp(),
 		server = http.createServer(app),
 		io = socketio(server, { cors: { origin: "*" } }),
@@ -53,7 +53,7 @@ function start ({ port = process.env.PORT || 8442, options = {}, stacksPath = pa
 	if(!adminPw) console.warn('[admin] ADMIN_PASSWORD is not set — the default "' + DEFAULT_PASSWORD + '" is in effect; set it for anything beyond localhost');
 
 	wire(io, lobby, sessions, lobby.deps.options);
-	let admin = wireAdmin(io, lobby, sessions, adminPw);
+	let admin = wireAdmin(io, lobby, sessions, adminPw, adminThrottle);
 	lobby.deps.adminSync = admin.push;
 
 	return new Promise(resolve => {

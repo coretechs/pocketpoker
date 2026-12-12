@@ -10,10 +10,16 @@
 // session registry with its grace countdowns, and adminLogout signs out.
 // The password comes from ADMIN_PASSWORD (default "admin"); the roster and
 // the table registry are pushed after mutations and polled by the page.
+// Wrong passwords are throttled per address: maxFails (default 5) lock the
+// address out for lockMs (default 30s), doubling with every failed round.
 
 const crypto = require("node:crypto");
 
 const DEFAULT_PASSWORD = "admin";
+
+// the login throttle's defaults
+const LOGIN_MAX_FAILS = 5;
+const LOGIN_LOCK_MS = 30000;
 
 // constant-time compare: the length check keeps timingSafeEqual happy
 function samePassword (a, b) {
@@ -30,11 +36,30 @@ function done (ack, data) {
 	if(typeof ack === "function") ack(data);
 }
 
-function wireAdmin (io, lobby, sessions, password) {
+function wireAdmin (io, lobby, sessions, password, throttle) {
 	password = password || DEFAULT_PASSWORD;
+
+	let maxFails = (throttle && throttle.maxFails) || LOGIN_MAX_FAILS,
+		lockMs = (throttle && throttle.lockMs) || LOGIN_LOCK_MS;
 
 	// the sockets that signed in with the right password
 	let admins = new Set();
+
+	// wrong-password memory, keyed by address: the consecutive fails, and the
+	// deadline of the lockout they earned. A success clears the entry; the
+	// fails survive a disconnect — reconnecting from the same address keeps
+	// the streak, which is the point of the throttle
+	let lockouts = new Map();
+
+	let addressOf = socket => socket.handshake.address || socket.id;
+
+	let noteFail = address => {
+		let info = lockouts.get(address) || { fails: 0, lockedUntil: 0 };
+		info.fails++;
+		// the lockout doubles with every failed round of maxFails
+		if(info.fails >= maxFails) info.lockedUntil = Date.now() + lockMs * 2 ** (Math.ceil(info.fails / maxFails) - 1);
+		lockouts.set(address, info);
+	};
 
 	// push the roster and the table registry to every signed-in admin socket
 	let push = () => {
@@ -66,11 +91,25 @@ function wireAdmin (io, lobby, sessions, password) {
 		};
 
 		socket.on("adminLogin", (payload, ack) => {
+			let address = addressOf(socket),
+				info = lockouts.get(address);
+
+			// locked out: the deadline answers before the password is read,
+			// so even the right one waits
+			if(info && info.lockedUntil > Date.now()) {
+				let secs = Math.ceil((info.lockedUntil - Date.now()) / 1000);
+				return fail(socket, ack, "locked", "too many failed attempts — try again in " + secs + "s");
+			}
+
 			if(payload && typeof payload.password === "string" && samePassword(payload.password, password)) {
 				admins.add(socket.id);
+				lockouts.delete(address);
 				done(ack, { ok: true, players: lobby.roster() });
 			}
-			else fail(socket, ack, "bad-password", "wrong password");
+			else {
+				noteFail(address);
+				fail(socket, ack, "bad-password", "wrong password");
+			}
 		});
 
 		socket.on("adminLogout", (payload, ack) => {
@@ -124,4 +163,4 @@ function wireAdmin (io, lobby, sessions, password) {
 	return { push: push };
 }
 
-module.exports = { wireAdmin: wireAdmin, DEFAULT_PASSWORD: DEFAULT_PASSWORD };
+module.exports = { wireAdmin: wireAdmin, DEFAULT_PASSWORD: DEFAULT_PASSWORD, LOGIN_MAX_FAILS: LOGIN_MAX_FAILS, LOGIN_LOCK_MS: LOGIN_LOCK_MS };
