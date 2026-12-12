@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-admin back office and the first two backlog items, 2026-12-12.)
+UI cleanup backlog shipped in full, 2026-12-12.)
 
 ## Where things stand
 
@@ -41,7 +41,7 @@ admin back office and the first two backlog items, 2026-12-12.)
   Fold/All-in rules — that re-emits `join`, the plain re-seat; short of the
   big blind it's a hint spelling out the gap instead. An admin top-up
   syncs the view live (`setChips` → `sync`).
-- **143 tests, lint clean.** `npm test` (node --test), `npm run lint`,
+- **145 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
 - **Seat boxes (2026-12-12)**: the ring seats went from one-line bars to
   compact three-row boxes — identity (disc/pill/name), money (stack, street
@@ -97,6 +97,20 @@ admin back office and the first two backlog items, 2026-12-12.)
   `not-seated`; and a stand now always converges the stacks file — `standUp`
   saves even when the value never changed since the join wrote the buy-in to
   memory (the repro: join, grace-stand, file still `{}`).
+- **UI cleanup backlog: all fourteen items shipped (2026-12-12).** The action
+  buttons carry role classes instead of positional selectors; `css/base.css`
+  (linked first from both pages) carries the shared shell and the design
+  tokens; `client.css` is re-sectioned functionally; the seat ring is the
+  felt's own absolute footprint inside `#main` instead of the −17.2rem
+  magic-number lift — and its transparent body passes clicks through, which
+  also un-blocked the dealer's Start button; card backs carry a `cardBack`
+  class; the player box joined the seats' dark-card language; the log
+  scrolls; the lobby Join and the seat swap share a quiet `.btnQuiet` tier;
+  `:focus-visible` rings, a `prefers-reduced-motion` guard, `role="timer"`
+  countdowns; and below 600px the ring becomes a vertical seat list with a
+  wrapping header. The pure refactors were verified pixel-identical and the
+  visible ones against a geometry probe (no horizontal overflow at 1280,
+  800, or 390px, a full nine-seat ring included).
 
 ## Gotchas worth remembering
 
@@ -161,6 +175,17 @@ These cost debugging time; don't "simplify" them away:
     (`nextHand` after `resultMs`, which sets `waiting` first). The protocol
     test waits on `x.stood`, so keep the push in `Lobby.stand` and don't
     expect the view on the first frame.
+11. **The seat ring rides the felt**: `#playerList` is `position: absolute;
+    inset: 0 1.5rem` inside `#main` with `pointer-events: none` — the seats
+    carry `auto`. Anything new parked in the ring must re-enable pointer
+    events or it will be unclickable. The 1.5rem side inset absorbs the side
+    seats' overhang (they centre on the rim points); without it a full ring
+    pushes past the viewport horizontally. The nth-child slot table has two
+    double-matches — child 6 and child 8 each hit a `4n` *and* a `12n` rule,
+    the later `12n` one wins (the right-middle seat rides at 50%, the
+    left-middle at 30%) — which is why the right-side seats can touch each
+    other at nine players. Below 600px, `.seat:nth-child(n)` (same
+    specificity, later in the file) unpins the ring into the vertical list.
 
 ## Next-time candidates
 
@@ -192,99 +217,51 @@ These cost debugging time; don't "simplify" them away:
   and UI overhaul Phases 1a–4a shipped). The favicon is now a real chip icon
   (`images/favicon.ico`, linked from both pages); `serve-favicon` stays for
   the bare `/favicon.ico` requests browsers make.
-- **UI overhaul Phase 5**: polish and responsiveness — mobile-friendly layout,
-  color scheme refinement, animations for dealing/betting, accessibility.
-  The audit of 2026-12-12 turned this into the concrete backlog below.
+- **UI overhaul Phase 5**: ~~polish and responsiveness~~ — done, absorbed
+  into the UI cleanup backlog below (the audit of 2026-12-12 turned it into
+  the concrete items, and all shipped).
 - ~~**Outdated packages**~~ — done: eslint 10 (flat config) and express 5
   are in `package.json`, tests and lint green. Watch express 5's API
   changes (path-to-regexp v8: `*` routes need a name, e.g. `/*splat`) if
   new routes are ever added.
 
-### UI cleanup backlog (from the 2026-12-12 audit)
+### ~~UI cleanup backlog (from the 2026-12-12 audit)~~ — all fourteen shipped (2026-12-12)
 
-Suggested order: A1 → A4 → A2 → B6, then the rest. Items 1–4 are pure
-refactors with no visual change (verify by screenshot diff); 5–8 are small
-fixes; C and D are the visible-polish phase.
+- **A. Code organization** — the action buttons carry role classes
+  (`btnFold`/`btnCall`/`btnCheck`/`btnPreset`/`btnRaise`/`btnAllin`/
+  `sitDown`, plus `rosterChips`/`rosterBet`/`sessionHeld` on the admin's
+  colour cells): every `nth-child` and `:has()` positional rule is gone, and
+  the Check-vs-Call guesswork with it. `css/base.css` (linked first from
+  both pages) carries the shared shell — body/input/button, `[hidden]` — and
+  the design tokens (`--chip-green`, `--wager-gold`, `--accent`,
+  `--status-grey`, `--felt`, the gold plate and green faces, the
+  `--card-*` dark-card language). `client.css` is re-sectioned functionally
+  (shell · header · lobby · felt & cards · seat ring · player box & actions ·
+  log & chat · responsive), and the dead declarations went (the doubled
+  card-row height, `label`'s float-era `float: left`).
+- **B. Layout robustness** — the seat ring is the felt's own footprint:
+  `#playerList` sits absolutely inside `#main` (see gotcha 11) instead of
+  guessing the felt's height with the `min-height: 17rem` / `margin-top:
+  -17.2rem` pair, and its transparent body passes clicks through — the
+  dealer's Start button, which the ring used to cover, is clickable again.
+  Card backs carry a `cardBack` class from `cardImg()`; the
+  `img[src$="b1fv.png"]` filename coupling is gone.
+- **C. Visual consistency** — `#playerBox` joined the seats' dark-card
+  look (`--card-face`/`--card-edge`/`--card-shadow`) instead of the flat
+  `#999999`; `#messages` scrolls (`overflow-y: auto`, newest on top) instead
+  of silently clipping; the lobby Join and the seat `⇄` swap share a
+  `.btnQuiet` utility tier under the poker buttons.
+- **D. Responsive & accessibility** — `:focus-visible` rings on the action
+  buttons and the `.btnQuiet`s; `prefers-reduced-motion: reduce` silences
+  the card fade; the countdowns are `role="timer"` with real `aria-label`s
+  ("Time left to act", "Time until the hand starts"); and below 600px the
+  ring drops out of the absolute scheme into a vertical seat list — the
+  header row wraps too, which is what was actually pushing past the
+  viewport on a phone (nothing overflows at 390px now, nine seats included).
 
-**A. Code organization (CSS/JS structure)**
-
-1. **Replace positional button selectors with classes** — the biggest one.
-   `client.css` styles the action buttons entirely by position
-   (`#playerButtons button:nth-child(2)`, `:nth-last-child(2)`,
-   `:first-child`, `:last-child`), with a long comment apologizing for it.
-   `actionButton()` in `client/render.js` creates classless buttons. Give it
-   a class parameter (`actionButton(text, fn, "fold")` → `.btnFold`,
-   `.btnCall`, `.btnPreset`, `.btnAllin`, …) and delete every `nth-child`
-   rule. Same fix in `admin.css`: `#rosterBody td:nth-child(5)` etc.
-   color cells by position.
-2. **Split the shared base out of the two stylesheets** — `client.css` and
-   `admin.css` duplicate the `body`, `input`, and `button` rules
-   (monospace-on-black look). Extract a small `css/base.css` linked from
-   both pages, leaving each page file page-specific.
-3. **Retire the phase-marker comments and re-section `client.css`** —
-   `/* --- rebuilt client (phase 4) --- */` and `/* --- poker action
-   buttons (phase 4a) --- */` are history, not structure. Rename sections
-   functionally: *base*, *header*, *felt & cards*, *seat ring*,
-   *action buttons*, *lobby*, *log & chat*, *responsive*. 628 lines in one
-   file is fine if the sections are honest.
-4. **Introduce design tokens (`:root` custom properties)** — the accent
-   colors are hardcoded and duplicated across `client.css` (`.seatChips`
-   `#99ff99`, `.seatWager` `#ffdd44`, `skyblue`, `orangered`), `admin.css`
-   (the same `#99ff99`/`#ffdd44`/`#aaaaaa`), and the `KIND_CLASS` log
-   colors in `render.js`. Tokens (`--chip-green`, `--wager-gold`,
-   `--accent`, `--felt-*`, …) consumed by both stylesheets make the
-   admin page and the game consistent by construction.
-5. **Fix the small dead/conflicting declarations** —
-   `#gameCards, #playerCards { height: 96px }` is immediately overridden by
-   `#gameCards { height: 8.2rem }` a few lines down; the first rule's
-   height only meaningfully applies to `#playerCards`. Also
-   `label { float: left }` is a float-era leftover that could fold into the
-   flex rows.
-
-**B. Layout robustness**
-
-6. **Decouple the seat ring from the felt's magic-number lift** —
-   `#playerList { min-height: 17rem; margin-top: -17.2rem }` pins the ring
-   over `#main` by matching two hand-tuned numbers (comments document the
-   −17.2 vs 17 mismatch); any felt height change breaks it silently. Make
-   `#playerList` absolutely positioned inside `#main` (which is
-   `position: relative` already) so the ring sizes to the felt instead of
-   guessing it.
-7. ~~**Handle the >12-seat overlap**~~ — done (2026-12-12): tables cap at
-   nine seats (`MAX_PLAYERS` in `server/lobby.js`); the join handler refuses
-   a tenth fresh joiner with `table-full`, the registry carries `max`, and
-   the lobby row shows "full" with a disabled Join button. The ring's slots
-   10–12 are now spare room, not a bug.
-8. **Card-back styling via attribute selector** — `img[src$="b1fv.png"]`
-   couples style to the filename. `cardImg()` already knows when it draws a
-   back; give it a `cardBack` class and drop the `[src$=]` rule.
-
-**C. Visual consistency**
-
-9. **Reconcile `#playerBox` with the palette** — flat `#999999` gray
-   against dark translucent seats, green felt, and the gold pot plaque: the
-   one element that reads like a different app. Restyle it as a dark card
-   like `.seat`, keeping gold/skyblue for identity.
-10. **Give the log panel real behavior** — `#messages` is `height: 25vh;
-    overflow: hidden`, so entries are silently clipped with no way to
-    scroll. `overflow-y: auto` with the newest on top (already the render
-    order), or an explicit "N more lines above" affordance.
-11. **Unify the small buttons** — the lobby Join buttons and the seat `⇄`
-    swap are plain default buttons while the action row has the poker-button
-    treatment. At minimum a shared `.btnQuiet` style so the page has two
-    button tiers (primary vs. utility) instead of three.
-
-**D. Responsive & accessibility (Phase 5's substance)**
-
-12. **Focus and reduced-motion states** — the action buttons have
-    hover/active/disabled but no `:focus-visible` ring, and `.fade-in-image`
-    re-animates on every board re-render with no `prefers-reduced-motion`
-    guard. Both small, self-contained wins.
-13. **Mobile pass on the ring layout** — the 768px/600px queries shrink type
-    and unwrap the ring below the box. Structural option: below ~600px,
-    switch the ring to a simple vertical seat list (the pre-ring layout)
-    rather than fighting absolute positions — the nth-child machinery is
-    already bypassed there.
-14. **Countdown semantics** — the `data-countdown` spans tick text content
-    only; `aria-label`/`role="timer"` on them is nearly free since
-    `renderTimers()` already touches them.
+Verification harness (kept outside the repo, in `/tmp/opencode/ppshots`):
+playwright-core driving the system chromium — fixed screenshots, a geometry
+probe (rects + computed styles of every key element on both pages), and
+canvas pixel-diffs. A1–A5 and B8 came back pixel-identical to the baseline;
+B6, C, and D were checked against the probe instead (seat rim positions,
+viewport overflow, the nine-seat ring at 1280/800/390px).

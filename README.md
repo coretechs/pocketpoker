@@ -77,8 +77,12 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   ├── protocol.test.js   socket-level integration against a booted server
 │   ├── client.test.js     client modules under jsdom
 │   └── admin.test.js      the /admin page under jsdom
-└── html/                  index.html (the page) + admin.html (back office);
-                           css/ + images/ are served as-is
+├── css/
+│   ├── base.css           shared shell + design tokens (linked first)
+│   ├── client.css         the game page, sectioned by what it draws
+│   └── admin.css          the back office
+├── html/                  index.html (the page) + admin.html (back office)
+└── images/                card faces and backs, the favicon — served as-is
 ```
 
 Design rules:
