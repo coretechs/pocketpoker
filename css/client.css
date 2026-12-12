@@ -121,10 +121,6 @@ button {
   cursor: pointer;
 }
 
-#dealerFlag {
-  color: orangered;
-}
-
 .tinyCard {
   width: 36px;
   height: 48px;
@@ -265,6 +261,45 @@ button {
 
 .seat .seatCards img {
   margin-right: 2px;
+}
+
+/* the dealer button: a small cream disc pinned beside the dealer's seat,
+   standing in for the physical button on the felt */
+.dealerFlag {
+  flex: 0 0 auto;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fffdf0, #ece1bd);
+  border: 1px solid rgba(0, 0, 0, 0.4);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  color: #2b2b2b;
+  font-size: 0.7rem;
+  font-weight: bold;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* blind pills: the seats posting SB/BB this hand (or next — while waiting);
+   heads-up the button itself carries the SB pill */
+.blindFlag {
+  flex: 0 0 auto;
+  padding: 0 0.35rem;
+  border-radius: 0.65rem;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  color: #1c1c1c;
+  font-size: 0.65rem;
+  font-weight: bold;
+  line-height: 1.1rem;
+}
+
+.blindFlag.sb {
+  background-color: #8fb8de;
+}
+
+.blindFlag.bb {
+  background-color: #e6a15c;
 }
 
 .seat.turn {

@@ -316,7 +316,8 @@ function renderSeats (s) {
 function buildSeat () {
 	let row = el("div", "seat"),
 		name = el("span", "seatName"),
-		flag = el("span", "dealerFlag", " D"),
+		flag = el("span", "dealerFlag", "D"),
+		blind = el("span", "blindFlag"),
 		chips = el("span", "seatChips"),
 		wager = el("span", "seatWager"),
 		status = el("span", "seatStatus"),
@@ -324,15 +325,40 @@ function buildSeat () {
 		swap = el("button", "seatSwap", "⇄");
 
 	flag.hidden = true;
+	flag.title = "Dealer button";
+	blind.hidden = true;
 	swap.hidden = true;
 	swap.title = "Swap seats with this player";
-	row.append(name, flag, chips, wager, status, cards, swap);
-	return { row: row, name: name, flag: flag, chips: chips, wager: wager, status: status, cards: cards, swap: swap, cardSig: null };
+	row.append(name, flag, blind, chips, wager, status, cards, swap);
+	return { row: row, name: name, flag: flag, blind: blind, chips: chips, wager: wager, status: status, cards: cards, swap: swap, cardSig: null };
+}
+
+// seat indices posting the blinds, mirroring Table.blinds() in poker.js: a
+// lone player posts none; heads-up the button posts SB; otherwise SB and BB
+// sit to the button's left
+function blindSeats (s) {
+	let len = s.players.length;
+	if(len < 2) return null;
+	return len === 2
+		? { sb: s.button, bb: (s.button + 1) % len }
+		: { sb: (s.button + 1) % len, bb: (s.button + 2) % len };
 }
 
 function updateSeat (refs, s, p, idx) {
 	refs.name.textContent = p.name + (p.id === STATE.playerId ? " (you)" : "");
 	refs.flag.hidden = idx !== s.button;
+
+	// the blind pill marks the seats posting SB/BB (shown while waiting too:
+	// it is where the blinds go when the next hand starts)
+	let blinds = blindSeats(s),
+		which = blinds && idx === blinds.sb ? "sb" : blinds && idx === blinds.bb ? "bb" : null;
+	refs.blind.hidden = !which;
+	if(which) {
+		refs.blind.textContent = which.toUpperCase();
+		refs.blind.className = "blindFlag " + which;
+		refs.blind.title = which === "sb" ? "Small blind" : "Big blind";
+	}
+
 	refs.chips.textContent = p.chips;
 	refs.wager.textContent = p.wager ? "bet " + p.wager : "";
 

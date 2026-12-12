@@ -359,6 +359,17 @@ test("seats: rows, flags, classes, status, swap, reorder, removal", async () => 
 	assert.ok(cy.className.includes("offline"));
 	assert.equal(cy.querySelector(".seatStatus").textContent, "offline");
 
+	// blind pills: four players, button on Ada (seat 1) → SB on Bo, BB on Cy
+	let blindOf = row => row.querySelector(".blindFlag");
+	assert.equal(blindOf(bo).hidden, false);
+	assert.equal(blindOf(bo).textContent, "SB");
+	assert.ok(blindOf(bo).className.includes("sb"));
+	assert.equal(blindOf(cy).hidden, false);
+	assert.equal(blindOf(cy).textContent, "BB");
+	assert.ok(blindOf(cy).className.includes("bb"));
+	assert.equal(blindOf(you).hidden, true);
+	assert.equal(blindOf(ada).hidden, true);
+
 	// between hands: everyone else can be swapped with
 	assert.equal(you.querySelector(".seatSwap").hidden, true);
 	assert.equal(ada.querySelector(".seatSwap").hidden, false);
@@ -382,6 +393,12 @@ test("seats: rows, flags, classes, status, swap, reorder, removal", async () => 
 	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
 	h.render();
 	assert.deepEqual(rows().map(nameOf), [ "You (you)", "Ada" ]);
+
+	// heads-up: the button posts the small blind, the other seat the big one
+	assert.equal(blindOf(rows()[0]).textContent, "SB");
+	assert.equal(blindOf(rows()[0]).hidden, false);
+	assert.equal(blindOf(rows()[1]).textContent, "BB");
+	assert.equal(blindOf(rows()[1]).hidden, false);
 
 	// the acting player's row carries the turn clock
 	h.applyState(snap({
