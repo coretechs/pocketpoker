@@ -484,37 +484,33 @@ p {
   margin: 0 0.1rem;
 }
 
-#dealerButtons, #playerButtons {
-  min-height: 3rem;
-  flex-direction: row;
+/* the dealer's controls: a wrapping row */
+#dealerButtons {
+  display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
   align-items: center;
+  gap: 0.4rem;
+  min-height: 3rem;
 }
 
 /* the action column beside the cards: one card wide and as tall, its rows
-   stacked top to bottom — the rows themselves (the preset trio, the slider's
-   caption over its track) are .btnRow flexes inside */
+   stacked top to bottom, each spanning the column's full width */
 #playerButtons {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0.25rem;
   flex: 0 0 auto;
   width: 132px;   /* one card's width */
   height: 192px;  /* one card's height */
-  flex-direction: column;
-  flex-wrap: nowrap;
-  gap: 0.25rem;
-  align-items: stretch;
-  justify-content: center;
 }
 
+/* a row inside the column: the preset trio shares one; the slider's caption
+   sits over its track in another */
 .btnRow {
   display: flex;
   gap: 0.25rem;
-}
-
-/* the presets split the column's width evenly (the slider row's children
-   are a caption and the track, not buttons, and stay out of this) */
-.btnRow > button {
-  flex: 1;
 }
 
 .sliderRow {
@@ -533,14 +529,11 @@ p {
   text-align: center;
 }
 
-/* The action buttons are plain <button> elements carrying a class per role —
-   render.js's actionButton() names them (btnFold, btnCall, btnCheck,
-   btnPreset, btnRaise, btnAllin, sitDown) — so the colours below never have
-   to guess a button's place in the column. renderActions() stacks the column
-   as: Check *or* Call (the engine offers exactly one of the two, never
-   both), then when the stack can raise Raise, the slider with its running
-   amount above, and the pot-fraction presets; All in follows, and Fold
-   closes the column. */
+/* The action buttons carry a class per role — render.js's actionButton()
+   names them (btnFold, btnCall, btnCheck, btnPreset, btnRaise, btnAllin,
+   sitDown) — so the colours below never guess a button's place in the
+   column, which stacks as: Check *or* Call, Raise, the slider and its
+   caption, the presets, All in, Fold. */
 
 #playerButtons button {
   padding: 0.1rem 0.4rem;
@@ -607,13 +600,14 @@ p {
 }
 
 /* pot-fraction presets (½/¾/Pot): muted slate chips so the gold Raise pops.
-   Three share the column's width, so they run compact — small type, tight
-   padding, no letterspacing */
+   Three share the column's width, evenly, and run compact — small type,
+   tight padding, no letterspacing */
 #playerButtons button.btnPreset {
+  flex: 1;
   --rim: #10161a;
   color: #cfd8dc;
   background: linear-gradient(180deg, #465a64 0%, #2c3c44 55%, #1a262c 100%);
-  padding: 0.1rem 0.1rem;
+  padding: 0.1rem;
   font-size: 0.68rem;
   letter-spacing: normal;
 }
