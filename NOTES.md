@@ -41,13 +41,26 @@ admin back office, 2026-12-12.)
   Fold/All-in rules — that re-emits `join`, the plain re-seat; short of the
   big blind it's a hint spelling out the gap instead. An admin top-up
   syncs the view live (`setChips` → `sync`).
-- **136 tests, lint clean.** `npm test` (node --test), `npm run lint`,
+- **140 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
 - **Seat boxes (2026-12-12)**: the ring seats went from one-line bars to
   compact three-row boxes — identity (disc/pill/name), money (stack, street
   wager, hand total once it differs), status & cards. Long names ellipsize
   behind a `title`; the boxes are ~9rem wide instead of the bar's ~16rem,
   which also relieves the right-edge overflow the narrow-screen query fights.
+- **Admin toolkit (2026-12-12)**: the back office grew past chip overrides —
+  `adminStand` stands a seated player up (cash-out, dead money, grace lapsed
+  at once) and keeps them on the roster as stood, or drops a seatless session
+  outright; `adminTables`/`adminStartTable`/`adminCloseTable` manage the rooms
+  (force-start without the dealer gate, close an empty table and drop the
+  sessions bound to it); `adminBroadcast` announces into every table's log;
+  `adminSessions` lists the registry with each held seat's grace countdown
+  (`graceEndsAt` on the session, armed by the disconnect handler); and
+  `adminLogout` signs the socket out. The page grew a tables panel, a
+  sessions table, an announce line, and a sign-out button; pushes cover the
+  roster and the registry, the rest rides the two-second poll. `wireAdmin`
+  now takes `sessions`; the server warns at boot when `ADMIN_PASSWORD` is
+  still the default.
 - **Cleanup pass (2026-12-12)**: dead-weight sweep after the audit — the 11
   orphaned card-back images are gone (only `b1fv` was ever referenced), the
   empty `favicon.ico` was replaced with a real poker-chip icon linked from
@@ -120,6 +133,13 @@ These cost debugging time; don't "simplify" them away:
    door. The protocol suite deletes its tmp stacks dir after the last test,
    so the stray write surfaced as an ENOENT uncaughtException attributed to
    an unrelated, long-finished test. Don't move the halt out of `close()`.
+10. **The admin stand pushes its stood entry *after* `standUp`**: a mid-hand
+    `adminStand` resolves the hand and syncs inside `standUp`, before the
+    stood entry exists — the stander's first post-stand snapshot still
+    carries `stood: null`. Their sit-down view arrives with the next sync
+    (`nextHand` after `resultMs`, which sets `waiting` first). The protocol
+    test waits on `x.stood`, so keep the push in `Lobby.stand` and don't
+    expect the view on the first frame.
 
 ## Next-time candidates
 

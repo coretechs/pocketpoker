@@ -20,8 +20,10 @@ configurable per table; buy-ins are 1000 chips.
 
 `/admin` (linked in the header) is the password-protected back office: the
 live roster of every seated player — players stood for busting stay listed,
-flagged — with chip counts, and real-time chip overrides per player. The
-password comes from `ADMIN_PASSWORD` (default `admin`):
+flagged — with real-time chip overrides and stand buttons, a table panel
+(force-start a hand, close empty tables), an announcement line that reaches
+every table's log, and the session view with each disconnected seat's grace
+countdown. The password comes from `ADMIN_PASSWORD` (default `admin`):
 `ADMIN_PASSWORD=s3cret npm start`.
 
 ## Test & lint
@@ -143,19 +145,27 @@ the socket.io ack.
 | `swap-failed` | `sit` could not complete the swap |
 | `replaced` | *(error event)* the same playerId connected from another socket |
 | `bad-password` / `not-admin` | admin protocol: wrong password, or a socket that never signed in |
-| `not-found` | admin `setChips`: no seated player under that id |
+| `not-found` | admin `setChips`/`stand`/`startTable`/`closeTable`: no such player or table |
+| `not-empty` | admin `closeTable`: the table still holds players |
 
 ### Admin back office
 
 `/admin` is a standalone page beside the game. It speaks a small sibling
 protocol over the same socket bus, gated by the admin password
-(`ADMIN_PASSWORD` env, default `admin`):
+(`ADMIN_PASSWORD` env, default `admin` — the server warns at boot when it is):
 
-| message        | payload                | notes |
-|----------------|------------------------|-------|
-| `adminLogin`   | `{ password }`         | marks the socket as admin; the ack carries the roster |
-| `adminRoster`  | `{}`                   | `{ ok, players }` — every seated player across the tables, plus players stood for busting (`status: "stood"`): `{ id, name, table, status, chips, wager, total, connected }` |
-| `adminSetChips`| `{ playerId, chips }`  | overrides a player's stack (whole chips ≥ 0): seated, mid-hand or between, or stood — a stood player's re-seat picks the top-up up from the store |
+| message         | payload                | notes |
+|-----------------|------------------------|-------|
+| `adminLogin`    | `{ password }`         | marks the socket as admin; the ack carries the roster |
+| `adminLogout`   | `{}`                   | signs the socket out; the page returns to the gate |
+| `adminRoster`   | `{}`                   | `{ ok, players }` — every seated player across the tables, plus players stood for busting (`status: "stood"`): `{ id, name, table, status, chips, wager, total, connected }` |
+| `adminSetChips` | `{ playerId, chips }`  | overrides a player's stack (whole chips ≥ 0): seated, mid-hand or between, or stood — a stood player's re-seat picks the top-up up from the store |
+| `adminStand`    | `{ playerId }`         | stands a seated player up (the stack cashes out, mid-hand wagers become dead money; a disconnected seat's grace lapses at once) and keeps them on the roster as stood; a seatless session (a lapsed spectator, a stood socket) is simply dropped |
+| `adminTables`   | `{}`                   | `{ ok, tables }` — the registry: `{ name, players, status, sb, bb }` |
+| `adminStartTable`| `{ name }`            | starts a hand without the dealer gate; the room's own checks (waiting, two players, short stacks) still apply |
+| `adminCloseTable`| `{ name }`            | removes an empty table — its timers die with it, and the sessions bound to it are dropped; a table holding players refuses `not-empty` |
+| `adminBroadcast`| `{ text }`             | announces a line into every table's log ("The admin announces: …"), to seated, spectating, and stood sockets alike |
+| `adminSessions` | `{}`                   | `{ ok, sessions }` — the session registry: `{ id, name, type, table, connected, graceLeftMs }`, the held column counting a disconnected seat's grace down |
 
 The override is the new settled truth: it persists to the stacks file, logs
 to the table ("The admin sets X to N chips"), and syncs every snapshot, so
@@ -163,9 +173,11 @@ the felt shows it immediately. A short stack stands at the next hand start,
 as always. A player stood for busting stays on the roster, flagged `stood`
 (dimmed on the page), until they re-seat — a busted rejoiner otherwise sits
 only until the next hand start and then stands again, silently gone. The
-server pushes the roster to admin sockets after overrides and whenever the
-table registry changes; the page also polls every two seconds. Spectators
-hold no chips and stay off the roster.
+server pushes the roster and the table registry to admin sockets after
+mutations and whenever the registry changes; the page also polls all three
+views every two seconds. Spectators hold no chips and stay off the roster,
+but they do hold sessions — the sessions view lists them with their grace
+countdowns, and closing their table drops them.
 
 ## Room options
 
