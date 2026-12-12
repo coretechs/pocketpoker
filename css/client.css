@@ -562,6 +562,13 @@ p {
   padding: 0 0.5rem 0.3rem;
 }
 
+/* the game status line — what the table is doing (waiting, spectating,
+   whose turn it is) — parked above the chat input in the aside's quiet
+   voice; it hides itself when the action row has controls to show */
+#statusLine {
+  margin: 0.25rem 0 0.15rem;
+}
+
 #messages {
   height: 25vh;
   width: 100%;

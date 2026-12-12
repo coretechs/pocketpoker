@@ -319,10 +319,10 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 	assert.equal(box.querySelector(".raiseSlider"), null);
 });
 
-test("actions: hints while it is not my turn", async () => {
+test("actions: the status line carries the hints while it is not my turn", async () => {
 	let h = await harness();
 	reset(h.S);
-	let box = h.$("playerButtons");
+	let box = h.$("playerButtons"), line = h.$("statusLine");
 
 	h.applyState(snap({
 		status: "inhand", turn: "ada",
@@ -331,15 +331,27 @@ test("actions: hints while it is not my turn", async () => {
 	}));
 	h.render();
 	assert.equal(box.querySelectorAll("button").length, 0);
-	assert.match(box.textContent, /Ada to act…/);
+	assert.equal(box.textContent, "", "the button row keeps its quiet");
+	assert.equal(line.hidden, false);
+	assert.match(line.textContent, /Ada to act…/);
 
 	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
 	h.render();
-	assert.match(box.textContent, /Waiting…/);
+	assert.match(line.textContent, /Waiting…/);
 
 	h.applyState(snap({ status: "showdown", players: [ seat("you", "You"), seat("ada", "Ada") ] }));
 	h.render();
-	assert.match(box.textContent, /Next hand soon…/);
+	assert.match(line.textContent, /Next hand soon…/);
+
+	// my turn: the controls take the row and the status line stands down
+	h.applyState(snap({
+		status: "inhand", stage: 1, turn: "you",
+		players: [ seat("you", "You"), seat("ada", "Ada") ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: { fold: true, check: true, call: false, raise: false, callAmount: 0, raiseTo: 0, raiseMax: 0 } }
+	}));
+	h.render();
+	assert.ok(box.querySelector("button"), "the action row returns");
+	assert.equal(line.hidden, true, "the status line hides while the controls show");
 });
 
 test("stand: the sit-down button appears once the stack covers the big blind", async () => {
@@ -357,6 +369,7 @@ test("stand: the sit-down button appears once the stack covers the big blind", a
 	assert.equal(h.$("playerName").textContent, "You (standing)");
 	assert.equal(box.querySelectorAll("button").length, 0, "broke: no button yet");
 	assert.match(box.textContent, /You have 5 — you need 25 chips to sit down/);
+	assert.equal(h.$("statusLine").hidden, true, "the stood note stays with the button, not the status line");
 
 	// the admin's top-up syncs the view: the button appears
 	h.applyState(snap({
@@ -382,7 +395,7 @@ test("stand: the sit-down button appears once the stack covers the big blind", a
 	h.render();
 	assert.equal(h.$("playerName").textContent, "You");
 	assert.equal(box.querySelectorAll("button").length, 0);
-	assert.match(box.textContent, /Waiting…/);
+	assert.match(h.$("statusLine").textContent, /Waiting…/);
 });
 
 test("seats: rows, flags, classes, status, swap, reorder, removal", async () => {
@@ -597,12 +610,14 @@ test("spectator: the spectate intent, and the watch view without seat or cards",
 	assert.equal(h.$("leave").hidden, false);
 	assert.equal(h.$("playerName").textContent, "Wendy (spectating)");
 
-	// board + pot render; the action box is a hint, never buttons
+	// board + pot render; the action box stays empty, the hint rides the status line
 	assert.equal(h.$("gameCards").querySelectorAll("img").length, 3);
 	assert.equal(h.$("pot").textContent, "Pot 175  ·  25 in front");
 	let box = h.$("playerButtons");
 	assert.equal(box.querySelectorAll("button").length, 0);
-	assert.match(box.textContent, /Spectating…/);
+	assert.equal(box.textContent, "");
+	assert.equal(h.$("statusLine").hidden, false);
+	assert.match(h.$("statusLine").textContent, /Spectating…/);
 
 	// no hole cards anywhere: not in the player box, not on the seats
 	assert.equal(h.$("playerCards").querySelectorAll("img").length, 0, "no hand of their own");
@@ -628,7 +643,7 @@ test("spectator: the spectate intent, and the watch view without seat or cards",
 	assert.equal(rows[0].querySelectorAll(".seatCards img").length, 0);
 	assert.equal(rows[1].querySelectorAll(".seatCards img").length, 0);
 	assert.equal(h.$("gameCards").querySelectorAll("img").length, 5, "the board still runs out");
-	assert.match(h.$("playerButtons").textContent, /Spectating…/);
+	assert.match(h.$("statusLine").textContent, /Spectating…/);
 
 	// leaving the watch clears back to the join screen
 	h.$("leave").click();

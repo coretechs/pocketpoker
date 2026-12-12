@@ -26,6 +26,7 @@ const DOM = {
 	playerCards: document.getElementById("playerCards"),
 	playerButtons: document.getElementById("playerButtons"),
 	playerList: document.getElementById("playerList"),
+	statusLine: document.getElementById("statusLine"),
 	chatRow: document.getElementById("chatRow"),
 	chatInput: document.getElementById("chatInput"),
 	chatSend: document.getElementById("chatSend"),
@@ -101,6 +102,7 @@ export function render () {
 	renderPot(s);
 	renderHand(s);
 	renderActions(s);
+	renderStatus(s);
 	renderLog();
 }
 
@@ -245,10 +247,9 @@ function renderActions (s) {
 		return;
 	}
 
-	if(!legal) {
-		box.append(el("span", "hint", hintFor(s)));
-		return;
-	}
+	// no controls to offer: the waiting / whose-turn hint lives in the status
+	// line above the chat input now, not in the card area's button row
+	if(!legal) return;
 
 	box.append(actionButton("Fold", () => act("fold"), "btnFold"));
 	if(legal.check) box.append(actionButton("Check", () => act("check"), "btnCheck"));
@@ -286,6 +287,18 @@ function renderActions (s) {
 		// stack too short to raise: all-in is just a call
 		box.append(actionButton("All in", () => act("allin"), "btnAllin"));
 	}
+}
+
+// the game status line, parked above the chat input: what the table is doing
+// while the action row has nothing to offer — waiting, spectating, or whose
+// turn it is. The hints stay exactly where they were semantically: only when
+// there are no controls. A stood player's chips note stays with the Sit down
+// control, not here.
+function renderStatus (s) {
+	let legal = s && s.you && s.turn === STATE.playerId ? s.you.legal : null,
+		text = s && !s.stood && !legal ? hintFor(s) : "";
+	if(DOM.statusLine.textContent !== text) DOM.statusLine.textContent = text;
+	DOM.statusLine.hidden = !text;
 }
 
 function clampRaise (value, legal) {

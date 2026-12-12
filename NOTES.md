@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-UI cleanup backlog shipped in full, 2026-12-12.)
+status-line move, 2026-12-12.)
 
 ## Where things stand
 
@@ -111,6 +111,15 @@ UI cleanup backlog shipped in full, 2026-12-12.)
   wrapping header. The pure refactors were verified pixel-identical and the
   visible ones against a geometry probe (no horizontal overflow at 1280,
   800, or 390px, a full nine-seat ring included).
+- **Status line + fold-sentinel fix (2026-12-12)**: the game status text
+  (Waiting…, "Ada to act…", Next hand soon…, Spectating…) left the player
+  box's button row for `#statusLine`, a quiet line parked above the chat
+  input — same rule as before: it shows only when the action row has no
+  controls, and a stood player's chips note stays with the Sit down button.
+  And the fold bug: `Player.fold()` leaves a `["Fold", 0]` sentinel on the
+  hand, and the snapshot forwarded it as a real two-card hand, so the client
+  drew `images/Fold.png` (broken) at the showdown reveal; `drawableHand()`
+  in `server/lobby.js` now sanitizes both `players[].hand` and `you.hand`.
 
 ## Gotchas worth remembering
 
