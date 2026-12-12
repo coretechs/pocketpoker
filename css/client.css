@@ -477,14 +477,14 @@ p {
   display: flex;
   align-items: center;
   flex: 0 0 auto;
-  height: 192px;
+  height: 228px;
   padding: 0.3rem 0;
 }
 
 /* as large as the box's height allows: the hand reads at a glance from the
    player's chair */
 #playerCards img {
-  width: 132px;   /* 192 × 167/243 */
+  width: 156px;   /* 228 × 167/243, rounded down to stay inside 228 */
   height: auto;
   margin: 0 0.1rem;
 }
@@ -507,8 +507,9 @@ p {
   justify-content: center;
   gap: 0.25rem;
   flex: 0 0 auto;
-  width: 132px;   /* one card's width */
-  height: 192px;  /* one card's height */
+  width: 156px;   /* one card's width */
+  height: 228px;  /* one card's height — room for the full stack: five 2rem
+                     buttons, the slider row and the gaps measure ≈ 224px */
 }
 
 /* a row inside the column: the preset trio shares one; the slider's caption
@@ -531,6 +532,8 @@ p {
    trailing label beside it */
 .raiseLabel {
   font-size: 0.72rem;
+  line-height: 1.2;   /* pins the caption's height, so the column's fit
+                         arithmetic holds across font stacks */
   text-align: center;
 }
 
