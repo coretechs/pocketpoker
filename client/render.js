@@ -50,7 +50,7 @@ function el (tag, cls, text) {
 
 function cardImg (card, cls) {
 	let img = document.createElement("img");
-	img.className = "fade-in-image" + (cls ? " " + cls : "");
+	img.className = "fade-in-image" + (card === BACK ? " cardBack" : "") + (cls ? " " + cls : "");
 	img.src = "images/" + card + ".png";
 	img.alt = card;
 	return img;
