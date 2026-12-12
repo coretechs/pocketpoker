@@ -21,7 +21,7 @@ body {
 }
 
 #adminHeader a {
-  color: #99ff99;
+  color: var(--chip-green);
 }
 
 input[type="number"] {
@@ -55,7 +55,7 @@ th, td {
 }
 
 th {
-  color: #aaaaaa;
+  color: var(--status-grey);
   font-weight: normal;
   font-size: 0.85rem;
 }
@@ -69,12 +69,12 @@ tr.stood td { opacity: 0.55; }
 
 /* the money columns, by class not position */
 .rosterChips {
-  color: #99ff99;
+  color: var(--chip-green);
   font-weight: bold;
 }
 
 .rosterBet, .sessionHeld {
-  color: #ffdd44;
+  color: var(--wager-gold);
 }
 
 /* the signed-in panel: toolbar, message line, and the three sections */
@@ -94,7 +94,7 @@ tr.stood td { opacity: 0.55; }
 }
 
 #panel h2 {
-  color: #aaaaaa;
+  color: var(--status-grey);
   font-size: 0.95rem;
   font-weight: normal;
   text-transform: uppercase;
@@ -112,6 +112,6 @@ button:disabled {
 }
 
 .msg {
-  color: #aaaaaa;
+  color: var(--status-grey);
   font-size: 0.85rem;
 }

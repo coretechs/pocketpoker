@@ -2,6 +2,22 @@
    the form controls, and the [hidden] rule. Page-specific styling lives in
    client.css and admin.css, linked after this file. */
 
+/* design tokens: the accent colours both pages share, so the back office and
+   the game stay consistent by construction */
+:root {
+  --chip-green: #99ff99;    /* stacks, seat counts — money that is yours */
+  --wager-gold: #ffdd44;    /* street wagers, blinds, grace countdowns */
+  --accent: skyblue;        /* your seat, the acting seat, the clocks */
+  --status-grey: #aaaaaa;   /* de-emphasised status text */
+  --felt: radial-gradient(ellipse at 50% 40%, #3a8f3f 0%, #256d2b 60%, #1a5320 100%);
+  --gold-plate: linear-gradient(180deg, #ffe28a 0%, #f2b632 55%, #cf8f1e 100%);
+  --gold-rim: #4a3505;      /* the pot plaque's border; the Raise button's edge */
+  --gold-text: #3a2c08;     /* dark text on the gold face */
+  --green-face: linear-gradient(180deg, #67c96b 0%, #33993c 55%, #1f7028 100%);
+  --green-rim: #14501c;     /* Check and Sit down */
+  --green-text: #eeffee;
+}
+
 body {
   color: white;
   background-color: #000000;

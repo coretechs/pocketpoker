@@ -26,7 +26,7 @@ p {
 }
 
 #main {
-  background: radial-gradient(ellipse at 50% 40%, #3a8f3f 0%, #256d2b 60%, #1a5320 100%);
+  background: var(--felt);
   display: flex;
   flex-wrap: wrap;
   border-radius: 50%;
@@ -209,9 +209,9 @@ img[src$="b1fv.png"] {
   border-radius: 1rem;
   font-size: 0.9rem;
   font-weight: bold;
-  color: #3a2c08;
-  background: linear-gradient(180deg, #ffe28a 0%, #f2b632 55%, #cf8f1e 100%);
-  border: 2px solid #4a3505;
+  color: var(--gold-text);
+  background: var(--gold-plate);
+  border: 2px solid var(--gold-rim);
   box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.55),
     0 2px 6px rgba(0, 0, 0, 0.45);
 }
@@ -278,12 +278,12 @@ img[src$="b1fv.png"] {
 }
 
 .seat .seatChips {
-  color: #99ff99;
+  color: var(--chip-green);
   font-weight: bold;
 }
 
 .seat .seatWager {
-  color: #ffdd44;
+  color: var(--wager-gold);
 }
 
 .seat .seatTotal {
@@ -292,7 +292,7 @@ img[src$="b1fv.png"] {
 }
 
 .seat .seatStatus {
-  color: #aaaaaa;
+  color: var(--status-grey);
 }
 
 .seat .seatCards img {
@@ -347,11 +347,11 @@ img[src$="b1fv.png"] {
 
 .seat.turn {
   background-color: rgba(17, 68, 68, 0.9);
-  outline: 1px solid skyblue;
+  outline: 1px solid var(--accent);
 }
 
 .seat.you .seatName {
-  color: skyblue;
+  color: var(--accent);
 }
 
 .seat.folded {
@@ -369,7 +369,7 @@ img[src$="b1fv.png"] {
 }
 
 .countdown {
-  color: skyblue;
+  color: var(--accent);
 }
 
 .logError { color: #ff6666; }
@@ -463,9 +463,9 @@ img[src$="b1fv.png"] {
 
 /* Check: green — nothing committed to call; shares its face with Sit down */
 .btnCheck, .sitDown {
-  --rim: #14501c;
-  color: #eeffee;
-  background: linear-gradient(180deg, #67c96b 0%, #33993c 55%, #1f7028 100%);
+  --rim: var(--green-rim);
+  color: var(--green-text);
+  background: var(--green-face);
 }
 
 /* pot-fraction presets (½/¾/Pot): muted slate chips so the gold Raise pops */
@@ -478,10 +478,10 @@ img[src$="b1fv.png"] {
 /* Raise: gold/amber — dark text on gold, matching the pot plaque. The id
    prefix beats the shared base rule's text-shadow. */
 #playerButtons button.btnRaise {
-  --rim: #4a3505;
-  color: #3a2c08;
+  --rim: var(--gold-rim);
+  color: var(--gold-text);
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3);
-  background: linear-gradient(180deg, #ffe28a 0%, #f2b632 55%, #cf8f1e 100%);
+  background: var(--gold-plate);
 }
 
 /* All in: dark */
@@ -526,17 +526,17 @@ img[src$="b1fv.png"] {
 }
 
 .lobbyTable .lobbyPlayers {
-  color: #99ff99;
+  color: var(--chip-green);
   min-width: 6rem;
 }
 
 .lobbyTable .lobbyBlinds {
-  color: #ffdd44;
+  color: var(--wager-gold);
   min-width: 7rem;
 }
 
 .lobbyTable .lobbyStatus {
-  color: #aaaaaa;
+  color: var(--status-grey);
   min-width: 5rem;
 }
 
