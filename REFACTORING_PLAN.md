@@ -292,8 +292,10 @@ Each phase ends green (`npm test`, `npm run lint`) and leaves the app runnable.
   winner left of the button (implemented in Phase 2).
 - ~~**Table model**~~ — decided: lobby of named tables (phase 3): the server keeps
   a registry, `join` takes a table name, default "House Table".
-- **Raise granularity** — fixed limits vs. pot-size presets vs. free slider (client
-  complexity). Engine supports free `raise-to` amounts.
-- **Blinds structure** — fixed (10/25) vs. per-table config vs. escalating.
+- ~~**Raise granularity**~~ — decided: pot-size presets (½/¾/Pot) plus a free
+  slider, shipped in the Phase 5 quality pass.
+- ~~**Blinds structure**~~ — decided: per-table config with 10/25 defaults,
+  shipped in the Phase 5 quality pass. Escalating blinds per level remain
+  an open candidate (see NOTES.md).
 - ~~**Heads-up specifics**~~ — implemented and tested in Phase 2 (button posts SB,
   button acts first preflop, other player acts first postflop).
