@@ -51,6 +51,7 @@ button {
 
 #player {
   margin-top: 0.1rem;
+  padding-right: 4rem; /* room for seats centred on the ring's right edge */
 }
 
 #footer {
@@ -82,13 +83,16 @@ button {
   min-width: 150px;
 }
 
+/* the seat ring: a transparent container lifted over the oval felt (#main),
+   so seats pinned to its perimeter sit on the table's edge */
 #playerList {
-  background-color: #222222;
-  border-radius: 4px;
+  position: relative;
   width: 100%;
   display: block;
   padding: 0.2rem;
   margin-left: 0.1rem;
+  min-height: 17rem;       /* ring height ≈ felt height */
+  margin-top: -17.2rem;    /* lift the ring onto the table */
 }
 
 #gameCards, #playerCards {
@@ -205,33 +209,58 @@ button {
   align-items: stretch;
 }
 
+/* seats: absolute chips pinned to the ring's perimeter (positions below),
+   centred on their rim point via translate */
 .seat {
+  position: absolute;
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.15rem 0.3rem;
-  border-radius: 3px;
+  gap: 0.4rem;
+  padding: 0.2rem 0.5rem;
+  background-color: rgba(12, 18, 14, 0.78);      /* semi-transparent dark */
+  border: 1px solid rgba(255, 255, 255, 0.28);   /* subtle border */
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+  z-index: 1;
 }
 
+/* ring positions: one seat per rim point, cycling clockwise
+   top → right → bottom → left, three slots per side (n = child number).
+   Side seats are nudged inwards so they stay inside the viewport. */
+.seat:nth-child(4n + 1) { top: 0;    left: 50%; }  /* top: centre */
+.seat:nth-child(4n + 2) { top: 30%;  left: 100%; transform: translate(-88%, -50%); }
+.seat:nth-child(4n + 3) { top: 100%; left: 50%; }  /* bottom: centre */
+.seat:nth-child(4n)     { top: 70%;  left: 0;    transform: translate(-12%, -50%); }
+.seat:nth-child(12n + 5)  { top: 0;    left: 25%; }
+.seat:nth-child(12n + 6)  { top: 50%;  left: 100%; transform: translate(-88%, -50%); }
+.seat:nth-child(12n + 7)  { top: 100%; left: 75%; }
+.seat:nth-child(12n + 8)  { top: 30%;  left: 0;    transform: translate(-12%, -50%); }
+.seat:nth-child(12n + 9)  { top: 0;    left: 75%; }
+.seat:nth-child(12n + 10) { top: 70%;  left: 100%; transform: translate(-88%, -50%); }
+.seat:nth-child(12n + 11) { top: 100%; left: 25%; }
+.seat:nth-child(12n + 12) { top: 50%;  left: 0;    transform: translate(-12%, -50%); }
+
 .seat .seatName {
-  min-width: 9rem;
+  min-width: 5rem;
 }
 
 .seat .seatChips {
   color: #99ff99;
-  min-width: 5rem;
+  min-width: 3rem;
   text-align: right;
 }
 
 .seat .seatWager {
   color: #ffdd44;
-  min-width: 5rem;
+  min-width: 3.5rem;
 }
 
 .seat .seatStatus {
   color: #aaaaaa;
-  min-width: 5rem;
+  min-width: 3.5rem;
 }
 
 .seat .seatCards img {
@@ -239,7 +268,7 @@ button {
 }
 
 .seat.turn {
-  background-color: #114444;
+  background-color: rgba(17, 68, 68, 0.9);
   outline: 1px solid skyblue;
 }
 
