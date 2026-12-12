@@ -18,6 +18,12 @@ to the multi-table view. The dealer (button holder) starts each hand, or the
 table auto-starts after a grace period. Blinds default to 10/25 and are
 configurable per table; buy-ins are 1000 chips.
 
+The identity (`playerId`, name, table) lives in the browser's `localStorage`,
+so settled stacks survive restarts and follow the player across tabs. Two
+windows of the same browser therefore share one identity — the second
+connection replaces the first — so playing several seats on one machine wants
+separate browsers, profiles, or an incognito window.
+
 `/admin` (linked in the header) is the password-protected back office: the
 live roster of every seated player — players stood for busting stay listed,
 flagged — with real-time chip overrides and stand buttons, a table panel
@@ -50,7 +56,7 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   ├── connection.js      socket ↔ player sessions, reconnect, grace period
 │   ├── stacks.js          chip-stack persistence (flat JSON of settled stacks)
 │   ├── handlers.js        protocol v1: validated handlers, one per message
-│   └── admin.js           admin back office: password gate, roster, chip overrides
+│   └── admin.js           admin back office: throttled password gate, roster, overrides
 ├── client/
 │   ├── main.js            entry: identity, subscriptions, timer tick
 │   ├── state.js           the latest snapshot + event log
@@ -144,7 +150,7 @@ the socket.io ack.
 | `not-your-turn` / `no-hand` / `rejected` | `action` refusals (engine rejected the wager) |
 | `swap-failed` | `sit` could not complete the swap |
 | `replaced` | *(error event)* the same playerId connected from another socket |
-| `bad-password` / `not-admin` | admin protocol: wrong password, or a socket that never signed in |
+| `bad-password` / `locked` / `not-admin` | admin protocol: wrong password, a lockout after repeated wrong passwords, or a socket that never signed in |
 | `not-found` | admin `setChips`/`stand`/`startTable`/`closeTable`: no such player or table |
 | `not-empty` | admin `closeTable`: the table still holds players |
 
@@ -156,7 +162,7 @@ protocol over the same socket bus, gated by the admin password
 
 | message         | payload                | notes |
 |-----------------|------------------------|-------|
-| `adminLogin`    | `{ password }`         | marks the socket as admin; the ack carries the roster |
+| `adminLogin`    | `{ password }`         | marks the socket as admin; the ack carries the roster. Wrong passwords count per address: `maxFails` (default 5) lock the address out for `lockMs` (default 30s, doubling with every failed round); the `locked` ack spells out the seconds left |
 | `adminLogout`   | `{}`                   | signs the socket out; the page returns to the gate |
 | `adminRoster`   | `{}`                   | `{ ok, players }` — every seated player across the tables, plus players stood for busting (`status: "stood"`): `{ id, name, table, status, chips, wager, total, connected }` |
 | `adminSetChips` | `{ playerId, chips }`  | overrides a player's stack (whole chips ≥ 0): seated, mid-hand or between, or stood — a stood player's re-seat picks the top-up up from the store |

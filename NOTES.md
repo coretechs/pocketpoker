@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-admin back office and the brainstorm backlog, 2026-12-12.)
+admin back office and the first two backlog items, 2026-12-12.)
 
 ## Where things stand
 
@@ -41,7 +41,7 @@ admin back office and the brainstorm backlog, 2026-12-12.)
   Fold/All-in rules — that re-emits `join`, the plain re-seat; short of the
   big blind it's a hint spelling out the gap instead. An admin top-up
   syncs the view live (`setChips` → `sync`).
-- **140 tests, lint clean.** `npm test` (node --test), `npm run lint`,
+- **141 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
 - **Seat boxes (2026-12-12)**: the ring seats went from one-line bars to
   compact three-row boxes — identity (disc/pill/name), money (stack, street
@@ -80,6 +80,17 @@ admin back office and the brainstorm backlog, 2026-12-12.)
   `node:`-prefixed builtin requires everywhere, no stray `"use strict"`,
   file-header comment on every source and test file.
 
+- **Two backlog items shipped (2026-12-12)**: cross-tab identity — the
+  client's `playerId`/`playerName`/`tableName`/`spectator` moved from
+  `sessionStorage` to `localStorage` (`client/main.js`, `state.js`,
+  `actions.js`), so the persisted stacks finally work across tabs, windows,
+  and restarts; the admin page's `adminPassword` stays in `sessionStorage`
+  on purpose, and gotcha 7 carries the per-browser flip side. And an
+  `adminLogin` throttle: wrong passwords count per handshake address, and
+  `maxFails` (default 5) locks an address out for `lockMs` (default 30s,
+  doubling with every failed round) — the `locked` ack spells out the
+  seconds left; `start({ adminThrottle: { maxFails, lockMs } })` overrides.
+
 ## Gotchas worth remembering
 
 These cost debugging time; don't "simplify" them away:
@@ -114,11 +125,12 @@ These cost debugging time; don't "simplify" them away:
    is constant through a hand, asserted after *every* action in the sims. Any
    engine change that breaks it will show up there first.
 7. **Stacks are keyed by `playerId`, and the client's identity lives in
-   `sessionStorage`** (`client/main.js`). A fresh tab or a reopened browser
-   gets a new `playerId`, so the persisted stack in `stacks.json` is *not*
-   picked up — the player looks brand-new with the default buy-in. That's
-   per-tab by design today; see the candidates below if cross-tab identity
-   ever matters.
+   `localStorage`** (`client/main.js`): it survives tabs, windows, and
+   restarts, so the persisted stack in `stacks.json` is picked up anywhere.
+   The flip side: two windows of one browser share the `playerId` — the
+   second join replaces the first socket ("replaced"), so multi-seat testing
+   wants separate browsers, profiles, or an incognito window. The admin
+   page's `adminPassword` deliberately stays in `sessionStorage`.
 8. **Standing cashes the player out**: `standUp` persists the leaver's chips
    as they leave — mid-hand, that is the table stack minus the wagers just
    turned into dead money. Without it a rejoin resumed the older settled
@@ -149,11 +161,11 @@ These cost debugging time; don't "simplify" them away:
   hand. `Table { seed }` + a per-room seed would unlock it.
 - **Escalating blinds**: the last un-taken blinds option — per-table
   config shipped; escalating per round/level has not.
-- **Cross-tab identity (the big one)**: moving `playerId`/`playerName` from
-  `sessionStorage` to `localStorage` would make the persisted stacks work
-  across tabs and browser restarts (see gotcha 7). Small: `client/main.js`
-  and `client/actions.js` hold the only sessionStorage uses (plus the
-  admin page's own `adminPassword`, a separate call).
+- ~~**Cross-tab identity (the big one)**~~ — done (2026-12-12): the identity
+  moved from `sessionStorage` to `localStorage`, so persisted stacks work
+  across tabs, windows, and restarts. The admin page's `adminPassword`
+  stays in `sessionStorage` on purpose; the per-browser flip side is
+  gotcha 7.
 - **Stacks-store browser**: an admin view over the raw stacks file — every
   persisted stack, including the players seated nowhere — with set/delete,
   so a ghost stack can be found and cleared. `StackStore` exposes only
@@ -163,10 +175,10 @@ These cost debugging time; don't "simplify" them away:
   survives a rename, names are what the engine's eviction paths use, and a
   determined player controls neither. Persistence belongs beside
   stacks.json (a second JSON file, same shape of store).
-- **adminLogin rate limiting**: backoff or lockout after N failed password
-  attempts on `adminLogin` — the gate currently answers every try in a
-  loop. Per-socket is the easy scope; a shared-IP threat wants the
-  handshake address instead.
+- ~~**adminLogin rate limiting**~~ — done (2026-12-12): wrong passwords
+  count per handshake address; `maxFails` (default 5) locks the address out
+  for `lockMs` (default 30s), doubling with every failed round. The `locked`
+  ack spells out the seconds left; `start({ adminThrottle })` overrides.
 - Housekeeping: `package.json` version bumped to 1.0.0 (all refactoring phases
   and UI overhaul Phases 1a–4a shipped). The favicon is now a real chip icon
   (`images/favicon.ico`, linked from both pages); `serve-favicon` stays for
