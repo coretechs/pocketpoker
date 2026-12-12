@@ -568,7 +568,7 @@ test("bust: leave and rejoin cannot start a hand with one player", async t => {
 
 	// a long startMs keeps the auto-start out of the way: the hand only
 	// begins when the dealer presses start
-	let srv = await boot({ startMs: 5000, turnMs: 5000 }, stacksPath);
+	let srv = await boot({ startMs: 5000, turnMs: 5000 }, stacksPath, "s3cret");
 	let p0 = await makePlayer(srv, "p0", "Player0"),
 		p1 = await makePlayer(srv, "p1", "Player1");
 	t.after(() => shutdown(srv, [p0, p1]));
@@ -602,6 +602,17 @@ test("bust: leave and rejoin cannot start a hand with one player", async t => {
 	assert.equal(s.players[0].id, "p1");
 	assert.ok(p1.events.some(e => /Player0 is out of chips and stands/.test(e.text)), "the stand is logged");
 	assert.ok(p1.states.every(x => x.status === "waiting"), "no one-player hand was ever dealt");
+
+	// the busted player stays on the admin roster, flagged as stood
+	let admin = await makePlayer(srv, "adm", "Adm");
+	t.after(() => admin.socket.disconnect());
+	ack = await admin.emit("adminLogin", { password: "s3cret" });
+	assert.equal(ack.ok, true);
+	let stood = ack.players.find(p => p.id === "p0");
+	assert.ok(stood, "the busted player stays on the roster");
+	assert.equal(stood.name, "Player0");
+	assert.equal(stood.status, "stood");
+	assert.equal(stood.chips, 0);
 });
 
 test("admin: the gate, the live roster, and chip overrides", async t => {

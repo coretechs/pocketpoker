@@ -23,7 +23,7 @@ const DOM = {
 	msg: document.getElementById("rosterMsg")
 };
 
-const STATUS_TEXT = { waiting: "waiting", inhand: "in hand", showdown: "showdown" };
+const STATUS_TEXT = { waiting: "waiting", inhand: "in hand", showdown: "showdown", stood: "stood" };
 
 const socket = io(window.location.origin, { autoConnect: true });
 
@@ -144,6 +144,7 @@ function renderRoster (players) {
 		}
 
 		// update in place: the number inputs keep focus and their typed values
+		row.tr.className = p.status === "stood" ? "stood" : "";
 		row.dot.textContent = p.connected ? "●" : "○";
 		row.dot.className = p.connected ? "on" : "off";
 		row.dot.title = p.connected ? "connected" : "disconnected";

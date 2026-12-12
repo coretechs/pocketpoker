@@ -77,6 +77,9 @@ th {
 td.on { color: #66dd66; }
 td.off { color: #777777; }
 
+/* a stood player: the seat is gone until they re-seat, so the row dims */
+tr.stood td { opacity: 0.55; }
+
 td:nth-child(5) {                    /* chips */
   color: #99ff99;
   font-weight: bold;

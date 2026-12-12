@@ -19,9 +19,10 @@ table auto-starts after a grace period. Blinds default to 10/25 and are
 configurable per table; buy-ins are 1000 chips.
 
 `/admin` (linked in the header) is the password-protected back office: the
-live roster of every seated player with chip counts, and real-time chip
-overrides per player. The password comes from `ADMIN_PASSWORD` (default
-`admin`): `ADMIN_PASSWORD=s3cret npm start`.
+live roster of every seated player — players stood for busting stay listed,
+flagged — with chip counts, and real-time chip overrides per player. The
+password comes from `ADMIN_PASSWORD` (default `admin`):
+`ADMIN_PASSWORD=s3cret npm start`.
 
 ## Test & lint
 
@@ -149,15 +150,18 @@ protocol over the same socket bus, gated by the admin password
 | message        | payload                | notes |
 |----------------|------------------------|-------|
 | `adminLogin`   | `{ password }`         | marks the socket as admin; the ack carries the roster |
-| `adminRoster`  | `{}`                   | `{ ok, players }` — every seated player across the tables: `{ id, name, table, status, chips, wager, total, connected }` |
-| `adminSetChips`| `{ playerId, chips }`  | overrides a seated player's stack (whole chips ≥ 0), mid-hand or between |
+| `adminRoster`  | `{}`                   | `{ ok, players }` — every seated player across the tables, plus players stood for busting (`status: "stood"`): `{ id, name, table, status, chips, wager, total, connected }` |
+| `adminSetChips`| `{ playerId, chips }`  | overrides a player's stack (whole chips ≥ 0): seated, mid-hand or between, or stood — a stood player's re-seat picks the top-up up from the store |
 
 The override is the new settled truth: it persists to the stacks file, logs
 to the table ("The admin sets X to N chips"), and syncs every snapshot, so
 the felt shows it immediately. A short stack stands at the next hand start,
-as always. The server pushes the roster to admin sockets after overrides and
-whenever the table registry changes; the page also polls every two seconds.
-Spectators hold no chips and stay off the roster.
+as always. A player stood for busting stays on the roster, flagged `stood`
+(dimmed on the page), until they re-seat — a busted rejoiner otherwise sits
+only until the next hand start and then stands again, silently gone. The
+server pushes the roster to admin sockets after overrides and whenever the
+table registry changes; the page also polls every two seconds. Spectators
+hold no chips and stay off the roster.
 
 ## Room options
 

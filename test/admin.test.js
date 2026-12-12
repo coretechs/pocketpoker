@@ -92,6 +92,12 @@ test("admin: the gate signs in, the roster renders, and an override goes out", a
 	fake.handlers.adminRoster([ players[0] ]);
 	assert.equal(h.rows().length, 1, "the leaver's row is gone");
 
+	// a stood player renders flagged and dimmed
+	fake.handlers.adminRoster([ players[0], { id: "c", name: "Cy", table: "High Table", status: "stood", chips: 0, wager: 0, total: 0, connected: false } ]);
+	let stoodRow = h.rows()[1];
+	assert.deepEqual(cells(stoodRow).slice(0, 6), [ "○", "Cy", "High Table", "stood", "0", "" ]);
+	assert.equal(stoodRow.className, "stood");
+
 	// a bad input never leaves the page
 	let input = h.rows()[0].querySelector("input");
 	input.value = "-5";

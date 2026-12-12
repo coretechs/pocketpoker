@@ -298,3 +298,44 @@ test("lobby: setChips overrides the stack, persists it, and logs the table", () 
 	assert.equal(lobby.setChips("a", -1).code, "bad-payload");
 	assert.equal(lobby.setChips("a", undefined).code, "bad-payload");
 });
+
+test("lobby: the roster flags stood players, and a re-seat supersedes the flag", () => {
+	let saved = new Map();
+	let lobby = new Lobby({
+		io: fakeIo(),
+		sessions: new Sessions(),
+		stacks: {
+			get: id => saved.get(id),
+			set: ( id, v ) => { if(saved.get(id) === v) return false; saved.set(id, v); return true; },
+			save: () => {}
+		},
+		options: Object.assign({}, DEFAULTS)
+	});
+	let room = lobby.getOrCreate("House Table");
+	room.joinPlayer("a", "Ann");
+	room.joinPlayer("b", "Bob");
+
+	// Ann drops below the big blind: the stand keeps her on the roster, flagged
+	room.table.getPlayer("a").chips = 5;
+	room.evictShortStacks();
+
+	let roster = lobby.roster();
+	assert.equal(roster.length, 2);
+	let stood = roster.find(p => p.id === "a");
+	assert.deepEqual(
+		{ name: stood.name, table: stood.table, status: stood.status, chips: stood.chips },
+		{ name: "Ann", table: "House Table", status: "stood", chips: 5 });
+	assert.equal(roster.find(p => p.id === "b").status, "waiting");
+
+	// the admin tops the stood stack up: the store is their truth
+	assert.deepEqual(lobby.setChips("a", 500), { ok: true, chips: 500 });
+	assert.equal(saved.get("a"), 500, "the top-up persists");
+	assert.equal(lobby.roster().find(p => p.id === "a").chips, 500);
+
+	// re-seating supersedes the stood entry: one row, with the topped-up stack
+	room.joinPlayer("a", "Ann");
+	roster = lobby.roster();
+	assert.equal(roster.length, 2, "no double listing");
+	assert.equal(roster.find(p => p.id === "a").status, "waiting");
+	assert.equal(roster.find(p => p.id === "a").chips, 500, "the re-seat picks up the topped-up stack");
+});

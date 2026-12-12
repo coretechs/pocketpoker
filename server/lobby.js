@@ -20,6 +20,8 @@ const DEFAULTS = {
 
 const STREET_NAMES = { 2: "Flop", 3: "Turn", 4: "River" };
 
+const STOOD_KEEP = 50;    // stood entries the roster remembers per room
+
 function err (code, message) {
 	return { ok: false, code: code, message: message };
 }
@@ -51,6 +53,7 @@ class TableRoom {
 		this.startTimer = null;
 		this.turnTimer = null;
 		this.resultTimer = null;
+		this.stood = [];          // players stood for busting, newest last
 	}
 
 	get options () {
@@ -92,6 +95,7 @@ class TableRoom {
 		if(typeof stack === "number") p.chips = stack;
 		if(!this.table.join(p)) return null;
 		if(this.deps.stacks) this.deps.stacks.set(p.id, p.chips);
+		this.forgetStood(playerId);
 		return p;
 	}
 
@@ -207,9 +211,18 @@ class TableRoom {
 			if(p.chips < this.table.bb) {
 				let name = p.name;
 				this.table.stand(p.id);
+				// the stood player stays on the admin roster (status "stood")
+				// until they re-seat or the room goes away
+				this.stood.push({ id: p.id, name: name, chips: p.chips });
+				if(this.stood.length > STOOD_KEEP) this.stood.shift();
 				this.logLine(name + (p.chips ? " is short of the big blind" : " is out of chips") + " and stands", "leave");
 			}
 		}
+	}
+
+	// a re-seated player leaves the stood list behind: the seat supersedes it
+	forgetStood (playerId) {
+		this.stood = this.stood.filter(e => e.id !== playerId);
 	}
 
 	// dealer "start" intent and the auto-start timer both funnel here
@@ -543,7 +556,9 @@ class Lobby {
 	}
 
 	// the admin roster: every seated player across the tables with their live
-	// chips and connection flag. Spectators hold no chips and stay off the list.
+	// chips and connection flag, plus the players stood for busting (status
+	// "stood"), who stay visible until they re-seat. Spectators hold no chips
+	// and stay off the list.
 	roster () {
 		let out = [];
 		for(let room of this.rooms.values()) {
@@ -559,25 +574,50 @@ class Lobby {
 					connected: room.isConnected(p.id)
 				});
 			}
+			for(let e of room.stood) {
+				out.push({
+					id: e.id,
+					name: e.name,
+					table: room.name,
+					status: "stood",
+					chips: e.chips,
+					wager: 0,
+					total: 0,
+					connected: room.isConnected(e.id)
+				});
+			}
 		}
 		return out;
 	}
 
-	// admin override: set a seated player's stack to `chips`, right now —
-	// mid-hand or between. The value persists to the stacks file (the admin's
-	// word is the new settled truth), the table logs it, and every snapshot
-	// syncs so the felt shows the change immediately.
+	// admin override: set a player's stack to `chips`, right now — mid-hand
+	// or between. Seated players carry it immediately: it persists to the
+	// stacks file (the admin's word is the new settled truth), the table logs
+	// it, and every snapshot syncs so the felt shows the change. Stood players
+	// take it into the store: their re-seat picks the value up from there.
 	setChips (playerId, chips) {
 		if(typeof playerId !== "string" || !playerId.trim()) return err("bad-payload", "playerId is required");
 		if(!Number.isInteger(chips) || chips < 0) return err("bad-payload", "chips must be a whole number of at least 0");
 
+		let id = playerId.trim();
 		for(let room of this.rooms.values()) {
-			let p = room.table.getPlayer(playerId.trim());
+			let p = room.table.getPlayer(id);
 			if(!p) continue;
 
 			p.chips = chips;
 			if(this.deps.stacks && this.deps.stacks.set(p.id, chips)) this.deps.stacks.save();
 			room.logLine("The admin sets " + p.name + " to " + chips + " chips", "info");
+			room.sync();
+			return { ok: true, chips: chips };
+		}
+
+		for(let room of this.rooms.values()) {
+			let e = room.stood.find(x => x.id === id);
+			if(!e) continue;
+
+			e.chips = chips;
+			if(this.deps.stacks && this.deps.stacks.set(id, chips)) this.deps.stacks.save();
+			room.logLine("The admin sets " + e.name + " to " + chips + " chips", "info");
 			room.sync();
 			return { ok: true, chips: chips };
 		}
