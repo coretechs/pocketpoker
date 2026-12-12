@@ -5,7 +5,7 @@
 // player id, and only when their content signature changes.
 
 import { STATE, togglePeek } from "./state.js";
-import { join, leave, chat, start, act } from "./actions.js";
+import { join, leave, chat, start, act, sit } from "./actions.js";
 
 const DOM = {
 	playerName: document.getElementById("playerName"),
@@ -107,7 +107,7 @@ function renderHeader (s) {
 	DOM.leave.hidden = !seated;
 	DOM.chatRow.hidden = !seated;
 	DOM.playerName.textContent = seated ? STATE.playerName : "";
-	DOM.tableName.textContent = seated ? s.table : "";
+	DOM.tableName.textContent = seated ? s.table + (STATE.socketConnected ? "" : "  ·  reconnecting…") : "";
 }
 
 function countdownSpan (endsAt) {
@@ -244,11 +244,14 @@ function buildSeat () {
 		chips = el("span", "seatChips"),
 		wager = el("span", "seatWager"),
 		status = el("span", "seatStatus"),
-		cards = el("span", "seatCards");
+		cards = el("span", "seatCards"),
+		swap = el("button", "seatSwap", "⇄");
 
 	flag.hidden = true;
-	row.append(name, flag, chips, wager, status, cards);
-	return { row: row, name: name, flag: flag, chips: chips, wager: wager, status: status, cards: cards };
+	swap.hidden = true;
+	swap.title = "Swap seats with this player";
+	row.append(name, flag, chips, wager, status, cards, swap);
+	return { row: row, name: name, flag: flag, chips: chips, wager: wager, status: status, cards: cards, swap: swap, cardSig: null };
 }
 
 function updateSeat (refs, s, p, idx) {
@@ -275,6 +278,26 @@ function updateSeat (refs, s, p, idx) {
 		let cd = el("span", "countdown");
 		cd.dataset.countdown = s.turnEndsAt;
 		refs.status.append(cd);
+	}
+
+	// seat swap between hands
+	let canSwap = s.status === "waiting" && p.id !== STATE.playerId;
+	refs.swap.hidden = !canSwap;
+	refs.swap.onclick = () => sit(Number(refs.row.dataset.seat));
+
+	// hole cards: revealed at showdown, backs while the hand is live
+	let cardSig = s.status === "showdown" && p.hand && p.hand.length === 2 ? p.hand.join(",")
+		: s.status === "inhand" && !p.folded && p.id !== STATE.playerId ? "backs"
+		: "";
+	if(cardSig !== refs.cardSig) {
+		refs.cardSig = cardSig;
+		refs.cards.innerHTML = "";
+		if(cardSig === "backs") {
+			refs.cards.append(cardImg(BACK, "tinyCard"), cardImg(BACK, "tinyCard"));
+		}
+		else if(cardSig) {
+			for(let card of cardSig.split(",")) refs.cards.appendChild(cardImg(card, "tinyCard"));
+		}
 	}
 }
 
