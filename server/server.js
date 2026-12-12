@@ -23,7 +23,6 @@ const ROOT = path.join(__dirname, "..");
 function buildApp () {
 	let app = express();
 
-	app.set("json spaces", 2);
 	app.use(cors());
 	app.use(favicon(path.join(ROOT, "images/favicon.ico")));
 	app.use("/css", express.static(path.join(ROOT, "css")));

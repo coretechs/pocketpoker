@@ -658,4 +658,4 @@ class Lobby {
 	}
 }
 
-module.exports = { Lobby: Lobby, TableRoom: TableRoom, DEFAULTS: DEFAULTS };
+module.exports = { Lobby: Lobby, DEFAULTS: DEFAULTS };

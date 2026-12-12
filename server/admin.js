@@ -68,4 +68,4 @@ function wireAdmin (io, lobby, password) {
 	return { push: push };
 }
 
-module.exports = { wireAdmin: wireAdmin, DEFAULT_PASSWORD: DEFAULT_PASSWORD };
+module.exports = { wireAdmin: wireAdmin };
