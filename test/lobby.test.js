@@ -129,6 +129,29 @@ test("lobby: a spectator snapshot carries no hole cards, not even at showdown", 
 	assert.ok(spec.players.every(p => p.hand === null), "the showdown reveal skips spectators");
 });
 
+test("lobby: a folded player's snapshot carries no hand, never the Fold sentinel", () => {
+	let lobby = fakeLobby();
+	let room = lobby.getOrCreate("Fold");
+	room.joinPlayer("a", "Ann");
+	room.joinPlayer("b", "Bob");
+	room.beginHand();
+
+	// whoever holds the turn folds; heads-up that ends the hand at once
+	let turn = room.snapshot("a").turn;
+	assert.equal(room.applyAction(turn, "fold").ok, true);
+	assert.equal(room.status, "showdown", "the folder was the last live player");
+
+	// the engine left ["Fold", 0] on the folder — the snapshot must not:
+	// a client handed the sentinel draws images/Fold.png and breaks
+	let folded = room.snapshot("a").players.find(p => p.id === turn);
+	assert.equal(folded.hand, null, "the folded seat carries no hand at the reveal");
+	assert.equal(room.snapshot(turn).you.hand, null, "the folder's own view carries no hand");
+
+	// a live hand still rides along for its owner
+	let live = room.snapshot("a").players.find(p => p.id !== turn);
+	assert.equal(live.hand.length, 2, "the survivor's real cards survive the sanitizing");
+});
+
 test("lobby: sync delivers snapshots to spectator sockets", () => {
 	let sent = new Map();
 	let io = {

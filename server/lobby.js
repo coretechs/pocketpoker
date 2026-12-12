@@ -30,6 +30,14 @@ function err (code, message) {
 	return { ok: false, code: code, message: message };
 }
 
+// the engine marks a folded player's hand with a ["Fold", 0] sentinel (and a
+// sitter-out holds none); neither is drawable — a client given the sentinel
+// would ask the images folder for images/Fold.png. Snapshots carry real hole
+// cards or null, never the sentinel.
+function drawableHand (p) {
+	return p.hand.length === 2 && p.hand[0] !== "Fold" ? p.hand : null;
+}
+
 function resultText (result) {
 	if(!result.winners.length) return "The hand ends with no contest";
 	let names = result.winners.join(" and "),
@@ -197,7 +205,7 @@ class TableRoom {
 				connected: this.isConnected(p.id),
 				// hole cards: the owner always sees them; everyone at the
 				// showdown does — unless the viewer is a spectator
-				hand: !spectator && (p.id === viewerId || this.status === "showdown") && p.hand.length ? p.hand : null
+				hand: !spectator && (p.id === viewerId || this.status === "showdown") ? drawableHand(p) : null
 			})),
 			turn: turnId,
 			turnEndsAt: this.turnEndsAt,
@@ -206,7 +214,7 @@ class TableRoom {
 			result: this.lastResult,
 			you: viewer ? {
 				seat: this.seatOf(viewer.id),
-				hand: viewer.hand.length ? viewer.hand : null,
+				hand: drawableHand(viewer),
 				legal: legal
 			} : null
 		};
