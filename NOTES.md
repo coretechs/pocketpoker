@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-admin back office, 2026-12-12.)
+admin back office and the brainstorm backlog, 2026-12-12.)
 
 ## Where things stand
 
@@ -149,9 +149,24 @@ These cost debugging time; don't "simplify" them away:
   hand. `Table { seed }` + a per-room seed would unlock it.
 - **Escalating blinds**: the last un-taken blinds option — per-table
   config shipped; escalating per round/level has not.
-- **Cross-tab identity**: moving `playerId`/`playerName` from
+- **Cross-tab identity (the big one)**: moving `playerId`/`playerName` from
   `sessionStorage` to `localStorage` would make the persisted stacks work
-  across tabs and browser restarts (see gotcha 7).
+  across tabs and browser restarts (see gotcha 7). Small: `client/main.js`
+  and `client/actions.js` hold the only sessionStorage uses (plus the
+  admin page's own `adminPassword`, a separate call).
+- **Stacks-store browser**: an admin view over the raw stacks file — every
+  persisted stack, including the players seated nowhere — with set/delete,
+  so a ghost stack can be found and cleared. `StackStore` exposes only
+  get/set/save today; it needs a list and a delete surface.
+- **Ban list**: a persisted list of banned players checked in the `join`
+  handler and managed from /admin. The key needs deciding — playerId
+  survives a rename, names are what the engine's eviction paths use, and a
+  determined player controls neither. Persistence belongs beside
+  stacks.json (a second JSON file, same shape of store).
+- **adminLogin rate limiting**: backoff or lockout after N failed password
+  attempts on `adminLogin` — the gate currently answers every try in a
+  loop. Per-socket is the easy scope; a shared-IP threat wants the
+  handshake address instead.
 - Housekeeping: `package.json` version bumped to 1.0.0 (all refactoring phases
   and UI overhaul Phases 1a–4a shipped). The favicon is now a real chip icon
   (`images/favicon.ico`, linked from both pages); `serve-favicon` stays for
