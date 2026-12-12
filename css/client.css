@@ -38,12 +38,15 @@ button {
 }
 
 #main {
-  background-color: darkgreen;
+  background: radial-gradient(ellipse at 50% 40%, #3a8f3f 0%, #256d2b 60%, #1a5320 100%);
   display: flex;
   flex-wrap: wrap;
-  border-radius: 4px;
+  border-radius: 50%;
   width: 100%;
   margin-top: 0.1rem;
+  padding: 4rem 8rem;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55),
+    inset 0 2px 12px rgba(255, 255, 255, 0.08);
 }
 
 #player {
