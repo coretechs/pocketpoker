@@ -273,3 +273,17 @@ button {
   flex: 1;
   margin-right: 0.2rem;
 }
+
+.hint {
+  color: #999999;
+  font-style: italic;
+}
+
+.raiseSlider {
+  width: 8rem;
+}
+
+.raiseLabel {
+  min-width: 6.5rem;
+  margin-left: 0.3rem;
+}

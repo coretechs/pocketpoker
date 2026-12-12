@@ -5,7 +5,7 @@
 // player id, and only when their content signature changes.
 
 import { STATE, togglePeek } from "./state.js";
-import { join, leave, chat } from "./actions.js";
+import { join, leave, chat, start, act } from "./actions.js";
 
 const DOM = {
 	playerName: document.getElementById("playerName"),
@@ -33,7 +33,7 @@ const KIND_CLASS = {
 };
 
 const seatEls = new Map(); // player id → row element refs
-let boardSig = "", handSig = "", logSig = "";
+let boardSig = "", handSig = "", logSig = "", dealerSig = "", actionsSig = "";
 
 function el (tag, cls, text) {
 	let e = document.createElement(tag);
@@ -82,10 +82,12 @@ export function initDom () {
 export function render () {
 	let s = STATE.snapshot;
 	renderHeader(s);
+	renderDealer(s);
 	renderSeats(s);
 	renderBoard(s);
 	renderPot(s);
 	renderHand(s);
+	renderActions(s);
 	renderLog();
 }
 
@@ -106,6 +108,104 @@ function renderHeader (s) {
 	DOM.chatRow.hidden = !seated;
 	DOM.playerName.textContent = seated ? STATE.playerName : "";
 	DOM.tableName.textContent = seated ? s.table : "";
+}
+
+function countdownSpan (endsAt) {
+	let cd = el("span", "countdown");
+	cd.dataset.countdown = endsAt;
+	return cd;
+}
+
+function renderDealer (s) {
+	let box = DOM.dealerButtons,
+		dealer = s && s.players.length ? s.players[s.button] : null,
+		mine = !!(dealer && dealer.id === STATE.playerId),
+		sig = s ? [ s.status, s.players.length, dealer ? dealer.id : "", s.startsAt ? 1 : 0 ].join(":") : "none";
+
+	if(sig === dealerSig) return;
+	dealerSig = sig;
+
+	box.innerHTML = "";
+	if(!s) return;
+
+	if(s.status === "waiting" && mine && s.players.length >= 2) {
+		// the dealer's only control: start now, or let the grace period run
+		let b = el("button", null, "Start hand");
+		b.onclick = () => start();
+		box.append(b);
+		if(s.startsAt) {
+			box.append(el("span", "hint", " auto-starts in "));
+			box.append(countdownSpan(s.startsAt));
+		}
+	}
+	else if(s.status === "waiting") {
+		box.append(el("span", "hint", "Waiting for players…"));
+		if(s.players.length >= 2 && s.startsAt) {
+			box.append(el("span", "hint", " auto-starts in "));
+			box.append(countdownSpan(s.startsAt));
+		}
+	}
+}
+
+function renderActions (s) {
+	let box = DOM.playerButtons,
+		legal = s && s.you && s.turn === STATE.playerId ? s.you.legal : null,
+		sig = s ? [ s.status, s.turn === STATE.playerId, legal ? JSON.stringify(legal) : "" ].join(":") : "none";
+
+	if(sig === actionsSig) return;
+	actionsSig = sig;
+
+	box.innerHTML = "";
+	if(!s) return;
+
+	if(!legal) {
+		box.append(el("span", "hint", hintFor(s)));
+		return;
+	}
+
+	box.append(actionButton("Fold", () => act("fold")));
+	if(legal.check) box.append(actionButton("Check", () => act("check")));
+	if(legal.call) box.append(actionButton("Call " + legal.callAmount, () => act("call")));
+
+	if(legal.raise) {
+		let slider = document.createElement("input");
+		slider.type = "range";
+		slider.className = "raiseSlider";
+		slider.min = legal.raiseTo;
+		slider.max = legal.raiseMax;
+		slider.step = 1;
+		slider.value = legal.raiseTo;
+
+		let label = el("span", "raiseLabel", "Raise to " + slider.value);
+		slider.oninput = () => { label.textContent = "Raise to " + slider.value; };
+
+		box.append(slider, label,
+			actionButton("Raise", () => act("raise", Number(slider.value))),
+			actionButton("All in", () => act("allin")));
+	}
+	else {
+		// stack too short to raise: all-in is just a call
+		box.append(actionButton("All in", () => act("allin")));
+	}
+}
+
+function actionButton (text, fn) {
+	let b = el("button", null, text);
+	b.onclick = () => {
+		b.disabled = true;
+		fn().then(ack => {
+			// a rejected action leaves the state unchanged: let the player retry
+			if(!ack || ack.ok === false) b.disabled = false;
+		});
+	};
+	return b;
+}
+
+function hintFor (s) {
+	if(s.status === "waiting") return "Waiting…";
+	if(s.status === "showdown") return "Next hand soon…";
+	let actor = s.turn ? s.players.find(p => p.id === s.turn) : null;
+	return actor ? actor.name + " to act…" : "";
 }
 
 function renderSeats (s) {
