@@ -1,0 +1,28 @@
+/* base.css — the shared shell both pages wear: the monospace-on-black look,
+   the form controls, and the [hidden] rule. Page-specific styling lives in
+   client.css and admin.css, linked after this file. */
+
+body {
+  color: white;
+  background-color: #000000;
+  font-family: monospace, "Courier New", Courier;
+  font-size: 1rem;
+  margin: 0;
+}
+
+input {
+  color: white;
+  background-color: #333333;
+  border-radius: 2px;
+  border: none;
+  min-height: 1.8rem;
+}
+
+button {
+  min-height: 2rem;
+}
+
+/* the hidden attribute stays authoritative over display classes */
+[hidden] {
+  display: none !important;
+}

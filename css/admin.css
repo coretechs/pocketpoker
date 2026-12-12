@@ -1,12 +1,8 @@
-/* the admin back office: the game's monospace-on-black look, a header bar,
-   and one roster table with per-row chip overrides */
+/* the admin back office: base.css (linked first) carries the shared shell —
+   the monospace-on-black body, the input and button minimums — and this file
+   adds the header bar, the tables, and the per-row chip overrides */
 
 body {
-  color: white;
-  background-color: #000000;
-  font-family: monospace, "Courier New", Courier;
-  font-size: 1rem;
-  margin: 0;
   padding: 0 0.5rem 0.5rem;
 }
 
@@ -28,20 +24,11 @@ body {
   color: #99ff99;
 }
 
-input {
-  color: white;
-  background-color: #333333;
-  border-radius: 2px;
-  border: none;
-  min-height: 1.8rem;
-}
-
 input[type="number"] {
   width: 6rem;
 }
 
 button {
-  min-height: 2rem;
   font-weight: bold;
 }
 
