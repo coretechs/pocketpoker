@@ -224,9 +224,9 @@ p {
 }
 
 #gameCards img {
-  /* natural ratio 71:96 kept via height:auto; full size down to ~541px,
+  /* natural ratio 167:243 kept via height:auto; full size down to ~529px,
      then shrinking so the five-card river row stays inside the felt */
-  width: min(92px, 17vw);
+  width: min(90px, 17vw);
   height: auto;
   margin: 0 0.15rem;
   border-radius: 4px;
@@ -235,7 +235,7 @@ p {
 
 .tinyCard {
   width: 36px;
-  height: 48px;
+  height: 52px;
 }
 
 /* card backs: cardImg() marks them with the class when it draws one — the
@@ -347,7 +347,7 @@ p {
    the box stays compact on the ring */
 .seat .tinyCard {
   width: 30px;
-  height: 40px;
+  height: 44px;
 }
 
 .seatSwap {
@@ -464,8 +464,9 @@ p {
   box-shadow: var(--card-shadow);
 }
 
-/* the hole cards: a fixed left column, twice the cards' natural 71×96, so
-   the options beside them never push the cards around */
+/* the hole cards: a fixed left column sized to the cards' natural 167:243
+   ratio at the box's height, so the options beside them never push the
+   cards around */
 #playerCards {
   display: flex;
   align-items: center;
@@ -474,9 +475,10 @@ p {
   padding: 0.3rem 0;
 }
 
-/* twice natural size: the hand reads at a glance from the player's chair */
+/* as large as the box's height allows: the hand reads at a glance from the
+   player's chair */
 #playerCards img {
-  width: 142px;   /* 2 × 71 */
+  width: 132px;   /* 192 × 167/243 */
   height: auto;
   margin: 0 0.1rem;
 }
@@ -661,12 +663,12 @@ p {
 
   .seat .tinyCard {
     width: 24px;
-    height: 32px;
+    height: 35px;
   }
 
   .tinyCard {
     width: 28px;
-    height: 37px;
+    height: 41px;
   }
 }
 

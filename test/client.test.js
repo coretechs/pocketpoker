@@ -624,18 +624,18 @@ test("cards: opponent backs, showdown reveals, board, pot, own hand peek", async
 	// opponents: live hands are backs, folded hands are blank
 	let rows = [ ...h.$("playerList").children ];
 	assert.equal(rows[1].querySelectorAll(".seatCards img").length, 2);
-	assert.equal(rows[1].querySelector(".seatCards img").src.endsWith("images/b1fv.png"), true);
+	assert.equal(rows[1].querySelector(".seatCards img").src.endsWith("images/b1fv.svg"), true);
 	assert.ok(rows[1].querySelector(".seatCards img").className.includes("cardBack"), "the back carries its class");
 	assert.equal(rows[2].querySelectorAll(".seatCards img").length, 0);
 
 	// my cards start face-down and peek on click
 	let mine = () => [ ...h.$("playerCards").querySelectorAll("img") ].map(i => i.src.split("/").pop());
-	assert.deepEqual(mine(), [ "b1fv.png", "b1fv.png" ]);
+	assert.deepEqual(mine(), [ "b1fv.svg", "b1fv.svg" ]);
 	h.$("playerCards").click(); // initDom wires the peek toggle only when seated…
-	assert.deepEqual(mine(), [ "b1fv.png", "b1fv.png" ], "peek needs initDom");
+	assert.deepEqual(mine(), [ "b1fv.svg", "b1fv.svg" ], "peek needs initDom");
 	h.initDom();
 	h.$("playerCards").click();
-	assert.deepEqual(mine(), [ "As.png", "Kd.png" ]);
+	assert.deepEqual(mine(), [ "As.svg", "Kd.svg" ]);
 
 	// showdown reveals everyone
 	h.applyState(snap({
@@ -649,10 +649,10 @@ test("cards: opponent backs, showdown reveals, board, pot, own hand peek", async
 	}));
 	h.render();
 	let shown = i => [ ...h.$("playerList").children[i].querySelectorAll(".seatCards img") ].map(x => x.src.split("/").pop());
-	assert.deepEqual(shown(0), [ "As.png", "Kd.png" ]);
-	assert.deepEqual(shown(1), [ "Ah.png", "Qh.png" ]);
+	assert.deepEqual(shown(0), [ "As.svg", "Kd.svg" ]);
+	assert.deepEqual(shown(1), [ "Ah.svg", "Qh.svg" ]);
 	assert.ok(!h.$("playerList").children[0].querySelector(".seatCards img").className.includes("cardBack"), "a revealed card is not a back");
-	assert.deepEqual(mine(), [ "As.png", "Kd.png" ], "my hand face-up at showdown");
+	assert.deepEqual(mine(), [ "As.svg", "Kd.svg" ], "my hand face-up at showdown");
 
 	// an empty pot hides
 	h.applyState(snap({ players: [ seat("you", "You") ] }));
@@ -706,7 +706,7 @@ test("spectator: the spectate intent, and the watch view without seat or cards",
 	assert.equal(h.$("playerCards").querySelectorAll("img").length, 0, "no hand of their own");
 	let rows = [ ...h.$("playerList").children ];
 	assert.equal(rows[0].querySelectorAll(".seatCards img").length, 2, "a live seat shows backs");
-	assert.equal(rows[0].querySelector(".seatCards img").src.endsWith("images/b1fv.png"), true);
+	assert.equal(rows[0].querySelector(".seatCards img").src.endsWith("images/b1fv.svg"), true);
 	assert.equal(rows[1].querySelectorAll(".seatCards img").length, 0, "a folded seat shows none");
 	assert.ok(!rows[0].querySelector(".seatName").textContent.includes("(you)"));
 

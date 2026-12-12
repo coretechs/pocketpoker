@@ -142,7 +142,7 @@ test("lobby: a folded player's snapshot carries no hand, never the Fold sentinel
 	assert.equal(room.status, "showdown", "the folder was the last live player");
 
 	// the engine left ["Fold", 0] on the folder — the snapshot must not:
-	// a client handed the sentinel draws images/Fold.png and breaks
+	// a client handed the sentinel draws images/Fold.svg and breaks
 	let folded = room.snapshot("a").players.find(p => p.id === turn);
 	assert.equal(folded.hand, null, "the folded seat carries no hand at the reveal");
 	assert.equal(room.snapshot(turn).you.hand, null, "the folder's own view carries no hand");

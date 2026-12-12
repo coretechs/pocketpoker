@@ -32,7 +32,7 @@ function err (code, message) {
 
 // the engine marks a folded player's hand with a ["Fold", 0] sentinel (and a
 // sitter-out holds none); neither is drawable — a client given the sentinel
-// would ask the images folder for images/Fold.png. Snapshots carry real hole
+// would ask the images folder for images/Fold.svg. Snapshots carry real hole
 // cards or null, never the sentinel.
 function drawableHand (p) {
 	return p.hand.length === 2 && p.hand[0] !== "Fold" ? p.hand : null;

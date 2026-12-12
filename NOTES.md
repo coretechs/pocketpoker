@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-status-line move, 2026-12-12.)
+SVG card swap, 2026-12-12.)
 
 ## Where things stand
 
@@ -146,6 +146,19 @@ status-line move, 2026-12-12.)
   (`#playerCards`), the action options (`#playerButtons`, `flex: 1`, wrapping)
   flow to their right in the same box. The wrapper row around the buttons is
   gone; the ids the renderer and tests use are unchanged.
+- **SVG card deck (2026-12-12)**: the 53 card PNGs are gone — faces are
+  vectors now, so cards stay crisp at any display resolution. The deck is
+  notpeter/Vector-Playing-Cards (public domain / WTFPL), its `10X` files
+  renamed `TX` to match the engine's card codes; the back is "Card back 01"
+  by David Bellot (LGPL, via Wikimedia Commons) from the same classic
+  vector-playing-cards lineage — red field, white frame and lattice, and its
+  167.08:242.67 viewBox matches the faces', so backs and faces fill the same
+  boxes (its red was recolored `#fb0f0c` → `#df0000` to match the faces).
+  `cardImg()` serves `.svg`, and the fixed-height card boxes were
+  retuned to the new
+  ratio: board cards 92 → 90px wide, hole cards 142 → 132px, the tiny-card
+  heights up a few px (the old "Bigger hole cards" 142px entry above is
+  superseded).
 
 ## Gotchas worth remembering
 
