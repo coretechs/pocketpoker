@@ -19,8 +19,13 @@ codebase audit, 2026-12-12.)
   board cards with drop shadows, chip-like gold pot plaque, and poker-style
   3D action buttons (red Fold, blue Call / green Check, gold Raise, dark
   All-in) with hover/active/disabled states. Pure CSS; HTML/JS unchanged.
-- **120 tests, lint clean.** `npm test` (node --test), `npm run lint`,
+- **127 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
+- **Seat boxes (2026-12-12)**: the ring seats went from one-line bars to
+  compact three-row boxes — identity (disc/pill/name), money (stack, street
+  wager, hand total once it differs), status & cards. Long names ellipsize
+  behind a `title`; the boxes are ~9rem wide instead of the bar's ~16rem,
+  which also relieves the right-edge overflow the narrow-screen query fights.
 - **Dependency refresh + codebase audit (2026-12-12)**: eslint 8 → 10 with
   the flat config (`eslint.config.mjs`, unused globals trimmed) and express
   4 → 5, both green. Dead code swept: `Player.unsetWager`, the write-only
@@ -71,6 +76,13 @@ These cost debugging time; don't "simplify" them away:
    picked up — the player looks brand-new with the default buy-in. That's
    per-tab by design today; see the candidates below if cross-tab identity
    ever matters.
+8. **Standing cashes the player out**: `standUp` persists the leaver's chips
+   as they leave — mid-hand, that is the table stack minus the wagers just
+   turned into dead money. Without it a rejoin resumed the older settled
+   stack and minted the difference (the same chips also sit in the pot).
+   And `joinPlayer` refuses a seated rename onto another player's name:
+   the engine's blinds eviction leaves *by name*, so two players under one
+   name would evict the wrong seat.
 
 ## Next-time candidates
 
