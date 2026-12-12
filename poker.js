@@ -1,7 +1,8 @@
 const deck = require("./engine/deck.js"),
 	evaluator = require("./engine/evaluator.js"),
 	pots = require("./engine/pots.js"),
-	betting = require("./engine/betting.js");
+	betting = require("./engine/betting.js"),
+	rng = require("./engine/rng.js");
 
 const cards = deck.cards;
 
@@ -29,6 +30,9 @@ class Table {
 		this.button = 0;
 		this.sb = blindOr(options.smallBlind, DEFAULT_BLINDS.smallBlind);
 		this.bb = blindOr(options.bigBlind, DEFAULT_BLINDS.bigBlind);
+		// optional seed for deterministic shuffles (replays); unset -> crypto RNG.
+		// The seeded source persists across resets so hand sequences stay deterministic.
+		this.rng = rng.createRng(options.seed);
 		this.reset();
 	}
 
@@ -43,7 +47,7 @@ class Table {
 		this.lastPayouts = [];
 		this.betting = null;
 		this.handOver = false;
-		this.deck = deck.shuffleDeck(cards);
+		this.deck = deck.shuffleDeck(cards, this.rng);
 
 		//reset player hands and wagers
 		for(let i = 0; i < this.players.length; i++) {
@@ -411,5 +415,6 @@ module.exports = {
 	getCombos: evaluator.getCombos,
 	handRanks: evaluator.handRanks,
 	shuffleDeck: deck.shuffleDeck,
-	drawHand: deck.drawHand
+	drawHand: deck.drawHand,
+	createRng: rng.createRng
 };

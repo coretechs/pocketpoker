@@ -8,13 +8,15 @@ const cards = [
 	"2S", "3S", "4S", "5S", "6S", "7S", "8S", "9S", "TS", "JS", "QS", "KS", "AS"
 ];
 
-function shuffleDeck (deck) {
+// shuffleDeck takes an optional RNG source (see engine/rng.js) with
+// nextInt(max); without one it falls back to the crypto CSPRNG.
+function shuffleDeck (deck, rng) {
 	let unshuffled = [...deck],
 		shuffled = [];
 
 	for(let i = unshuffled.length; i > 0; i--)
 	{
-		let rand = crypto.randomInt(i);
+		let rand = rng ? rng.nextInt(i) : crypto.randomInt(i);
 		shuffled.push(unshuffled.splice(rand, 1)[0]);
 	}
 	return shuffled;
