@@ -296,8 +296,9 @@ These cost debugging time; don't "simplify" them away:
 ## Next-time candidates
 
 - **Mobile polish backlog**: nine items from the 2026-12-12 phone audit,
-  below — M3 (the form-control font) is done; the two overflow zoom-outs
-  (lobby row, hole cards + action column) come next.
+  below — M1–M3 are done (the two overflow zoom-outs and the form-control
+  font); the layout items (tap targets, the phone player box, landscape,
+  header, admin, viewport small print) remain.
 - **Replays / hand history**: the seeded RNG is the deterministic foundation,
   but nothing server-side uses it yet — rooms always
   deal from the crypto default, and there's no way to record or replay a
@@ -347,19 +348,21 @@ content row wider than the viewport widens the layout viewport itself
 everything renders small and the page pans sideways. Items, roughly in
 priority order:
 
-- **M1. The lobby row overflows the viewport (544px).** `.lobbyTable`'s
-  min-widths (name 10rem + players 6rem + blinds 7rem + status 5rem) plus
-  the gaps and the Join button land its right edge at x=544 on a 390px
-  screen — the lobby zooms the moment tables exist. Fix below 600px:
-  drop the min-widths, or wrap the row onto two lines / ellipsize the
-  name.
-- **M2. The hole cards + action column overflow mid-hand (497px).** The
-  two hole cards are 156px each (312px) plus the 156px action column and
-  the gap — ≈495px, wider than any phone, so the page zooms out the
-  moment the player sits down with a hand. Fix: overlap the pair (a
-  negative margin on the second card) or cap the card width below 600px;
-  or stack the box vertically — cards above, actions below, full width
-  (that's M5).
+- ~~**M1. The lobby row overflows the viewport (544px)**~~ — done
+  (2026-12-12): below 600px the `.lobbyTable` wraps (`flex-wrap: wrap`, a
+  tighter row gap), the fields shed their min-widths, and the name takes
+  the seat's nowrap-ellipsis treatment. Verified at 320/360/390: the
+  lobby's layout viewport is the screen's own width (the Join button's
+  edge lands inside it at 310–380), the rows read as two clean lines, and
+  even a 32-character table name fits at 320 without clipping.
+- ~~**M2. The hole cards + action column overflow mid-hand (497px)**~~ —
+  done (2026-12-12): below 600px the hole cards cap at `min(156px, 26vw)`
+  and the second card overlaps the first by 48px, poker-hand fashion.
+  Verified at 390/360/320: the cards column measures 160/144/123px, the
+  box's two children sit inside the viewport (the box itself 343/328/307),
+  and the mid-hand layout viewport is the screen's own width again (it was
+  497 — the whole app zoomed out). At ≥601px nothing changes: the cards
+  keep their full 156px and their gap.
 - ~~**M3. Buttons and inputs render Arial 13.3px**~~ — done (2026-12-12):
   `base.css`'s `input` and `button` rules carry `font: inherit`, so both
   take the app's monospace 16px instead of the UA default — the whole app

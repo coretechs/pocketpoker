@@ -713,6 +713,43 @@ p {
     transform: none;
     text-align: center;
   }
+
+  /* the lobby row's min-widths (10 + 6 + 7 + 5rem) total ≈490px and land
+     the Join button's right edge at x=544 on a 390px screen — one row wider
+     than the viewport widens the whole layout viewport, so the lobby
+     zoomed out entirely. The fields shed their columns and wrap onto as
+     many lines as they need; the name ellipsizes like the seat's does. */
+  .lobbyTable {
+    flex-wrap: wrap;
+    gap: 0.2rem 0.6rem;
+  }
+
+  .lobbyTable .lobbyName {
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .lobbyTable .lobbyPlayers,
+  .lobbyTable .lobbyBlinds,
+  .lobbyTable .lobbyStatus {
+    min-width: 0;
+  }
+
+  /* the two hole cards at their desktop 156px are 312px — plus the action
+     column's 156px and the gaps, ≈495px, wider than any phone (the audit
+     measured the whole page at a 497px layout viewport mid-hand). The pair
+     caps at 26vw and the second card overlaps the first, poker-hand fashion,
+     so the box's two children fit the narrowest phone (320px) beside the
+     column; above 600px the cards keep their full width and their gap. */
+  #playerCards img {
+    width: min(156px, 26vw);
+  }
+
+  #playerCards img + img {
+    margin-left: -48px;
+  }
 }
 
 /* the cards' fade-in is decoration: honour the system's reduced-motion set */
