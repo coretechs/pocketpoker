@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-multi-table lobby commit, `5f454c4`, 2026-12-11.)
+UI overhaul Phase 4a commit, `4c18dfb`, 2026-12-12.)
 
 ## Where things stand
 
@@ -14,6 +14,12 @@ multi-table lobby commit, `5f454c4`, 2026-12-11.)
   multi-table lobby UI, pot-fraction raise presets (½/¾ pot plus the free
   slider), per-table blinds config, and seeded RNG (`engine/rng.js`,
   `Table { seed }`).
+- **UI overhaul Phases 1a–4a shipped** (commits `15ce6b7` → `4c18dfb`):
+  oval felt table (radial gradient + `border-radius: 50%`), seats pinned
+  around the ring perimeter, dealer button + SB/BB blind pills, enlarged
+  board cards with drop shadows, chip-like gold pot plaque, and poker-style
+  3D action buttons (red Fold, blue Call / green Check, gold Raise, dark
+  All-in) with hover/active/disabled states. Pure CSS; HTML/JS unchanged.
 - **120 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
 
@@ -73,3 +79,5 @@ These cost debugging time; don't "simplify" them away:
   as open. Worth closing out when convenient.
 - Housekeeping: `package.json` version is still 0.0.1; `serve-favicon` is a
   dep solely for one static file (fine, but could go if it ever bothers).
+- **UI overhaul Phase 5**: polish and responsiveness — mobile-friendly layout,
+  color scheme refinement, animations for dealing/betting, accessibility.
