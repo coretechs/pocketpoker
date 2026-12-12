@@ -29,6 +29,10 @@ body {
 }
 
 input {
+  /* the app's own face and size, not the UA's Arial 13.3px: buttons and
+     fields match the monospace body, and inputs at ≥16px stop iOS Safari
+     from zooming the page in when a field takes focus */
+  font: inherit;
   color: white;
   background-color: #333333;
   border-radius: 2px;
@@ -37,6 +41,7 @@ input {
 }
 
 button {
+  font: inherit;
   min-height: 2rem;
 }
 

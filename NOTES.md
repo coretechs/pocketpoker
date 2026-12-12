@@ -296,8 +296,8 @@ These cost debugging time; don't "simplify" them away:
 ## Next-time candidates
 
 - **Mobile polish backlog**: nine items from the 2026-12-12 phone audit,
-  below — the two overflow zoom-outs (lobby row, hole cards + action
-  column) and the Arial-13.3px form controls first.
+  below — M3 (the form-control font) is done; the two overflow zoom-outs
+  (lobby row, hole cards + action column) come next.
 - **Replays / hand history**: the seeded RNG is the deterministic foundation,
   but nothing server-side uses it yet — rooms always
   deal from the crypto default, and there's no way to record or replay a
@@ -360,12 +360,14 @@ priority order:
   negative margin on the second card) or cap the card width below 600px;
   or stack the box vertically — cards above, actions below, full width
   (that's M5).
-- **M3. Buttons and inputs render Arial 13.3px.** Neither `button` nor
-  `input` sets font-family or font-size, so the UA default wins: every
-  button and text field on both pages is 13.33px Arial against the app's
-  monospace 16px — small on a phone, and under 16px iOS Safari zooms the
-  page in whenever a field takes focus. Fix in `base.css`: `font: inherit`
-  (or explicit sizes) on both.
+- ~~**M3. Buttons and inputs render Arial 13.3px**~~ — done (2026-12-12):
+  `base.css`'s `input` and `button` rules carry `font: inherit`, so both
+  take the app's monospace 16px instead of the UA default — the whole app
+  wears one face now, and the inputs' 16px stops iOS Safari zooming the
+  page in on focus. Verified at 1280 and 390: every action button still
+  measures 32px tall (the `min-height` governs, the 228px column fit and
+  its zero spill untouched), the desktop geometry is unchanged, and the
+  headers' bold weights survive (their rules postdate the shorthand).
 - **M4. Tap targets sit under the 44px guideline.** Measured on a phone:
   action buttons 156×32, the pot presets 49×32 with 10.9px type, the
   raise slider 29px tall, chat "Say" 39×32, the seat swap 29×24, header
