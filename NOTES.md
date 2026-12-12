@@ -1,7 +1,8 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-flat-button restyle and the 228px player box, 2026-12-12.)
+flat-button restyle, the 228px player box, and the mobile audit,
+2026-12-12.)
 
 ## Where things stand
 
@@ -294,6 +295,9 @@ These cost debugging time; don't "simplify" them away:
 
 ## Next-time candidates
 
+- **Mobile polish backlog**: nine items from the 2026-12-12 phone audit,
+  below — the two overflow zoom-outs (lobby row, hole cards + action
+  column) and the Arial-13.3px form controls first.
 - **Replays / hand history**: the seeded RNG is the deterministic foundation,
   but nothing server-side uses it yet — rooms always
   deal from the crypto default, and there's no way to record or replay a
@@ -329,6 +333,65 @@ These cost debugging time; don't "simplify" them away:
   are in `package.json`, tests and lint green. Watch express 5's API
   changes (path-to-regexp v8: `*` routes need a name, e.g. `/*splat`) if
   new routes are ever added.
+
+### Mobile backlog (from the 2026-12-12 phone audit)
+
+Audited with playwright-core at 390×844 (iPhone 14/15/16-class), 360×800
+(common Android), 320×568 (SE-class) and 844×390 landscape — screenshots
+and geometry probes from `/tmp/opencode/ppshots` (`mobile.js`,
+`probe2.js`–`probe4.js`, run against the server on :8442; each size joins
+its own table so the seats don't collide). The headline: the phone layout
+is desktop-shrunk, and **one wide element zooms the whole app out** — a
+content row wider than the viewport widens the layout viewport itself
+(measured: 497px mid-hand, 544px in the lobby, on a 390px screen), so
+everything renders small and the page pans sideways. Items, roughly in
+priority order:
+
+- **M1. The lobby row overflows the viewport (544px).** `.lobbyTable`'s
+  min-widths (name 10rem + players 6rem + blinds 7rem + status 5rem) plus
+  the gaps and the Join button land its right edge at x=544 on a 390px
+  screen — the lobby zooms the moment tables exist. Fix below 600px:
+  drop the min-widths, or wrap the row onto two lines / ellipsize the
+  name.
+- **M2. The hole cards + action column overflow mid-hand (497px).** The
+  two hole cards are 156px each (312px) plus the 156px action column and
+  the gap — ≈495px, wider than any phone, so the page zooms out the
+  moment the player sits down with a hand. Fix: overlap the pair (a
+  negative margin on the second card) or cap the card width below 600px;
+  or stack the box vertically — cards above, actions below, full width
+  (that's M5).
+- **M3. Buttons and inputs render Arial 13.3px.** Neither `button` nor
+  `input` sets font-family or font-size, so the UA default wins: every
+  button and text field on both pages is 13.33px Arial against the app's
+  monospace 16px — small on a phone, and under 16px iOS Safari zooms the
+  page in whenever a field takes focus. Fix in `base.css`: `font: inherit`
+  (or explicit sizes) on both.
+- **M4. Tap targets sit under the 44px guideline.** Measured on a phone:
+  action buttons 156×32, the pot presets 49×32 with 10.9px type, the
+  raise slider 29px tall, chat "Say" 39×32, the seat swap 29×24, header
+  buttons 128×35. Fix in a phone media query: minimum heights up
+  (≈2.75rem), a bigger slider thumb; the action column's 228px fit
+  arithmetic relaxes on phones (auto height — M5).
+- **M5. The player box wants a real phone layout.** Below 600px the seat
+  ring stacks, but the player box keeps the desktop's side-by-side cards
+  and the fixed 228px column. A dedicated phone layout — overlapped cards
+  on top, the actions in a full-width grid of thumb-sized targets, the
+  slider full-width beneath — dissolves M2 and M4 in one move.
+- **M6. Landscape parks the player box below the fold.** At 844×390 the
+  box starts at y≈379 in a 390px-tall viewport (page height ≈775): the
+  felt and ring fill the screen and the actions a player needs are a
+  scroll away every turn. Fix: a landscape media query — compress
+  felt/ring, or dock the player box as a bottom bar.
+- **M7. The header eats 126–153px on phones** (two input rows, the join
+  buttons, and the links wrapping onto their own lines). Compactable:
+  narrower label column, tighter inputs, links folded away. Minor.
+- **M8. The admin page zooms out to ≈600px.** The roster and sessions
+  tables are wider than any phone; wrap them in horizontal scroll
+  containers or stack the rows into cards. Low priority — back office.
+- **M9. Small viewport polish**: `100vh` → `100dvh` (iOS Safari's dynamic
+  toolbars eat the difference), `env(safe-area-inset-*)` padding on the
+  notched header/footer, and the felt's `border-radius: 50%` reads as a
+  tall ellipse at phone proportions — a flatter radius may suit portrait.
 
 ### ~~UI cleanup backlog (from the 2026-12-12 audit)~~ — all fourteen shipped (2026-12-12)
 
