@@ -231,8 +231,7 @@ function renderActions (s) {
 	// spelled out (an admin top-up syncs the view live)
 	if(stood) {
 		if(stood.canSit) {
-			let b = actionButton("Sit down", () => join());
-			b.className = "sitDown";
+			let b = actionButton("Sit down", () => join(), "sitDown");
 			b.title = "You have " + stood.chips + " chips";
 			box.append(b);
 		}
@@ -247,9 +246,9 @@ function renderActions (s) {
 		return;
 	}
 
-	box.append(actionButton("Fold", () => act("fold")));
-	if(legal.check) box.append(actionButton("Check", () => act("check")));
-	if(legal.call) box.append(actionButton("Call " + legal.callAmount, () => act("call")));
+	box.append(actionButton("Fold", () => act("fold"), "btnFold"));
+	if(legal.check) box.append(actionButton("Check", () => act("check"), "btnCheck"));
+	if(legal.call) box.append(actionButton("Call " + legal.callAmount, () => act("call"), "btnCall"));
 
 	if(legal.raise) {
 		let slider = document.createElement("input");
@@ -269,19 +268,19 @@ function renderActions (s) {
 			label.textContent = "Raise to " + value;
 		};
 		let presetButton = (text, fraction) => {
-			let b = el("button", null, text);
+			let b = el("button", "btnPreset", text);
 			b.onclick = () => setRaise(clampRaise(Math.round(s.pot.total * fraction) + legal.callAmount, legal));
 			return b;
 		};
 
 		box.append(slider, label,
 			presetButton("½ pot", 0.5), presetButton("¾ pot", 0.75), presetButton("Pot", 1),
-			actionButton("Raise", () => act("raise", Number(slider.value))),
-			actionButton("All in", () => act("allin")));
+			actionButton("Raise", () => act("raise", Number(slider.value)), "btnRaise"),
+			actionButton("All in", () => act("allin"), "btnAllin"));
 	}
 	else {
 		// stack too short to raise: all-in is just a call
-		box.append(actionButton("All in", () => act("allin")));
+		box.append(actionButton("All in", () => act("allin"), "btnAllin"));
 	}
 }
 
@@ -289,8 +288,8 @@ function clampRaise (value, legal) {
 	return Math.max(legal.raiseTo, Math.min(legal.raiseMax, value));
 }
 
-function actionButton (text, fn) {
-	let b = el("button", null, text);
+function actionButton (text, fn, cls) {
+	let b = el("button", cls || null, text);
 	b.onclick = () => {
 		b.disabled = true;
 		fn().then(ack => {

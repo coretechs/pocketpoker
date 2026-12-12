@@ -419,12 +419,13 @@ img[src$="b1fv.png"] {
 
 /* --- poker action buttons (phase 4a) --- */
 
-/* The action buttons are plain <button> elements — render.js's actionButton()
-   gives them no class — so they are targeted by position. renderActions()
-   lays them out as: Fold, then Check *or* Call (the engine offers exactly one
-   of the two, never both), then optionally the raise slider, the pot-fraction
-   presets, Raise, and All in. That makes Fold the first button, All in the
-   last, and Raise the second-to-last whenever the slider is present. */
+/* The action buttons are plain <button> elements carrying a class per role —
+   render.js's actionButton() names them (btnFold, btnCall, btnCheck,
+   btnPreset, btnRaise, btnAllin, sitDown) — so the colours below never have
+   to guess a button's position in the row. renderActions() lays the row out
+   as: Fold, then Check *or* Call (the engine offers exactly one of the two,
+   never both), then optionally the raise slider, the pot-fraction presets,
+   Raise, and All in. */
 
 #playerButtons button {
   padding: 0.15rem 1.1rem;
@@ -462,62 +463,48 @@ img[src$="b1fv.png"] {
   filter: brightness(0.7) saturate(0.6);
 }
 
-/* Call: blue — the slot after Fold carries Call whenever there is a bet to
-   call, i.e. whenever some seat shows a street wager */
-#playerButtons button:nth-child(2) {
+/* Fold: red */
+.btnFold {
+  --rim: #5e130c;
+  color: #fff2ef;
+  background: linear-gradient(180deg, #e0604e 0%, #b52c1c 55%, #8c1d10 100%);
+}
+
+/* Call: blue — facing a bet to call */
+.btnCall {
   --rim: #12315e;
   color: #eaf3ff;
   background: linear-gradient(180deg, #5aa4ea 0%, #2f6fc2 55%, #1d4e94 100%);
 }
 
-/* Check: green — the same slot, but when no seat carries a street wager
-   there is nothing to call: the decision is Check */
-#player:not(:has(.seat .seatWager:not(:empty))) #playerButtons button:nth-child(2) {
+/* Check: green — nothing committed to call; shares its face with Sit down */
+.btnCheck, .sitDown {
   --rim: #14501c;
   color: #eeffee;
   background: linear-gradient(180deg, #67c96b 0%, #33993c 55%, #1f7028 100%);
 }
 
-/* Raise: gold/amber — second-to-last while the raise slider is up; dark text
-   on gold, matching the pot plaque */
-#playerButtons:has(.raiseSlider) button:nth-last-child(2) {
+/* pot-fraction presets (½/¾/Pot): muted slate chips so the gold Raise pops */
+.btnPreset {
+  --rim: #10161a;
+  color: #cfd8dc;
+  background: linear-gradient(180deg, #465a64 0%, #2c3c44 55%, #1a262c 100%);
+}
+
+/* Raise: gold/amber — dark text on gold, matching the pot plaque. The id
+   prefix beats the shared base rule's text-shadow. */
+#playerButtons button.btnRaise {
   --rim: #4a3505;
   color: #3a2c08;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3);
   background: linear-gradient(180deg, #ffe28a 0%, #f2b632 55%, #cf8f1e 100%);
 }
 
-/* pot-fraction presets (½/¾/Pot): muted slate chips so the gold Raise pops */
-#playerButtons:has(.raiseSlider) button:nth-last-child(3),
-#playerButtons:has(.raiseSlider) button:nth-last-child(4),
-#playerButtons:has(.raiseSlider) button:nth-last-child(5) {
-  --rim: #10161a;
-  color: #cfd8dc;
-  background: linear-gradient(180deg, #465a64 0%, #2c3c44 55%, #1a262c 100%);
-}
-
-/* All in: dark — always the last button */
-#playerButtons button:last-child {
+/* All in: dark */
+.btnAllin {
   --rim: #000000;
   color: #f0f0f0;
   background: linear-gradient(180deg, #5a5a5a 0%, #303030 50%, #161616 100%);
-}
-
-/* Fold: red — always the first button (rule last, so it also wins the
-   single-button edge case where Fold is first and last) */
-#playerButtons button:first-child {
-  --rim: #5e130c;
-  color: #fff2ef;
-  background: linear-gradient(180deg, #e0604e 0%, #b52c1c 55%, #8c1d10 100%);
-}
-
-/* Sit down: green — the standing view's lone control. The class keeps the
-   positional rules off it: same specificity as :first-child/:last-child,
-   but the rule stands after them, so it wins */
-#playerButtons button.sitDown {
-  --rim: #14501c;
-  color: #eeffee;
-  background: linear-gradient(180deg, #67c96b 0%, #33993c 55%, #1f7028 100%);
 }
 
 /* --- multi-table lobby --- */

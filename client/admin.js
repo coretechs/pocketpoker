@@ -173,6 +173,9 @@ function buildRow () {
 		inputCell = document.createElement("td"),
 		buttonCell = document.createElement("td");
 
+	chips.className = "rosterChips";
+	bet.className = "rosterBet";
+
 	let input = document.createElement("input");
 	input.type = "number";
 	input.min = "0";
@@ -322,6 +325,8 @@ function buildSessionRow () {
 		table = document.createElement("td"),
 		held = document.createElement("td"),
 		buttonCell = document.createElement("td");
+
+	held.className = "sessionHeld";
 
 	let standNow = document.createElement("button");
 	standNow.textContent = "Stand now";

@@ -80,17 +80,13 @@ td.off { color: #777777; }
 /* a stood player: the seat is gone until they re-seat, so the row dims */
 tr.stood td { opacity: 0.55; }
 
-#rosterBody td:nth-child(5) {        /* chips */
+/* the money columns, by class not position */
+.rosterChips {
   color: #99ff99;
   font-weight: bold;
 }
 
-#rosterBody td:nth-child(6) {        /* street wager */
-  color: #ffdd44;
-}
-
-/* the held column of the sessions view: the grace countdown, in gold */
-#sessionsBody td:nth-child(5) {
+.rosterBet, .sessionHeld {
   color: #ffdd44;
 }
 
