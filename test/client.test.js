@@ -247,7 +247,7 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 	h.render();
 
 	let buttons = () => [ ...box.querySelectorAll("button") ].map(b => b.textContent);
-	assert.deepEqual(buttons(), [ "Fold", "Call 100", "½ pot", "¾ pot", "Pot", "Raise", "All in" ], "no check when facing a bet");
+	assert.deepEqual(buttons(), [ "Call 100", "Raise", "½ pot", "¾ pot", "Pot", "All in", "Fold" ], "no check when facing a bet");
 
 	let slider = () => box.querySelector(".raiseSlider");
 	let label = () => box.querySelector(".raiseLabel");
@@ -315,7 +315,7 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 		you: { seat: 0, hand: [ "As", "Kh" ], legal: { fold: true, check: false, call: true, raise: false, callAmount: 30, raiseTo: 30, raiseMax: 30 } }
 	}));
 	h.render();
-	assert.deepEqual(buttons(), [ "Fold", "Call 30", "All in" ]);
+	assert.deepEqual(buttons(), [ "Call 30", "All in", "Fold" ]);
 	assert.equal(box.querySelector(".raiseSlider"), null);
 });
 

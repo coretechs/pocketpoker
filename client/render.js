@@ -251,7 +251,12 @@ function renderActions (s) {
 	// line above the chat input now, not in the card area's button row
 	if(!legal) return;
 
-	box.append(actionButton("Fold", () => act("fold"), "btnFold"));
+	// the action column stands beside the hole cards, one card wide and as
+	// tall: Check *or* Call (the engine offers exactly one of the two, never
+	// both) opens it, then — when the stack can raise — Raise, the slider with
+	// its running amount above, and the pot-fraction presets; All in follows,
+	// and Fold closes the column. Short of a raise range the middle rows
+	// simply drop out and All in is just a call.
 	if(legal.check) box.append(actionButton("Check", () => act("check"), "btnCheck"));
 	if(legal.call) box.append(actionButton("Call " + legal.callAmount, () => act("call"), "btnCall"));
 
@@ -278,15 +283,19 @@ function renderActions (s) {
 			return b;
 		};
 
-		box.append(slider, label,
-			presetButton("½ pot", 0.5), presetButton("¾ pot", 0.75), presetButton("Pot", 1),
-			actionButton("Raise", () => act("raise", Number(slider.value)), "btnRaise"),
-			actionButton("All in", () => act("allin"), "btnAllin"));
+		box.append(actionButton("Raise", () => act("raise", Number(slider.value)), "btnRaise"));
+
+		let sliderRow = el("div", "btnRow sliderRow");
+		sliderRow.append(label, slider);
+		box.append(sliderRow);
+
+		let presetRow = el("div", "btnRow");
+		presetRow.append(presetButton("½ pot", 0.5), presetButton("¾ pot", 0.75), presetButton("Pot", 1));
+		box.append(presetRow);
 	}
-	else {
-		// stack too short to raise: all-in is just a call
-		box.append(actionButton("All in", () => act("allin"), "btnAllin"));
-	}
+
+	box.append(actionButton("All in", () => act("allin"), "btnAllin"));
+	box.append(actionButton("Fold", () => act("fold"), "btnFold"));
 }
 
 // the game status line, parked above the chat input: what the table is doing

@@ -154,11 +154,17 @@ SVG card swap, 2026-12-12.)
   vector-playing-cards lineage — red field, white frame and lattice, and its
   167.08:242.67 viewBox matches the faces', so backs and faces fill the same
   boxes (its red was recolored `#fb0f0c` → `#df0000` to match the faces).
-  `cardImg()` serves `.svg`, and the fixed-height card boxes were
-  retuned to the new
-  ratio: board cards 92 → 90px wide, hole cards 142 → 132px, the tiny-card
+  `cardImg()` serves `.svg`, and the fixed-height card boxes were retuned to
+  the new ratio: board cards 92 → 90px wide, hole cards 142 → 132px, the tiny-card
   heights up a few px (the old "Bigger hole cards" 142px entry above is
   superseded).
+- **Action column (2026-12-12)**: the player's actions left the wrapping row
+  for a column one card wide and as tall as the hole cards (132×192), stacked
+  top to bottom: Check *or* Call, Raise, the slider with its "Raise to N"
+  caption above it, the ½/¾/Pot presets, All in, and Fold closing the column.
+  The buttons slim to fit (tighter padding; the presets run at 0.68rem across
+  equal thirds of the column); renderActions() groups the slider and the
+  presets in `.btnRow` rows, and a short stack simply drops the middle rows.
 
 ## Gotchas worth remembering
 

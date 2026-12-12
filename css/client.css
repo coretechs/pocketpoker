@@ -449,7 +449,8 @@ p {
 }
 
 /* the player box is a side-by-side row: the hole cards hold the lower-left
-   of the box, the action options flow to their right in the same box */
+   of the box, the action column stands to their right — one card wide and as
+   tall — in the same box */
 #playerBox {
   display: flex;
   align-items: center;
@@ -491,30 +492,58 @@ p {
   align-items: center;
 }
 
-/* the options take the box's remaining width and wrap within it */
+/* the action column beside the cards: one card wide and as tall, its rows
+   stacked top to bottom — the rows themselves (the preset trio, the slider's
+   caption over its track) are .btnRow flexes inside */
 #playerButtons {
+  flex: 0 0 auto;
+  width: 132px;   /* one card's width */
+  height: 192px;  /* one card's height */
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.btnRow {
+  display: flex;
+  gap: 0.25rem;
+}
+
+/* the presets split the column's width evenly (the slider row's children
+   are a caption and the track, not buttons, and stay out of this) */
+.btnRow > button {
   flex: 1;
 }
 
-.raiseSlider {
-  width: 8rem;
+.sliderRow {
+  flex-direction: column;
+  gap: 0.1rem;
 }
 
+.raiseSlider {
+  width: 100%;   /* the full column width */
+}
+
+/* the slider's running amount: a small caption over the track, no longer a
+   trailing label beside it */
 .raiseLabel {
-  min-width: 6.5rem;
-  margin-left: 0.3rem;
+  font-size: 0.72rem;
+  text-align: center;
 }
 
 /* The action buttons are plain <button> elements carrying a class per role —
    render.js's actionButton() names them (btnFold, btnCall, btnCheck,
    btnPreset, btnRaise, btnAllin, sitDown) — so the colours below never have
-   to guess a button's position in the row. renderActions() lays the row out
-   as: Fold, then Check *or* Call (the engine offers exactly one of the two,
-   never both), then optionally the raise slider, the pot-fraction presets,
-   Raise, and All in. */
+   to guess a button's place in the column. renderActions() stacks the column
+   as: Check *or* Call (the engine offers exactly one of the two, never
+   both), then when the stack can raise Raise, the slider with its running
+   amount above, and the pot-fraction presets; All in follows, and Fold
+   closes the column. */
 
 #playerButtons button {
-  padding: 0.15rem 1.1rem;
+  padding: 0.1rem 0.4rem;
   border-radius: 1.2rem;              /* pill shape */
   border: 2px solid rgba(0, 0, 0, 0.4);
   font-weight: bold;
@@ -577,11 +606,16 @@ p {
   background: var(--green-face);
 }
 
-/* pot-fraction presets (½/¾/Pot): muted slate chips so the gold Raise pops */
-.btnPreset {
+/* pot-fraction presets (½/¾/Pot): muted slate chips so the gold Raise pops.
+   Three share the column's width, so they run compact — small type, tight
+   padding, no letterspacing */
+#playerButtons button.btnPreset {
   --rim: #10161a;
   color: #cfd8dc;
   background: linear-gradient(180deg, #465a64 0%, #2c3c44 55%, #1a262c 100%);
+  padding: 0.1rem 0.1rem;
+  font-size: 0.68rem;
+  letter-spacing: normal;
 }
 
 /* Raise: gold/amber — dark text on gold, matching the pot plaque. The id
