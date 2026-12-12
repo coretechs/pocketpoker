@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { rankHand, bestRank, getCombos, handRanks } = require("../poker.js");
+const { rankHand, bestRank, getCombos, handRanks } = require("../engine/evaluator.js");
 
 test("rankHand: every hand type", () => {
 	assert.deepEqual(rankHand(["2H", "4D", "7S", "9C", "QS"]), [ "High card", 1 + 4 + 32 + 128 + 1024 ]);

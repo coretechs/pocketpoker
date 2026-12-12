@@ -4,6 +4,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const poker = require("../poker.js");
 const { Table, Player } = poker;
+const deck = require("../engine/deck.js");
 
 function makeTable (names, chips, options) {
 	let t = new Table("test", options);
@@ -26,14 +27,14 @@ function botAct (t, strategy) {
 const alwaysCall = legal => ({ action: legal.call ? "call" : "check" });
 
 test("deck: shuffle keeps 52 unique cards", () => {
-	let d = poker.shuffleDeck(require("../engine/deck.js").cards);
+	let d = deck.shuffleDeck(deck.cards);
 	assert.equal(d.length, 52);
 	assert.equal(new Set(d).size, 52);
 });
 
 test("deck: drawHand removes and returns", () => {
-	let d = poker.shuffleDeck(require("../engine/deck.js").cards);
-	let drawn = poker.drawHand(d, 5);
+	let d = deck.shuffleDeck(deck.cards);
+	let drawn = deck.drawHand(d, 5);
 	assert.equal(drawn.length, 5);
 	assert.equal(d.length, 47);
 	assert.equal(new Set(drawn.concat(d)).size, 52);

@@ -394,12 +394,5 @@ class Player {
 module.exports = {
 	Table: Table,
 	Player: Player,
-	DEFAULT_BLINDS: DEFAULT_BLINDS,
-	//pure helpers (re-exported for tests and the betting engine)
-	rankHand: evaluator.rankHand,
-	bestRank: evaluator.bestRank,
-	getCombos: evaluator.getCombos,
-	handRanks: evaluator.handRanks,
-	shuffleDeck: deck.shuffleDeck,
-	drawHand: deck.drawHand
+	DEFAULT_BLINDS: DEFAULT_BLINDS
 };
