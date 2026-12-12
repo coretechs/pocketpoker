@@ -104,7 +104,9 @@ button {
 }
 
 #gameCards img {
-  width: 92px;              /* natural ratio 71:96 kept via height:auto */
+  /* natural ratio 71:96 kept via height:auto; full size down to ~541px,
+     then shrinking so the five-card river row stays inside the felt */
+  width: min(92px, 17vw);
   height: auto;
   margin: 0 0.15rem;
   border-radius: 4px;
@@ -507,4 +509,54 @@ img[src$="b1fv.png"] {
 .lobbyTable button {
   margin-left: auto;
   min-height: 1.6rem;
+}
+
+/* --- narrow viewports --- */
+
+/* The seat chips are nowrap and pinned to the ring's rim points; below
+   ~750px the ring's 75%-slot seats can poke past the viewport's right
+   edge, so the chips tighten up (smaller type, tighter columns and
+   smaller card backs). */
+@media (max-width: 768px) {
+  .seat {
+    gap: 0.3rem;
+    padding: 0.15rem 0.4rem;
+    font-size: 0.85rem;
+  }
+
+  .seat .seatName {
+    min-width: 4rem;
+  }
+
+  .seat .seatChips {
+    min-width: 2.5rem;
+  }
+
+  .seat .seatWager,
+  .seat .seatStatus {
+    min-width: 3rem;
+  }
+
+  .tinyCard {
+    width: 28px;
+    height: 37px;
+  }
+}
+
+/* Below ~600px the ring no longer fits beside the player box and the
+   felt's 8rem side padding squeezes the board row: the ring wraps under
+   the player box — its -17.2rem lift would pile it on top of the box
+   once wrapped — and the felt's side padding shrinks. */
+@media (max-width: 600px) {
+  #main {
+    padding: 4rem 2rem;
+  }
+
+  #player .row {
+    flex-wrap: wrap;
+  }
+
+  #playerList {
+    margin-top: 0.2rem;
+  }
 }
