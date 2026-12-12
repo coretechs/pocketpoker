@@ -48,6 +48,14 @@ admin back office, 2026-12-12.)
   wager, hand total once it differs), status & cards. Long names ellipsize
   behind a `title`; the boxes are ~9rem wide instead of the bar's ~16rem,
   which also relieves the right-edge overflow the narrow-screen query fights.
+- **Cleanup pass (2026-12-12)**: dead-weight sweep after the audit — the 11
+  orphaned card-back images are gone (only `b1fv` was ever referenced), the
+  empty `favicon.ico` was replaced with a real poker-chip icon linked from
+  both pages, the express `cors` middleware came out (the app is
+  same-origin; socket.io keeps its own CORS), `app.set("json spaces")` and
+  the orphaned `TableRoom`/`DEFAULT_PASSWORD` exports went, `poker.js` is
+  trimmed to Table/Player/DEFAULT_BLINDS (its tests now require `engine/*`
+  directly), and `.gitignore` was reduced to the Node-relevant set.
 - **Dependency refresh + codebase audit (2026-12-12)**: eslint 8 → 10 with
   the flat config (`eslint.config.mjs`, unused globals trimmed) and express
   4 → 5, both green. Dead code swept: `Player.unsetWager`, the write-only
@@ -125,8 +133,9 @@ These cost debugging time; don't "simplify" them away:
   `sessionStorage` to `localStorage` would make the persisted stacks work
   across tabs and browser restarts (see gotcha 7).
 - Housekeeping: `package.json` version bumped to 1.0.0 (all refactoring phases
-  and UI overhaul Phases 1a–4a shipped). `serve-favicon` is a dep solely for one
-  static file (fine, but could go if it ever bothers).
+  and UI overhaul Phases 1a–4a shipped). The favicon is now a real chip icon
+  (`images/favicon.ico`, linked from both pages); `serve-favicon` stays for
+  the bare `/favicon.ico` requests browsers make.
 - **UI overhaul Phase 5**: polish and responsiveness — mobile-friendly layout,
   color scheme refinement, animations for dealing/betting, accessibility.
 - ~~**Outdated packages**~~ — done: eslint 10 (flat config) and express 5
