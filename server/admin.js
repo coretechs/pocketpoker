@@ -163,4 +163,4 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 	return { push: push };
 }
 
-module.exports = { wireAdmin: wireAdmin, DEFAULT_PASSWORD: DEFAULT_PASSWORD, LOGIN_MAX_FAILS: LOGIN_MAX_FAILS, LOGIN_LOCK_MS: LOGIN_LOCK_MS };
+module.exports = { wireAdmin: wireAdmin, DEFAULT_PASSWORD: DEFAULT_PASSWORD };
