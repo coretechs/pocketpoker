@@ -575,6 +575,12 @@ img[src$="b1fv.png"] {
   min-width: 3rem;
 }
 
+/* a full table's greyed-out Join */
+.lobbyTable button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 /* --- narrow viewports --- */
 
 /* The seat boxes are nowrap and pinned to the ring's rim points; below

@@ -24,6 +24,8 @@ const STREET_NAMES = { 2: "Flop", 3: "Turn", 4: "River" };
 
 const STOOD_KEEP = 50;    // stood entries the roster remembers per room
 
+const MAX_PLAYERS = 9;    // seats per table: the ring's slot count (client/render.js)
+
 function err (code, message) {
 	return { ok: false, code: code, message: message };
 }
@@ -578,6 +580,7 @@ class Lobby {
 		return [ ...this.rooms.values() ].map(r => ({
 			name: r.name,
 			players: r.table.players.length,
+			max: MAX_PLAYERS,
 			status: r.status,
 			sb: r.table.sb,
 			bb: r.table.bb
@@ -732,4 +735,4 @@ class Lobby {
 	}
 }
 
-module.exports = { Lobby: Lobby, DEFAULTS: DEFAULTS };
+module.exports = { Lobby: Lobby, DEFAULTS: DEFAULTS, MAX_PLAYERS: MAX_PLAYERS };

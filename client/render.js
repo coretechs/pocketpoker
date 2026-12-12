@@ -148,14 +148,19 @@ function renderLobby () {
 	}
 
 	for(let t of STATE.tables) {
-		let row = el("div", "lobbyTable"),
+		// a full table shows the cap in place of the status and gives up its
+		// Join button: the server would refuse a fresh joiner anyway
+		let full = typeof t.max === "number" && t.players >= t.max,
+			row = el("div", "lobbyTable"),
 			name = el("span", "lobbyName", t.name),
 			players = el("span", "lobbyPlayers", t.players + (t.players === 1 ? " player" : " players")),
 			blinds = el("span", "lobbyBlinds", "blinds " + t.sb + "/" + t.bb),
-			status = el("span", "lobbyStatus", t.status === "inhand" ? "in hand" : t.status),
+			status = el("span", "lobbyStatus", full ? "full" : t.status === "inhand" ? "in hand" : t.status),
 			joinBtn = el("button", null, "Join");
 
 		joinBtn.onclick = () => enterTableFromLobby(t.name);
+		joinBtn.disabled = full;
+		joinBtn.title = full ? "The table holds " + t.max + " players" : "";
 		row.append(name, players, blinds, status, joinBtn);
 		DOM.lobbyList.appendChild(row);
 	}

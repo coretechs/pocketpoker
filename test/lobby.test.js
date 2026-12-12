@@ -76,8 +76,8 @@ test("lobby: list() carries name, players, status, and blinds", () => {
 
 	let houseRow = list.find(t => t.name === "House Table"),
 		highRow = list.find(t => t.name === "High Table");
-	assert.deepEqual(houseRow, { name: "House Table", players: 1, status: "waiting", sb: 10, bb: 25 });
-	assert.deepEqual(highRow, { name: "High Table", players: 2, status: "waiting", sb: 25, bb: 50 });
+	assert.deepEqual(houseRow, { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25 });
+	assert.deepEqual(highRow, { name: "High Table", players: 2, max: 9, status: "waiting", sb: 25, bb: 50 });
 });
 
 test("lobby: broadcastTables pushes the registry to every socket", () => {
@@ -91,7 +91,7 @@ test("lobby: broadcastTables pushes the registry to every socket", () => {
 	lobby.broadcastTables();
 	assert.equal(emitted.length, 1);
 	assert.equal(emitted[0][0], "tables");
-	assert.deepEqual(emitted[0][1], [ { name: "House Table", players: 1, status: "waiting", sb: 10, bb: 25 } ]);
+	assert.deepEqual(emitted[0][1], [ { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25 } ]);
 
 	// emptying and removing the room reaches the watchers too
 	room.status = "waiting";

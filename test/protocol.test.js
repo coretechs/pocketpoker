@@ -399,6 +399,34 @@ test("join: a name clash at the new table keeps the old seat", async t => {
 	assert.equal(s.players.length, 2, "the High Table holds p2 and the renamed p1");
 });
 
+test("join: the table holds nine — a tenth fresh joiner is refused", async t => {
+	let srv = await boot({ startMs: 60000 });   // no auto-start: the table just sits waiting
+	let players = await joinAll(srv, 9);
+	let p9 = await makePlayer(srv, "p9", "Player9"),
+		spec = await makePlayer(srv, "sp", "Watcher");
+	t.after(() => shutdown(srv, [ ...players, p9, spec ]));
+
+	// the tenth player is refused with table-full
+	let ack = await p9.join();
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "table-full");
+
+	// a seated player resuming their own seat still gets through
+	ack = await players[0].join();
+	assert.equal(ack.ok, true, "the seated re-join is no fresh join");
+	await players[0].seated();
+
+	// spectators take no seat: the full table still watches them in
+	ack = await spec.emit("join", { playerId: "sp", name: "Watcher", spectator: true });
+	assert.equal(ack.ok, true);
+
+	// the registry carries the cap, so the lobby can grey out a full table
+	ack = await p9.emit("listTables", {});
+	let house = ack.tables.find(x => x.name === "House Table");
+	assert.equal(house.players, 9);
+	assert.equal(house.max, 9);
+});
+
 test("sit: seats swap between hands, not during one", async t => {
 	let srv = await boot({ startMs: 5000 });
 	let [p0, p1] = await joinAll(srv, 2);
@@ -547,7 +575,7 @@ test("lobby: listTables answers the registry, broadcasts track join and leave", 
 	await p0.seated();
 
 	let list = await p1.tablesUntil(l => l.length === 1, "the table appears in the lobby");
-	assert.deepEqual(list[0], { name: "House Table", players: 1, status: "waiting", sb: 10, bb: 25 });
+	assert.deepEqual(list[0], { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25 });
 
 	// p1 joins the same table: the seat count moves for the watchers
 	ack = await p1.join();
@@ -566,7 +594,7 @@ test("lobby: listTables answers the registry, broadcasts track join and leave", 
 	let names = list.map(x => x.name).sort();
 	assert.deepEqual(names, [ "High Table", "House Table" ]);
 	assert.deepEqual(list.find(x => x.name === "High Table"),
-		{ name: "High Table", players: 1, status: "waiting", sb: 10, bb: 25 });
+		{ name: "High Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25 });
 
 	// the list on demand matches the broadcast
 	ack = await p2.emit("listTables", {});

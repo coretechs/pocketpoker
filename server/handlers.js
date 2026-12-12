@@ -10,6 +10,8 @@
 // Spectators join the same rooms through a "spectator" session: they receive
 // snapshots and log lines but hold no seat and act in nothing.
 
+const { MAX_PLAYERS } = require("./lobby.js");
+
 const ACTIONS = [ "fold", "check", "call", "raise", "allin" ];
 
 // socket-level tracing: set DEBUG=1 to see raw socket errors
@@ -48,6 +50,13 @@ function wire (io, lobby, sessions, options) {
 
 			let existing = sessions.get(playerId),
 				room = lobby.getOrCreate(tableName);
+
+			// a full table refuses a fresh joiner — but a seated player
+			// resuming their own seat always gets through, and spectators
+			// take no seat, so neither counts against the cap
+			if(!spectator && room.seatOf(playerId) < 0 && room.table.players.length >= MAX_PLAYERS) {
+				return fail(socket, ack, "table-full", "the table holds " + MAX_PLAYERS + " players");
+			}
 
 			// a name clash at the new table refuses the join before anything
 			// is freed: the old seat must survive a failed join

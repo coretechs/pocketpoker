@@ -737,6 +737,29 @@ test("lobby: an empty registry offers the create hint; updates re-render", async
 	let rows = [ ...h.$("lobbyList").children ];
 	assert.equal(rows.length, 1);
 	assert.equal(rows[0].querySelector(".lobbyPlayers").textContent, "1 player");
+	// no max in the registry: the table simply is not full
+	assert.equal(rows[0].querySelector(".lobbyStatus").textContent, "waiting");
+	assert.equal(rows[0].querySelector("button").disabled, false);
+});
+
+test("lobby: a full table shows the cap and gives up its Join button", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.initDom();
+
+	h.applyTables([ { name: "Big Table", players: 9, max: 9, status: "waiting", sb: 10, bb: 25 } ]);
+	h.render();
+	let row = h.$("lobbyList").children[0];
+	assert.equal(row.querySelector(".lobbyStatus").textContent, "full");
+	assert.equal(row.querySelector("button").disabled, true);
+	assert.match(row.querySelector("button").title, /holds 9/);
+
+	// one seat short: the room's own status returns and the button works
+	h.applyTables([ { name: "Big Table", players: 8, max: 9, status: "waiting", sb: 10, bb: 25 } ]);
+	h.render();
+	row = h.$("lobbyList").children[0];
+	assert.equal(row.querySelector(".lobbyStatus").textContent, "waiting");
+	assert.equal(row.querySelector("button").disabled, false);
 });
 
 test("timers: countdown labels tick down", async () => {
