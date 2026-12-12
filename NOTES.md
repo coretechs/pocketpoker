@@ -134,6 +134,9 @@ status-line move, 2026-12-12.)
   it on `result.round === s.round`, so the aged-out result after
   `nextRound` drops the light on its own, with no server change; split pots
   light every winner and uncontested wins light too (the result names them).
+- **Seat foot order (2026-12-12)**: the cards lead the seat's foot row
+  (hard left, never shifted); the status — folded, the turn clock — and the
+  swap button flow to their right.
 
 ## Gotchas worth remembering
 

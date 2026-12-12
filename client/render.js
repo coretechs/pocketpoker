@@ -359,7 +359,9 @@ function renderSeats (s) {
 }
 
 function buildSeat () {
-	// the seat box: three stacked rows — identity, money, status & cards
+	// the seat box: three stacked rows — identity, money, cards & status. The
+	// cards lead the foot row so they never shift; the status (folded, the
+	// turn clock) and the swap button flow to their right.
 	let row = el("div", "seat"),
 		head = el("div", "seatHead"),
 		name = el("span", "seatName"),
@@ -384,7 +386,7 @@ function buildSeat () {
 
 	head.append(flag, name, winner, blind);
 	money.append(chips, wager, total);
-	foot.append(status, cards, swap);
+	foot.append(cards, status, swap);
 	row.append(head, money, foot);
 	return { row: row, head: head, name: name, flag: flag, winner: winner, blind: blind, chips: chips, wager: wager, total: total, foot: foot, status: status, cards: cards, swap: swap, cardSig: null };
 }

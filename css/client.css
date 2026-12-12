@@ -264,8 +264,10 @@ p {
 
 /* seats: absolute boxes pinned to the ring's perimeter (positions below),
    centred on their rim point via translate. Each box stacks three compact
-   rows — identity, money, status & cards — so a seat reads at a glance
-   without the wide single-line bar reserving empty columns */
+   rows — identity, money, cards & status — so a seat reads at a glance
+   without the wide single-line bar reserving empty columns. The cards lead
+   the foot row: they never shift, and the status (folded, the turn clock)
+   flows to their right */
 .seat {
   position: absolute;
   display: flex;

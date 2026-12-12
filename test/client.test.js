@@ -576,10 +576,15 @@ test("seats: the box stacks identity, money, and status rows", async () => {
 	let rows = [ ...list.children ],
 		ada = rows[1];
 
-	// three stacked rows per seat: identity, money, status & cards
+	// three stacked rows per seat: identity, money, cards & status
 	assert.equal(ada.querySelector(".seatHead .seatName").textContent, "Ada");
 	assert.equal(ada.querySelector(".seatMoney .seatChips").textContent, "800");
 	assert.ok(ada.querySelector(".seatFoot .seatStatus"));
+
+	// the cards lead the foot row — hard left, never shifted by whatever the
+	// status shows — with the status (and the swap button) to their right
+	let foot = [ ...ada.querySelector(".seatFoot").children ].map(e => e.className.split(" ")[0]);
+	assert.deepEqual(foot, [ "seatCards", "seatStatus", "seatSwap" ]);
 
 	// the money row: the street wager, plus the hand total once it differs
 	assert.equal(ada.querySelector(".seatWager").textContent, "bet 30");
