@@ -99,6 +99,10 @@ Design rules:
   (`turnMs`, timeout checks if it can, else folds); results hold for
   `resultMs`; a disconnected seat is held for `graceMs`, then stood (mid-hand
   street wagers become dead money, indices repaired).
+- A player stood for busting keeps their connection: the table view offers a
+  **Sit down** button once the stack covers the big blind — an admin top-up
+  syncs it live — and sitting down is a plain re-join that resumes the
+  persisted stack.
 
 ## Protocol v1
 
@@ -123,7 +127,7 @@ the socket.io ack.
 | message  | payload | notes |
 |----------|---------|-------|
 | `tables` | `[ { name, players, status, sb, bb } ]` | the lobby registry: every table on offer; broadcast on connect-time requests and whenever players join or leave tables |
-| `state`  | `{ v, table, status, round, stage, sb, bb, button, dealer, spectator, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null only for the viewer and at showdown; `you.legal` only for the actor; a spectator (`spectator: true`, `you: null`) gets no hole cards at all |
+| `state`  | `{ v, table, status, round, stage, sb, bb, button, dealer, spectator, stood, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null only for the viewer and at showdown; `you.legal` only for the actor; a spectator (`spectator: true`, `you: null`) gets no hole cards at all; a stood player's snapshot carries `stood: { chips, canSit }` — the sit-down view |
 | `event`  | `{ at, text, kind }`             | log line: `join`, `leave`, `hand`, `street`, `action`, `result`, `chat` |
 | `error`  | `{ code, message }`              | also pushed on async failures (out-of-turn emits, being replaced) |
 

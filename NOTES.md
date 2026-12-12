@@ -33,7 +33,15 @@ admin back office, 2026-12-12.)
   store, and their re-seat picks the top-up up. The password comes from
   `ADMIN_PASSWORD` (default `admin`); the roster is pushed after overrides
   and registry changes, and the page polls every two seconds.
-- **133 tests, lint clean.** `npm test` (node --test), `npm run lint`,
+- **Sit-down button (2026-12-12)**: a stood player keeps their socket, and
+  `sync()` now reaches seatless "player" sessions (spectators aside) — their
+  snapshot carries `stood: { chips, canSit }`, `canSit` being the
+  `evictShortStacks` bar (chips ≥ bb). The client swaps the action row for a
+  green "Sit down" button — class `sitDown`, styled off the positional
+  Fold/All-in rules — that re-emits `join`, the plain re-seat; short of the
+  big blind it's a hint spelling out the gap instead. An admin top-up
+  syncs the view live (`setChips` → `sync`).
+- **136 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
 - **Seat boxes (2026-12-12)**: the ring seats went from one-line bars to
   compact three-row boxes — identity (disc/pill/name), money (stack, street

@@ -4,6 +4,8 @@
 // needs: waiting → inhand → showdown → waiting, auto-start, per-turn action
 // timers, the event log, and sanitized per-viewer state snapshots. Spectators
 // ride along: they receive snapshots (without hole cards) but never sit.
+// Stood players keep a seatless session too — their snapshots carry the
+// sit-down view (chips + whether the stack covers the big blind).
 
 const poker = require("../poker.js");
 
@@ -120,15 +122,17 @@ class TableRoom {
 
 	// ---- state plumbing ----
 
-	// push a fresh sanitized snapshot to every seated socket and to the
-	// spectators watching this table
+	// push a fresh sanitized snapshot to every seated socket, to the
+	// spectators watching this table, and to the stood players holding a
+	// seatless session here (their sit-down view tracks chip overrides)
 	sync () {
 		for(let p of this.table.players) {
 			let s = this.deps.sessions.get(p.id);
 			if(s && s.socketId) this.deps.io.to(s.socketId).emit("state", this.snapshot(p.id));
 		}
 		for(let s of this.deps.sessions.byPlayer.values()) {
-			if(s.type === "spectator" && s.tableName === this.name && s.socketId) {
+			if(s.tableName !== this.name || !s.socketId) continue;
+			if(s.type === "spectator" || this.seatOf(s.id) < 0) {
 				this.deps.io.to(s.socketId).emit("state", this.snapshot(s.id));
 			}
 		}
@@ -147,6 +151,9 @@ class TableRoom {
 			// a viewer without a seat is a spectator: the snapshot carries no
 			// hole cards at all, not even the showdown reveal
 			spectator = !viewer,
+			// …unless the seatless viewer is a stood player holding a session
+			// here: their snapshot carries the sit-down view instead
+			stood = !viewer && this.isStanding(viewerId) ? this.stoodView(viewerId) : null,
 			betting = t.betting,
 			turnId = null,
 			legal = null;
@@ -172,6 +179,9 @@ class TableRoom {
 			button: t.button,
 			dealer: dealer ? dealer.name : null,
 			spectator: spectator,
+			// the sit-down view of a stood player: { chips, canSit }; null
+			// for everyone else
+			stood: stood,
 			board: t.cards,
 			pot: { inPot: inPot, inFront: inFront, total: inPot + inFront },
 			players: t.players.map(p => ({
@@ -223,6 +233,22 @@ class TableRoom {
 	// a re-seated player leaves the stood list behind: the seat supersedes it
 	forgetStood (playerId) {
 		this.stood = this.stood.filter(e => e.id !== playerId);
+	}
+
+	// a stood session: bound to this room as a player, holding no seat —
+	// stood for busting, waiting to re-seat. Spectators watch by choice;
+	// standers are players between the chip-out and the sit-down button.
+	isStanding (playerId) {
+		let s = this.deps.sessions.get(playerId);
+		return !!s && s.type === "player" && s.tableName === this.name && this.seatOf(playerId) < 0;
+	}
+
+	// the stander's sit-down view: their cashed-out chips, and whether the
+	// stack covers the big blind (evictShortStacks' own bar, so a seated
+	// re-seat is not stood again at once)
+	stoodView (playerId) {
+		let e = this.stood.find(x => x.id === playerId);
+		return e ? { chips: e.chips, canSit: e.chips >= this.table.bb } : null;
 	}
 
 	// dealer "start" intent and the auto-start timer both funnel here

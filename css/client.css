@@ -511,6 +511,15 @@ img[src$="b1fv.png"] {
   background: linear-gradient(180deg, #e0604e 0%, #b52c1c 55%, #8c1d10 100%);
 }
 
+/* Sit down: green — the standing view's lone control. The class keeps the
+   positional rules off it: same specificity as :first-child/:last-child,
+   but the rule stands after them, so it wins */
+#playerButtons button.sitDown {
+  --rim: #14501c;
+  color: #eeffee;
+  background: linear-gradient(180deg, #67c96b 0%, #33993c 55%, #1f7028 100%);
+}
+
 /* --- multi-table lobby --- */
 
 #lobby {

@@ -339,3 +339,68 @@ test("lobby: the roster flags stood players, and a re-seat supersedes the flag",
 	assert.equal(roster.find(p => p.id === "a").status, "waiting");
 	assert.equal(roster.find(p => p.id === "a").chips, 500, "the re-seat picks up the topped-up stack");
 });
+
+test("lobby: a stood player's snapshot carries the sit-down view", () => {
+	let sent = new Map();
+	let io = {
+		to: id => ({ emit: (msg, data) => {
+			if(!sent.has(id)) sent.set(id, []);
+			sent.get(id).push([ msg, data ]);
+		} })
+	};
+	let sessions = new Sessions(),
+		saved = new Map(),
+		lobby = new Lobby({
+			io: io,
+			sessions: sessions,
+			stacks: {
+				get: id => saved.get(id),
+				set: ( id, v ) => { if(saved.get(id) === v) return false; saved.set(id, v); return true; },
+				save: () => {}
+			},
+			options: Object.assign({}, DEFAULTS)
+		}),
+		room = lobby.getOrCreate("House Table"),
+		last = id => {
+			let a = sent.get(id);
+			return a[a.length - 1][1];
+		};
+
+	room.joinPlayer("a", "Ann");
+	room.joinPlayer("b", "Bob");
+	sessions.bind("a", "Ann", "sock-a", "House Table", "player");
+	sessions.bind("b", "Bob", "sock-b", "House Table", "player");
+
+	// Ann busts below the big blind: the stand reaches her socket as a
+	// sit-down view — no seat, her chips, the bar unmet
+	room.table.getPlayer("a").chips = 5;
+	room.evictShortStacks();
+	room.sync();
+
+	let stoodSnap = last("sock-a");
+	assert.equal(stoodSnap.spectator, true);
+	assert.equal(stoodSnap.you, null);
+	assert.deepEqual(stoodSnap.stood, { chips: 5, canSit: false });
+	assert.equal(stoodSnap.players.length, 1, "the seat is gone");
+
+	// the seated player's snapshot carries no stand view
+	assert.equal(last("sock-b").stood, null);
+
+	// the admin's top-up syncs the stander's view: the bar met, the button's on
+	lobby.setChips("a", 500);
+	stoodSnap = last("sock-a");
+	assert.deepEqual(stoodSnap.stood, { chips: 500, canSit: true });
+
+	// a spectator of the same table is a watcher, not a stander
+	sessions.bind("w", "Wendy", "sock-w", "House Table", "spectator");
+	room.sync();
+	assert.equal(last("sock-w").stood, null);
+
+	// re-seating supersedes the stood view: the seat returns, the stand clears
+	room.joinPlayer("a", "Ann");
+	room.sync();
+	stoodSnap = last("sock-a");
+	assert.equal(stoodSnap.stood, null);
+	assert.equal(stoodSnap.spectator, false);
+	assert.equal(stoodSnap.you.seat, 1, "the new seat");
+});

@@ -73,7 +73,7 @@ function snap (over) {
 		sb: 10, bb: 25, button: 0, dealer: "Ada", board: [],
 		pot: { inPot: 0, inFront: 0, total: 0 },
 		players: [], turn: null, turnEndsAt: null, startsAt: null,
-		log: [], result: null, you: null
+		log: [], result: null, you: null, stood: null
 	}, over);
 }
 
@@ -324,6 +324,49 @@ test("actions: hints while it is not my turn", async () => {
 	h.applyState(snap({ status: "showdown", players: [ seat("you", "You"), seat("ada", "Ada") ] }));
 	h.render();
 	assert.match(box.textContent, /Next hand soon…/);
+});
+
+test("stand: the sit-down button appears once the stack covers the big blind", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.initDom();
+	let box = h.$("playerButtons");
+
+	// a stood snapshot: no seat, the stand view, chips below the big blind
+	h.applyState(snap({
+		spectator: true, you: null, stood: { chips: 5, canSit: false },
+		players: [ seat("ada", "Ada") ]
+	}));
+	h.render();
+	assert.equal(h.$("playerName").textContent, "You (standing)");
+	assert.equal(box.querySelectorAll("button").length, 0, "broke: no button yet");
+	assert.match(box.textContent, /You have 5 — you need 25 chips to sit down/);
+
+	// the admin's top-up syncs the view: the button appears
+	h.applyState(snap({
+		spectator: true, you: null, stood: { chips: 500, canSit: true },
+		players: [ seat("ada", "Ada") ]
+	}));
+	h.render();
+	let buttons = [ ...box.querySelectorAll("button") ];
+	assert.equal(buttons.length, 1);
+	assert.equal(buttons[0].textContent, "Sit down");
+	assert.ok(buttons[0].className.includes("sitDown"), "styled off the positional rules");
+
+	// sitting down is the join intent — a plain re-seat
+	buttons[0].click();
+	await settle();
+	assert.deepEqual(fake.sent[fake.sent.length - 1], {
+		msg: "join",
+		payload: { playerId: "you", name: "You", tableName: "House Table" }
+	});
+
+	// re-seated: the stand view goes away, the action row returns
+	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
+	h.render();
+	assert.equal(h.$("playerName").textContent, "You");
+	assert.equal(box.querySelectorAll("button").length, 0);
+	assert.match(box.textContent, /Waiting…/);
 });
 
 test("seats: rows, flags, classes, status, swap, reorder, removal", async () => {

@@ -125,7 +125,9 @@ function renderHeader (s) {
 	DOM.main.hidden = !seated;
 	DOM.player.hidden = !seated;
 	DOM.chatRow.hidden = !seated;
-	DOM.playerName.textContent = seated ? STATE.playerName + (s.spectator ? " (spectating)" : "") : "";
+	DOM.playerName.textContent = seated ?
+		STATE.playerName + (s.stood ? " (standing)" : s.spectator ? " (spectating)" : "") :
+		"";
 	DOM.tableName.textContent = seated ?
 		s.table + "  ·  blinds " + s.sb + "/" + s.bb + (STATE.socketConnected ? "" : "  ·  reconnecting…") :
 		"";
@@ -208,14 +210,32 @@ function renderDealer (s) {
 
 function renderActions (s) {
 	let box = DOM.playerButtons,
+		stood = s && s.stood,
 		legal = s && s.you && s.turn === STATE.playerId ? s.you.legal : null,
-		sig = s ? [ s.status, s.turn === STATE.playerId, legal ? JSON.stringify(legal) : "" ].join(":") : "none";
+		sig = s ? [ stood ? "stood:" + stood.chips + ":" + stood.canSit : "", s.status, s.turn === STATE.playerId, legal ? JSON.stringify(legal) : "" ].join(":") : "none";
 
 	if(sig === actionsSig) return;
 	actionsSig = sig;
 
 	box.innerHTML = "";
 	if(!s) return;
+
+	// stood for busting: the sit-down control replaces the action row. The
+	// button appears once the stack covers the big blind — a seat below that
+	// would be stood again at the next hand start — until then the gap is
+	// spelled out (an admin top-up syncs the view live)
+	if(stood) {
+		if(stood.canSit) {
+			let b = actionButton("Sit down", () => join());
+			b.className = "sitDown";
+			b.title = "You have " + stood.chips + " chips";
+			box.append(b);
+		}
+		else {
+			box.append(el("span", "hint", "You have " + stood.chips + " — you need " + s.bb + " chips to sit down"));
+		}
+		return;
+	}
 
 	if(!legal) {
 		box.append(el("span", "hint", hintFor(s)));

@@ -615,6 +615,58 @@ test("bust: leave and rejoin cannot start a hand with one player", async t => {
 	assert.equal(stood.chips, 0);
 });
 
+test("stand: the busted player's sit-down view, and the re-seat it offers", async t => {
+	// p0's persisted stack is busted to zero
+	let stacksPath = path.join(stacksDir, "stacks-sitdown.json");
+	fs.writeFileSync(stacksPath, JSON.stringify({ p0: 0 }));
+
+	let srv = await boot({ startMs: 5000, turnMs: 5000 }, stacksPath, "s3cret");
+	let p0 = await makePlayer(srv, "p0", "Player0"),
+		p1 = await makePlayer(srv, "p1", "Player1"),
+		admin = await makePlayer(srv, "adm", "Adm");
+	t.after(() => shutdown(srv, [ p0, p1, admin ]));
+
+	let ack = await p0.join();
+	assert.equal(ack.ok, true);
+	await p0.seated();
+	ack = await p1.join();
+	assert.equal(ack.ok, true);
+	await p1.seated();
+
+	// the dealer starts: busted p0 stands before the count, and the stand
+	// reaches p0's own socket as a sit-down view — no seat, chips and all
+	ack = await p0.emit("start", {});
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "too-few");
+
+	let s = await p0.until(x => x.stood, "p0's sit-down view");
+	assert.equal(s.you, null, "no seat");
+	assert.equal(s.spectator, true, "the stander watches without a seat");
+	assert.deepEqual(s.stood, { chips: 0, canSit: false }, "broke beats the big blind");
+	assert.ok(p0.events.some(e => /Player0 is out of chips and stands/.test(e.text)), "the stand is logged");
+
+	// the admin tops p0 up: the view syncs live — no reload needed
+	await admin.emit("adminLogin", { password: "s3cret" });
+	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 500 });
+	assert.equal(ack.ok, true);
+	s = await p0.until(x => x.stood && x.stood.canSit, "the top-up lands");
+	assert.equal(s.stood.chips, 500);
+
+	// sitting down is a plain re-join: the seat returns with the top-up
+	ack = await p0.join();
+	assert.equal(ack.ok, true);
+	s = await p0.until(x => x.you && x.you.seat >= 0 && !x.stood, "p0 re-seated");
+	assert.equal(s.players.find(p => p.id === "p0").chips, 500, "the top-up follows the seat");
+	// the log line precedes the same-socket state sync, so p0 has it by now
+	assert.ok(p0.events.some(e => /Player0 joins and takes a seat/.test(e.text)), "the re-seat is logged");
+
+	// and a real hand starts with the re-seated stack (p1 holds the button)
+	ack = await p1.emit("start", {});
+	assert.equal(ack.ok, true);
+	s = await p0.until(x => x.status === "inhand", "the hand runs");
+	assert.equal(s.players.length, 2);
+});
+
 test("admin: the gate, the live roster, and chip overrides", async t => {
 	let srv = await boot({ startMs: 5000, turnMs: 5000 }, undefined, "s3cret");
 	let p0 = await makePlayer(srv, "p0", "Player0"),
