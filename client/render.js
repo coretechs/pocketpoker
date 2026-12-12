@@ -368,9 +368,10 @@ function renderSeats (s) {
 }
 
 function buildSeat () {
-	// the seat box: three stacked rows — identity, money, cards & status. The
-	// cards lead the foot row so they never shift; the status (folded, the
-	// turn clock) and the swap button flow to their right.
+	// the seat box: the winner's title leads (it floats above the box while
+	// the ring is up), then three stacked rows — identity, money, cards &
+	// status. The cards lead the foot row so they never shift; the status
+	// (folded, the turn clock) and the swap button flow to their right.
 	let row = el("div", "seat"),
 		head = el("div", "seatHead"),
 		name = el("span", "seatName"),
@@ -393,10 +394,10 @@ function buildSeat () {
 	swap.hidden = true;
 	swap.title = "Swap seats with this player";
 
-	head.append(flag, name, winner, blind);
+	head.append(flag, name, blind);
 	money.append(chips, wager, total);
 	foot.append(cards, status, swap);
-	row.append(head, money, foot);
+	row.append(winner, head, money, foot);
 	return { row: row, head: head, name: name, flag: flag, winner: winner, blind: blind, chips: chips, wager: wager, total: total, foot: foot, status: status, cards: cards, swap: swap, cardSig: null };
 }
 

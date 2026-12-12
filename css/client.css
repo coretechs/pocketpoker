@@ -415,7 +415,7 @@ p {
 }
 
 /* the hand's winner, from the result until the round resets: the box's edge
-   and name go bold green and the header carries a Winner pill */
+   and name go bold green, and a Winner title floats above the box */
 .seat.winner {
   border-color: var(--chip-green);
   box-shadow: 0 0 0 1px var(--chip-green), var(--card-shadow);
@@ -426,8 +426,12 @@ p {
   font-weight: bold;
 }
 
+/* the title hovers over the box, centred on its top edge */
 .winnerFlag {
-  flex: 0 0 auto;
+  position: absolute;
+  bottom: calc(100% + 0.2rem);
+  left: 50%;
+  transform: translateX(-50%);
   padding: 0 0.35rem;
   border-radius: 0.65rem;
   background-color: var(--chip-green);
@@ -435,6 +439,7 @@ p {
   font-size: 0.65rem;
   font-weight: bold;
   line-height: 1.1rem;
+  white-space: nowrap;
 }
 
 .seat.offline {
@@ -729,6 +734,14 @@ p {
     transform: none;
     min-width: 0;
     max-width: none;
+  }
+
+  /* the stacked list leaves no room above the boxes to float titles, so the
+     Winner title joins the box's first row instead, as a centred banner */
+  .winnerFlag {
+    position: static;
+    transform: none;
+    text-align: center;
   }
 }
 
