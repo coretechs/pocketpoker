@@ -4,6 +4,9 @@ Goal: turn the partially-built prototype into a **high-quality, server-authorita
 multiplayer Texas Hold'em game** over WebSockets, with real betting, real pots, and
 a real test suite.
 
+> All phases complete — for the current state, gotchas, and next-time candidates,
+> see `NOTES.md`.
+
 ## Status
 
 - [x] **Phase 0 — Baseline & guardrails** (2026-12-11): `npm test` runs `node --test test/`
