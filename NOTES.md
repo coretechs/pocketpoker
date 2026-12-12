@@ -340,8 +340,10 @@ These cost debugging time; don't "simplify" them away:
 Audited with playwright-core at 390×844 (iPhone 14/15/16-class), 360×800
 (common Android), 320×568 (SE-class) and 844×390 landscape — screenshots
 and geometry probes from `/tmp/opencode/ppshots` (`mobile.js`,
-`probe2.js`–`probe4.js`, run against the server on :8442; each size joins
-its own table so the seats don't collide). The headline: the phone layout
+`probe2.js`–`probe8.js`, run against the server on :8442; each size joins
+its own table so the seats don't collide, and both players leave at the
+end of each size — a re-run inside the 120-second seat grace (`graceMs`)
+otherwise collides by name, and a restarted server is the clean slate). The headline: the phone layout
 is desktop-shrunk, and **one wide element zooms the whole app out** — a
 content row wider than the viewport widens the layout viewport itself
 (measured: 497px mid-hand, 544px in the lobby, on a 390px screen), so
