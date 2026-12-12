@@ -5,6 +5,9 @@ const deck = require("./engine/deck.js"),
 
 const cards = deck.cards;
 
+// blinds for tables created without options
+const DEFAULT_BLINDS = { smallBlind: 10, bigBlind: 25 };
+
 // engine tracing: set DEBUG=1 to see wager/payout/stand details
 const DEBUG = !!process.env.DEBUG;
 
@@ -12,14 +15,20 @@ function log (...args) {
 	if(DEBUG) console.log("[poker.js]", ...args);
 }
 
+// blinds must be positive numbers; anything else falls back to the default
+function blindOr (value, fallback) {
+	return typeof value === "number" && isFinite(value) && value > 0 ? value : fallback;
+}
+
 class Table {
-	constructor (tableName) {
+	constructor (tableName, options) {
+		options = options || {};
 		this.name = tableName;
 		this.players = [];
 		this.round = 0;
 		this.button = 0;
-		this.sb = 10;
-		this.bb = 25;
+		this.sb = blindOr(options.smallBlind, DEFAULT_BLINDS.smallBlind);
+		this.bb = blindOr(options.bigBlind, DEFAULT_BLINDS.bigBlind);
 		this.reset();
 	}
 
@@ -395,6 +404,7 @@ class Player {
 module.exports = {
 	Table: Table,
 	Player: Player,
+	DEFAULT_BLINDS: DEFAULT_BLINDS,
 	//pure helpers (re-exported for tests and the betting engine)
 	rankHand: evaluator.rankHand,
 	bestRank: evaluator.bestRank,

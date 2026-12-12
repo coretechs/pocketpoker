@@ -3,8 +3,8 @@ const assert = require("node:assert/strict");
 const poker = require("../poker.js");
 const { Table, Player } = poker;
 
-function makeTable (names, chips) {
-	let t = new Table("test");
+function makeTable (names, chips, options) {
+	let t = new Table("test", options);
 	names.forEach((n, i) => t.join(new Player(i, n)));
 	if(chips) t.players.forEach(p => p.chips = chips);
 	return t;
@@ -81,6 +81,30 @@ test("blinds: short-stacked player leaves, blinds reposted", () => {
 	assert.equal(t.players.reduce((s, p) => s + p.wager, 0), 35);
 });
 
+test("blinds: constructor options set the blinds", () => {
+	let t = new Table("test", { smallBlind: 25, bigBlind: 50 });
+	assert.equal(t.sb, 25);
+	assert.equal(t.bb, 50);
+
+	t = makeTable(["P0", "P1", "P2", "P3"], null, { smallBlind: 25, bigBlind: 50 });
+	t.button = 0;
+	t.blinds();
+	assert.deepEqual(t.players.map(p => p.wager), [0, 25, 50, 0]);
+	assert.equal(t.players[1].chips, 975);
+	assert.equal(t.players[2].chips, 950);
+});
+
+test("blinds: no or unusable options fall back to 10/25", () => {
+	assert.deepEqual([new Table("a").sb, new Table("a").bb], [10, 25]);
+	assert.deepEqual([new Table("b", {}).sb, new Table("b", {}).bb], [10, 25]);
+	let t = new Table("c", { smallBlind: 0, bigBlind: -5 });
+	assert.equal(t.sb, 10);
+	assert.equal(t.bb, 25);
+	let u = new Table("d", { smallBlind: "25", bigBlind: null });
+	assert.equal(u.sb, 10);
+	assert.equal(u.bb, 25);
+});
+
 test("leave: button shifts when a player before it leaves", () => {
 	let t = makeTable(["P0", "P1", "P2", "P3", "P4"]);
 	t.button = 3;
@@ -150,6 +174,20 @@ test("startHand: heads-up preflop order (button first)", () => {
 	t.button = 1;
 	t.startHand();
 	assert.equal(t.betting.current, 1, "button/SB acts first heads-up");
+});
+
+test("act: custom blinds drive the pot, the min raise, and a full hand", () => {
+	let t = makeTable(["P0", "P1", "P2"], null, { smallBlind: 25, bigBlind: 50 });
+	t.button = 0;
+	t.startHand();
+	assert.equal(t.betting.potMin, 50, "the preflop pot starts at the big blind");
+	assert.equal(t.betting.minRaise, 50, "the min raise scales with the big blind");
+
+	let guard = 0;
+	while(!t.handOver && guard++ < 50) botAct(t, alwaysCall);
+	assert.ok(t.handOver);
+	assert.equal(t.stage, 4, "the board ran out");
+	assert.equal(t.players.reduce((s, p) => s + p.chips, 0), 3000, "chips conserved");
 });
 
 test("act: preflop fold-out pays the survivor without dealing the board", () => {

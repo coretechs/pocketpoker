@@ -1,8 +1,9 @@
 // server/server.js — express + socket.io bootstrap.
 //
 // Static serving lives here; game state lives in lobby.js (rooms over the
-// engine), socket ↔ player binding in connection.js, and the protocol v1
-// handlers in handlers.js. Run directly to serve, or `start()` from tests.
+// engine), chip-stack persistence in stacks.js, socket ↔ player binding in
+// connection.js, and the protocol v1 handlers in handlers.js. Run directly to
+// serve, or `start()` from tests.
 
 "use strict";
 
@@ -15,6 +16,7 @@ const compress = require("compression"),
 	path = require("path"),
 	{ Sessions } = require("./connection.js"),
 	{ Lobby, DEFAULTS } = require("./lobby.js"),
+	{ StackStore } = require("./stacks.js"),
 	{ wire } = require("./handlers.js");
 
 const ROOT = path.join(__dirname, "..");
@@ -37,12 +39,13 @@ function buildApp () {
 	return app;
 }
 
-function start ({ port = process.env.PORT || 8442, options = {} } = {}) {
+function start ({ port = process.env.PORT || 8442, options = {}, stacksPath = path.join(ROOT, "stacks.json") } = {}) {
 	let app = buildApp(),
 		server = http.createServer(app),
 		io = socketio(server, { cors: { origin: "*" } }),
 		sessions = new Sessions(),
-		lobby = new Lobby({ io: io, sessions: sessions, options: Object.assign({}, DEFAULTS, options) });
+		stacks = new StackStore(stacksPath),
+		lobby = new Lobby({ io: io, sessions: sessions, stacks: stacks, options: Object.assign({}, DEFAULTS, options) });
 
 	wire(io, lobby, sessions, lobby.deps.options);
 
@@ -53,6 +56,7 @@ function start ({ port = process.env.PORT || 8442, options = {} } = {}) {
 				io: io,
 				lobby: lobby,
 				sessions: sessions,
+				stacks: stacks,
 				port: server.address().port,
 				close: () => new Promise(res => {
 					io.close();

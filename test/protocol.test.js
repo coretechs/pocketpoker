@@ -6,13 +6,26 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { io: connect } = require("socket.io-client");
 const { start } = require("../server/server.js");
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+// every boot gets its own stacks file, so each test starts from fresh
+// buy-ins instead of resuming what an earlier test persisted
+const stacksDir = fs.mkdtempSync(path.join(os.tmpdir(), "pokerpoker-protocol-"));
+let bootCount = 0;
+test.after(() => fs.rmSync(stacksDir, { recursive: true, force: true }));
+
 async function boot (options) {
-	return start({ port: 0, options: Object.assign({ turnMs: 2000, startMs: 60, resultMs: 120, graceMs: 30000 }, options) });
+	return start({
+		port: 0,
+		stacksPath: path.join(stacksDir, "stacks-" + (++bootCount) + ".json"),
+		options: Object.assign({ turnMs: 2000, startMs: 60, resultMs: 120, graceMs: 30000 }, options)
+	});
 }
 
 function makePlayer (srv, id, name) {
@@ -106,6 +119,8 @@ test("join: seating, state sync, chat, and auto-start", async t => {
 	let s = p0.latest();
 	assert.equal(s.table, "House Table");
 	assert.equal(s.status, "waiting");
+	assert.equal(s.sb, 10, "the default blinds ride along in the snapshot");
+	assert.equal(s.bb, 25);
 	assert.equal(s.players.length, 2);
 	assert.equal(s.dealer, "Player0", "first seat holds the button");
 	assert.equal(s.you.seat, 0);
@@ -164,6 +179,34 @@ test("start: dealer-only, then a full hand plays out to the next round", async t
 	s = await p0.until(x => x.status === "waiting", "next hand queued");
 	assert.equal(s.round, 2);
 	assert.equal(s.button, 1);
+});
+
+test("blinds: server options flow through to the room and the hand", async t => {
+	let srv = await boot({ startMs: 5000, turnMs: 5000, smallBlind: 25, bigBlind: 50 });
+	let [p0, p1, p2] = await joinAll(srv, 3);
+	t.after(() => shutdown(srv, [p0, p1, p2]));
+
+	// the waiting snapshot carries the configured blinds
+	let s = p0.latest();
+	assert.equal(s.sb, 25);
+	assert.equal(s.bb, 50);
+
+	let ack = await p0.emit("start", {});
+	assert.equal(ack.ok, true);
+	s = await p0.until(x => x.status === "inhand", "hand starts");
+
+	// blinds post at the configured amounts: button 0 → SB p1, BB p2
+	assert.equal(s.players.find(p => p.id === "p1").wager, 25);
+	assert.equal(s.players.find(p => p.id === "p2").wager, 50);
+	assert.ok(p0.events.some(e => /blinds 25\/50/.test(e.text)), "the hand is announced with the blinds");
+
+	// the min raise scales with the big blind: p0 (UTG) faces the 50 BB
+	assert.equal(s.turn, "p0", "preflop order is untouched by the blinds");
+	assert.equal(s.you.legal.raiseTo, 100);
+
+	s = await driveToHandOver([p0, p1, p2]);
+	assert.equal(s.status, "showdown");
+	assert.equal(s.players.reduce((sum, p) => sum + p.chips, 0), 3000, "chips conserved");
 });
 
 test("action: authorization and payload validation", async t => {

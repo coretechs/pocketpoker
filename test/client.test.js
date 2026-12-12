@@ -145,7 +145,7 @@ test("header: join controls, join intent, chat, leave, reconnect hint", async ()
 	assert.equal(h.$("leave").hidden, false);
 	assert.equal(h.$("chatRow").hidden, false);
 	assert.equal(h.$("playerName").textContent, "Bob");
-	assert.equal(h.$("tableName").textContent, "House Table");
+	assert.equal(h.$("tableName").textContent, "House Table  ·  blinds 10/25");
 
 	// chat wiring
 	h.$("chatInput").value = "  gl hf  ";
@@ -222,24 +222,38 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 
 	h.applyState(snap({
 		status: "inhand", stage: 1, turn: "you",
+		pot: { inPot: 200, inFront: 50, total: 250 },
 		players: [ seat("you", "You", { chips: 900, wager: 50 }), seat("ada", "Ada") ],
 		you: { seat: 0, hand: [ "As", "Kh" ], legal: legal }
 	}));
 	h.render();
 
 	let buttons = () => [ ...box.querySelectorAll("button") ].map(b => b.textContent);
-	assert.deepEqual(buttons(), [ "Fold", "Call 100", "Raise", "All in" ], "no check when facing a bet");
+	assert.deepEqual(buttons(), [ "Fold", "Call 100", "½ pot", "¾ pot", "Pot", "Raise", "All in" ], "no check when facing a bet");
 
-	let slider = box.querySelector(".raiseSlider");
-	assert.ok(slider);
-	assert.equal(slider.min, "150");
-	assert.equal(slider.max, "950");
-	let label = box.querySelector(".raiseLabel");
-	assert.equal(label.textContent, "Raise to 150");
+	let slider = () => box.querySelector(".raiseSlider");
+	let label = () => box.querySelector(".raiseLabel");
+	let press = name => [ ...box.querySelectorAll("button") ].find(b => b.textContent === name).click();
 
-	slider.value = "400";
-	slider.dispatchEvent(new h.dom.window.Event("input"));
-	assert.equal(label.textContent, "Raise to 400", "label follows the slider");
+	assert.ok(slider());
+	assert.equal(slider().min, "150");
+	assert.equal(slider().max, "950");
+	assert.equal(label().textContent, "Raise to 150");
+
+	slider().value = "400";
+	slider().dispatchEvent(new h.dom.window.Event("input"));
+	assert.equal(label().textContent, "Raise to 400", "label follows the slider");
+
+	// presets drive the slider to pot fraction + call: pot 250, call 100
+	press("½ pot");
+	assert.equal(slider().value, "225");
+	assert.equal(label().textContent, "Raise to 225");
+	press("¾ pot");
+	assert.equal(slider().value, "288", "rounds up");
+	assert.equal(label().textContent, "Raise to 288");
+	press("Pot");
+	assert.equal(slider().value, "350");
+	assert.equal(label().textContent, "Raise to 350");
 
 	let click = async name => {
 		box.querySelectorAll("button").forEach(b => { b.disabled = false; });
@@ -249,11 +263,34 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 	};
 
 	assert.deepEqual((await click("Fold")).payload, { type: "fold" });
-	assert.deepEqual((await click("Raise")).payload, { type: "raise", to: 400 });
+	press("½ pot");
+	assert.deepEqual((await click("Raise")).payload, { type: "raise", to: 225 }, "raise follows the preset");
 	assert.deepEqual((await click("All in")).payload, { type: "allin" });
 	assert.deepEqual((await click("Call 100")).payload, { type: "call" });
 
-	// short stack: no raise range, all-in is just a call
+	// presets stay inside the legal range: a huge pot clamps to raiseMax…
+	h.applyState(snap({
+		status: "inhand", stage: 2, turn: "you",
+		pot: { inPot: 5000, inFront: 0, total: 5000 },
+		players: [ seat("you", "You", { chips: 250, wager: 50 }), seat("ada", "Ada") ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: { fold: true, check: false, call: true, raise: true, callAmount: 100, raiseTo: 150, raiseMax: 300 } }
+	}));
+	h.render();
+	press("Pot");
+	assert.equal(slider().value, "300", "clamped to raiseMax");
+
+	// …and a tiny pot to raiseTo
+	h.applyState(snap({
+		status: "inhand", stage: 3, turn: "you",
+		pot: { inPot: 10, inFront: 0, total: 10 },
+		players: [ seat("you", "You", { chips: 900, wager: 50 }), seat("ada", "Ada") ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: { fold: true, check: false, call: true, raise: true, callAmount: 120, raiseTo: 400, raiseMax: 950 } }
+	}));
+	h.render();
+	press("½ pot");
+	assert.equal(slider().value, "400", "clamped to raiseTo");
+
+	// short stack: no raise range, no presets, all-in is just a call
 	h.applyState(snap({
 		status: "inhand", stage: 1, turn: "you",
 		players: [ seat("you", "You", { chips: 30, wager: 0 }), seat("ada", "Ada", { wager: 100 }) ],

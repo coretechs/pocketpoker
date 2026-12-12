@@ -107,7 +107,9 @@ function renderHeader (s) {
 	DOM.leave.hidden = !seated;
 	DOM.chatRow.hidden = !seated;
 	DOM.playerName.textContent = seated ? STATE.playerName : "";
-	DOM.tableName.textContent = seated ? s.table + (STATE.socketConnected ? "" : "  ·  reconnecting…") : "";
+	DOM.tableName.textContent = seated ?
+		s.table + "  ·  blinds " + s.sb + "/" + s.bb + (STATE.socketConnected ? "" : "  ·  reconnecting…") :
+		"";
 }
 
 function countdownSpan (endsAt) {
@@ -179,7 +181,19 @@ function renderActions (s) {
 		let label = el("span", "raiseLabel", "Raise to " + slider.value);
 		slider.oninput = () => { label.textContent = "Raise to " + slider.value; };
 
+		// quick-raise presets: a fraction of the pot plus the call, kept within the legal range
+		let setRaise = value => {
+			slider.value = value;
+			label.textContent = "Raise to " + value;
+		};
+		let presetButton = (text, fraction) => {
+			let b = el("button", null, text);
+			b.onclick = () => setRaise(clampRaise(Math.round(s.pot.total * fraction) + legal.callAmount, legal));
+			return b;
+		};
+
 		box.append(slider, label,
+			presetButton("½ pot", 0.5), presetButton("¾ pot", 0.75), presetButton("Pot", 1),
 			actionButton("Raise", () => act("raise", Number(slider.value))),
 			actionButton("All in", () => act("allin")));
 	}
@@ -187,6 +201,10 @@ function renderActions (s) {
 		// stack too short to raise: all-in is just a call
 		box.append(actionButton("All in", () => act("allin")));
 	}
+}
+
+function clampRaise (value, legal) {
+	return Math.max(legal.raiseTo, Math.min(legal.raiseMax, value));
 }
 
 function actionButton (text, fn) {

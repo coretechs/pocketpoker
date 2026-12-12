@@ -13,7 +13,8 @@ npm start          # serves on http://localhost:8442 (PORT env to change)
 
 Open the URL in two or more browser windows, pick names, and join the same
 table. The dealer (button holder) starts each hand, or the table
-auto-starts after a grace period. Fixed 10/25 blinds, 1000-chip buy-ins.
+auto-starts after a grace period. Blinds default to 10/25 and are
+configurable per table; buy-ins are 1000 chips.
 
 ## Test & lint
 
@@ -47,6 +48,7 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   ├── betting.test.js    turn order, min-raises, short shoves units
 │   ├── pots.test.js       side-pot construction units
 │   ├── table.test.js      table flow, payouts, stands, seat swaps
+│   ├── lobby.test.js      lobby registry, per-room blinds, snapshots
 │   ├── simulation.test.js 300-round property sims (chip conservation, valid pots)
 │   ├── protocol.test.js   socket-level integration against a booted server
 │   └── client.test.js     client modules under jsdom
@@ -67,8 +69,10 @@ Design rules:
 ## Game rules
 
 - Texas Hold'em, 2+ players per named table (default "House Table").
-- Blinds 10/25. Heads-up: the button posts the small blind and acts first
-  preflop; the other player acts first postflop.
+- Blinds 10/25 by default; each table takes its blinds from the lobby
+  options (`smallBlind`/`bigBlind`), overridable per room. Heads-up: the
+  button posts the small blind and acts first preflop; the other player
+  acts first postflop.
 - Actions: fold, check, call, raise-to, all-in. Min-raise rules with reopen
   semantics; short all-ins don't reopen the action.
 - Exact side pots from commitment totals; folded money is dead and joins the
@@ -119,4 +123,5 @@ the socket.io ack.
 
 `server/server.js` `DEFAULTS` (overridable via `start({ options })`):
 `turnMs` 30000, `startMs` 5000, `resultMs` 8000, `graceMs` 120000,
-`logKeep` 100, `snapshotLog` 30.
+`logKeep` 100, `snapshotLog` 30, `smallBlind` 10, `bigBlind` 25.
+Blinds can also be set per table: `lobby.getOrCreate(name, { smallBlind, bigBlind })`.

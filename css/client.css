@@ -103,8 +103,9 @@ button {
 }
 
 #dealerButtons, #playerButtons {
-  height: 3rem;
+  min-height: 3rem;
   flex-direction: row;
+  flex-wrap: wrap;
 }
 
 .seatSwap {

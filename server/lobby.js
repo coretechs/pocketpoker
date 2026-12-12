@@ -12,7 +12,9 @@ const DEFAULTS = {
 	resultMs: 8000,   // how long results stay up before the next hand
 	graceMs: 120000,  // a disconnected seat is held this long, then stood
 	logKeep: 100,     // log lines kept per room
-	snapshotLog: 30   // log lines sent with each state snapshot
+	snapshotLog: 30,  // log lines sent with each state snapshot
+	smallBlind: poker.DEFAULT_BLINDS.smallBlind,  // table blinds, overridable per room
+	bigBlind: poker.DEFAULT_BLINDS.bigBlind
 };
 
 const STREET_NAMES = { 2: "Flop", 3: "Turn", 4: "River" };
@@ -34,9 +36,12 @@ function resultText (result) {
 class TableRoom {
 	constructor (name, deps) {
 		this.name = name;
-		this.deps = deps;           // { io, sessions, options }
+		this.deps = deps;           // { io, sessions, options, stacks? }
 		this.lobby = null;          // set by the Lobby
-		this.table = new poker.Table(name);
+		this.table = new poker.Table(name, {
+			smallBlind: deps.options.smallBlind,
+			bigBlind: deps.options.bigBlind
+		});
 		this.status = "waiting";    // waiting | inhand | showdown
 		this.log = [];
 		this.lastResult = null;
@@ -68,16 +73,29 @@ class TableRoom {
 		return !!s && !!s.socketId;
 	}
 
-	// seat a player: resume the existing seat by id, or take a new one.
-	// returns the player, or null when another seated player owns the name.
+	// seat a player: resume the existing seat by id, or take a new one with the
+	// persisted stack (the default buy-in for newcomers). returns the player,
+	// or null when another seated player owns the name.
 	joinPlayer (playerId, name) {
 		let existing = this.table.getPlayer(playerId);
 		if(existing) {
 			existing.name = name;
 			return existing;
 		}
-		let p = new poker.Player(playerId, name);
-		return this.table.join(p) ? p : null;
+		let p = new poker.Player(playerId, name),
+			stack = this.deps.stacks && this.deps.stacks.get(playerId);
+		if(typeof stack === "number") p.chips = stack;
+		if(!this.table.join(p)) return null;
+		if(this.deps.stacks) this.deps.stacks.set(p.id, p.chips);
+		return p;
+	}
+
+	// record the settled stacks: only called between hands (after payouts), so
+	// mid-hand wagers and dead money never reach the file
+	persistStacks () {
+		if(!this.deps.stacks) return;
+		for(let p of this.table.players) this.deps.stacks.set(p.id, p.chips);
+		this.deps.stacks.save();
 	}
 
 	clearTimers () {
@@ -213,6 +231,7 @@ class TableRoom {
 
 		this.lastResult = this.buildResult();
 		this.logLine(resultText(this.lastResult), "result");
+		this.persistStacks();
 		this.sync();
 
 		clearTimeout(this.resultTimer);
@@ -424,17 +443,22 @@ class TableRoom {
 class Lobby {
 	constructor (deps) {
 		this.rooms = new Map();
-		this.deps = deps; // { io, sessions, options }
+		this.deps = deps; // { io, sessions, options, stacks? }
 	}
 
 	get (name) {
 		return this.rooms.get(name);
 	}
 
-	getOrCreate (name) {
+	// tableOptions (e.g. { smallBlind, bigBlind }) override the lobby defaults
+	// for the new room only; existing rooms keep their table
+	getOrCreate (name, tableOptions) {
 		let room = this.rooms.get(name);
 		if(!room) {
-			room = new TableRoom(name, this.deps);
+			let deps = tableOptions ?
+				Object.assign({}, this.deps, { options: Object.assign({}, this.deps.options, tableOptions) }) :
+				this.deps;
+			room = new TableRoom(name, deps);
 			room.lobby = this;
 			this.rooms.set(name, room);
 		}

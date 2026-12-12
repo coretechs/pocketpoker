@@ -70,8 +70,8 @@ function playRound (t, strategy) {
 	t.nextRound();
 }
 
-function makeTable (names) {
-	let t = new Table("sim");
+function makeTable (names, options) {
+	let t = new Table("sim", options);
 	(names || PLAYERS).forEach((n, i) => t.join(new Player(i, n)));
 	return t;
 }
@@ -103,6 +103,11 @@ test("simulation: random strategy conserves chips", () => {
 
 test("simulation: heads-up conserves chips", () => {
 	let t = makeTable(["X", "Y"]);
+	for(let r = 0; r < ROUNDS; r++) playRound(t, strategies.random);
+});
+
+test("simulation: custom blinds (50/100) conserve chips", () => {
+	let t = makeTable(null, { smallBlind: 50, bigBlind: 100 });
 	for(let r = 0; r < ROUNDS; r++) playRound(t, strategies.random);
 });
 
