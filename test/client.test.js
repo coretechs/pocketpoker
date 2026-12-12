@@ -1,0 +1,468 @@
+// test/client.test.js — client modules under jsdom.
+//
+// Each test gets a fresh DOM (built from the real html/index.html) and a fresh
+// import of the client modules; state.js is shared and reset between tests.
+// actions.js's socket is a fake that records emitted intents.
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { JSDOM } = require("jsdom");
+
+const HTML = fs.readFileSync(path.join(__dirname, "..", "html", "index.html"), "utf8");
+
+// the fake socket actions.js binds to on first import
+const fake = {
+	handlers: {},
+	sent: [],
+	on (ev, fn) { fake.handlers[ev] = fn; },
+	emit (msg, payload, ack) {
+		fake.sent.push({ msg: msg, payload: payload });
+		if(ack) ack({ ok: true });
+	}
+};
+global.io = () => fake;
+
+let loadCount = 0;
+
+// fresh DOM + fresh render.js import (state.js/actions.js stay cached)
+async function harness () {
+	let dom = new JSDOM(HTML, { url: "http://localhost:8442/" });
+	global.window = dom.window;
+	global.document = dom.window.document;
+	global.sessionStorage = dom.window.sessionStorage;
+	fake.sent.length = 0;
+
+	let render = await import("../client/render.js?v=" + (++loadCount));
+	let state = await import("../client/state.js");
+	state.onChange(render.render); // main.js does the same on boot
+	return Object.assign({}, render, state, {
+		dom: dom,
+		S: state.STATE,
+		$: id => dom.window.document.getElementById(id),
+		session: dom.window.sessionStorage
+	});
+}
+
+function reset (S, patch) {
+	S.snapshot = null;
+	S.log = [];
+	S.peek = false;
+	S.playerId = "you";
+	S.playerName = "You";
+	S.tableName = "House Table";
+	S.socketConnected = true;
+	Object.assign(S, patch);
+}
+
+// ---- snapshot fixtures, shaped like server/lobby.js snapshot() ----
+
+function seat (id, name, extra) {
+	return Object.assign({
+		id: id, name: name, chips: 1000, wager: 0, total: 0,
+		folded: false, allIn: false, connected: true, hand: null
+	}, extra);
+}
+
+function snap (over) {
+	return Object.assign({
+		v: 1, table: "House Table", status: "waiting", round: 1, stage: 0,
+		sb: 10, bb: 25, button: 0, dealer: "Ada", board: [],
+		pot: { inPot: 0, inFront: 0, total: 0 },
+		players: [], turn: null, turnEndsAt: null, startsAt: null,
+		log: [], result: null, you: null
+	}, over);
+}
+
+const settle = () => new Promise(r => setTimeout(r, 0));
+
+// ---------------------------------------------------------------- tests
+
+test("state: snapshots, event dedupe, cap, errors, me(), clearSeat", async () => {
+	let h = await harness();
+	reset(h.S);
+	let S = h.S;
+
+	assert.equal(h.me(), null, "no snapshot, nobody");
+
+	let s = snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] });
+	s.log = [ { at: 1, text: "Hand #1", kind: "hand" } ];
+	h.applyState(s);
+	assert.equal(S.snapshot, s);
+	assert.equal(S.tableName, "House Table");
+	assert.equal(S.log.length, 1);
+	assert.equal(h.me().name, "You");
+
+	// the next snapshot's tail reconciles live events
+	h.applyEvent({ at: 1, text: "Hand #1", kind: "hand" });
+	assert.equal(S.log.length, 1, "duplicate tail dropped");
+	h.applyEvent({ at: 2, text: "Ada calls 25", kind: "action" });
+	assert.equal(S.log.length, 2);
+
+	for(let i = 0; i < 60; i++) h.applyEvent({ at: 10 + i, text: "line " + i, kind: "chat" });
+	assert.equal(S.log.length, 50, "log capped at 50");
+	assert.equal(S.log[49].text, "line 59", "newest kept");
+
+	h.applyError({ message: "not your turn" });
+	let last = S.log[50 - 1];
+	assert.equal(last.text, "⚠ not your turn");
+	assert.equal(last.kind, "error");
+
+	h.session.setItem("playerName", "You");
+	h.clearSeat();
+	assert.equal(S.snapshot, null);
+	assert.equal(S.playerName, "");
+	assert.equal(h.session.getItem("playerName"), null);
+});
+
+test("header: join controls, join intent, chat, leave, reconnect hint", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.initDom();
+	h.render();
+
+	assert.equal(h.$("join").hidden, false);
+	assert.equal(h.$("leave").hidden, true);
+	assert.equal(h.$("chatRow").hidden, true);
+	assert.equal(h.$("playerInput").hidden, false);
+
+	h.$("playerInput").value = "Bob";
+	h.$("tableInput").value = "Friday Table";
+	h.$("join").click();
+	await settle();
+	assert.deepEqual(fake.sent, [ {
+		msg: "join",
+		payload: { playerId: "you", name: "Bob", tableName: "Friday Table" }
+	} ]);
+	assert.equal(h.session.getItem("playerName"), "Bob");
+
+	// seated: join controls give way to leave + chat
+	h.applyState(snap({ players: [ seat("you", "Bob"), seat("ada", "Ada") ] }));
+	h.render();
+	assert.equal(h.$("join").hidden, true);
+	assert.equal(h.$("playerInput").hidden, true);
+	assert.equal(h.$("leave").hidden, false);
+	assert.equal(h.$("chatRow").hidden, false);
+	assert.equal(h.$("playerName").textContent, "Bob");
+	assert.equal(h.$("tableName").textContent, "House Table");
+
+	// chat wiring
+	h.$("chatInput").value = "  gl hf  ";
+	h.$("chatSend").click();
+	await settle();
+	let chat = fake.sent.find(e => e.msg === "chat");
+	assert.deepEqual(chat.payload, { text: "gl hf" }, "trimmed");
+	assert.equal(h.$("chatInput").value, "", "input cleared");
+
+	// Enter in the chat box sends too
+	h.$("chatInput").value = "again";
+	h.$("chatInput").dispatchEvent(new h.dom.window.KeyboardEvent("keydown", { key: "Enter" }));
+	await settle();
+	assert.equal(fake.sent.filter(e => e.msg === "chat").length, 2);
+
+	// connection hint
+	h.applyConnection(false);
+	h.render();
+	assert.match(h.$("tableName").textContent, /reconnecting/);
+
+	// leave: the seat clears back to the join screen
+	h.$("leave").click();
+	await settle();
+	assert.ok(fake.sent.some(e => e.msg === "leave"));
+	assert.equal(h.S.snapshot, null);
+	assert.equal(h.$("join").hidden, false);
+});
+
+test("dealer: start button for the dealer, hints otherwise", async () => {
+	let h = await harness();
+	reset(h.S);
+	let box = h.$("dealerButtons");
+
+	// two seated, I hold the button: Start hand + auto-start countdown
+	h.applyState(snap({
+		players: [ seat("you", "You"), seat("ada", "Ada") ],
+		button: 0, startsAt: Date.now() + 5000
+	}));
+	h.render();
+	let startBtn = [ ...box.querySelectorAll("button") ].find(b => b.textContent === "Start hand");
+	assert.ok(startBtn, "the dealer gets a start control");
+	assert.ok(box.querySelector("[data-countdown]"), "auto-start countdown shown");
+	startBtn.click();
+	await settle();
+	assert.ok(fake.sent.some(e => e.msg === "start"));
+
+	// same table, someone else holds the button: just the hint
+	h.applyState(snap({
+		players: [ seat("you", "You"), seat("ada", "Ada") ],
+		button: 1, startsAt: Date.now() + 5000
+	}));
+	h.render();
+	assert.equal(box.querySelectorAll("button").length, 0);
+	assert.match(box.textContent, /Waiting for players…/);
+	assert.ok(box.querySelector("[data-countdown]"));
+
+	// alone at the table: no countdown yet
+	h.applyState(snap({ players: [ seat("you", "You") ], startsAt: Date.now() + 5000 }));
+	h.render();
+	assert.match(box.textContent, /Waiting for players…/);
+	assert.equal(box.querySelector("[data-countdown]"), null);
+
+	// mid-hand: no dealer controls at all
+	h.applyState(snap({ status: "inhand", players: [ seat("you", "You"), seat("ada", "Ada") ] }));
+	h.render();
+	assert.equal(box.innerHTML, "");
+});
+
+test("actions: legal buttons, raise slider, emitted intents", async () => {
+	let h = await harness();
+	reset(h.S);
+	let box = h.$("playerButtons");
+	let legal = { fold: true, check: false, call: true, raise: true, callAmount: 100, raiseTo: 150, raiseMax: 950 };
+
+	h.applyState(snap({
+		status: "inhand", stage: 1, turn: "you",
+		players: [ seat("you", "You", { chips: 900, wager: 50 }), seat("ada", "Ada") ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: legal }
+	}));
+	h.render();
+
+	let buttons = () => [ ...box.querySelectorAll("button") ].map(b => b.textContent);
+	assert.deepEqual(buttons(), [ "Fold", "Call 100", "Raise", "All in" ], "no check when facing a bet");
+
+	let slider = box.querySelector(".raiseSlider");
+	assert.ok(slider);
+	assert.equal(slider.min, "150");
+	assert.equal(slider.max, "950");
+	let label = box.querySelector(".raiseLabel");
+	assert.equal(label.textContent, "Raise to 150");
+
+	slider.value = "400";
+	slider.dispatchEvent(new h.dom.window.Event("input"));
+	assert.equal(label.textContent, "Raise to 400", "label follows the slider");
+
+	let click = async name => {
+		box.querySelectorAll("button").forEach(b => { b.disabled = false; });
+		[ ...box.querySelectorAll("button") ].find(b => b.textContent === name).click();
+		await settle();
+		return fake.sent[fake.sent.length - 1];
+	};
+
+	assert.deepEqual((await click("Fold")).payload, { type: "fold" });
+	assert.deepEqual((await click("Raise")).payload, { type: "raise", to: 400 });
+	assert.deepEqual((await click("All in")).payload, { type: "allin" });
+	assert.deepEqual((await click("Call 100")).payload, { type: "call" });
+
+	// short stack: no raise range, all-in is just a call
+	h.applyState(snap({
+		status: "inhand", stage: 1, turn: "you",
+		players: [ seat("you", "You", { chips: 30, wager: 0 }), seat("ada", "Ada", { wager: 100 }) ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: { fold: true, check: false, call: true, raise: false, callAmount: 30, raiseTo: 30, raiseMax: 30 } }
+	}));
+	h.render();
+	assert.deepEqual(buttons(), [ "Fold", "Call 30", "All in" ]);
+	assert.equal(box.querySelector(".raiseSlider"), null);
+});
+
+test("actions: hints while it is not my turn", async () => {
+	let h = await harness();
+	reset(h.S);
+	let box = h.$("playerButtons");
+
+	h.applyState(snap({
+		status: "inhand", turn: "ada",
+		players: [ seat("you", "You"), seat("ada", "Ada") ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: null }
+	}));
+	h.render();
+	assert.equal(box.querySelectorAll("button").length, 0);
+	assert.match(box.textContent, /Ada to act…/);
+
+	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
+	h.render();
+	assert.match(box.textContent, /Waiting…/);
+
+	h.applyState(snap({ status: "showdown", players: [ seat("you", "You"), seat("ada", "Ada") ] }));
+	h.render();
+	assert.match(box.textContent, /Next hand soon…/);
+});
+
+test("seats: rows, flags, classes, status, swap, reorder, removal", async () => {
+	let h = await harness();
+	reset(h.S);
+	let list = h.$("playerList");
+	let rows = () => [ ...list.children ];
+	let nameOf = row => row.querySelector(".seatName").textContent;
+
+	h.applyState(snap({
+		button: 1,
+		players: [
+			seat("you", "You", { chips: 975 }),
+			seat("ada", "Ada", { chips: 1000, wager: 25, folded: true }),
+			seat("bo", "Bo", { chips: 1025, allIn: true }),
+			seat("cy", "Cy", { chips: 500, connected: false })
+		]
+	}));
+	h.render();
+
+	assert.equal(rows().length, 4);
+	assert.deepEqual(rows().map(nameOf), [ "You (you)", "Ada", "Bo", "Cy" ]);
+
+	let you = rows()[0], ada = rows()[1], bo = rows()[2], cy = rows()[3];
+	assert.equal(ada.querySelector(".dealerFlag").hidden, false, "button on Ada");
+	assert.equal(you.querySelector(".dealerFlag").hidden, true);
+	assert.equal(you.querySelector(".seatChips").textContent, "975");
+	assert.equal(ada.querySelector(".seatWager").textContent, "bet 25");
+	assert.ok(ada.className.includes("folded"));
+	assert.equal(ada.querySelector(".seatStatus").textContent, "folded");
+	assert.ok(bo.className.includes("allin"));
+	assert.equal(bo.querySelector(".seatStatus").textContent, "ALL IN");
+	assert.ok(cy.className.includes("offline"));
+	assert.equal(cy.querySelector(".seatStatus").textContent, "offline");
+
+	// between hands: everyone else can be swapped with
+	assert.equal(you.querySelector(".seatSwap").hidden, true);
+	assert.equal(ada.querySelector(".seatSwap").hidden, false);
+	ada.querySelector(".seatSwap").click();
+	await settle();
+	assert.deepEqual(fake.sent[fake.sent.length - 1], { msg: "sit", payload: { seat: 1 } });
+
+	// mid-hand the swap controls disappear
+	h.applyState(snap({ status: "inhand", button: 1, players: [ seat("you", "You"), seat("ada", "Ada"), seat("bo", "Bo") ] }));
+	h.render();
+	assert.equal(rows()[1].querySelector(".seatSwap").hidden, true);
+
+	// seat order follows the snapshot; a left seat loses its row
+	h.applyState(snap({
+		button: 2,
+		players: [ seat("bo", "Bo"), seat("you", "You"), seat("ada", "Ada") ]
+	}));
+	h.render();
+	assert.deepEqual(rows().map(nameOf), [ "Bo", "You (you)", "Ada" ]);
+
+	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
+	h.render();
+	assert.deepEqual(rows().map(nameOf), [ "You (you)", "Ada" ]);
+
+	// the acting player's row carries the turn clock
+	h.applyState(snap({
+		status: "inhand", turn: "you", turnEndsAt: Date.now() + 4000,
+		players: [ seat("you", "You"), seat("ada", "Ada") ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: null }
+	}));
+	h.render();
+	assert.ok(rows()[0].className.includes("turn"));
+	let cd = rows()[0].querySelector(".countdown");
+	assert.ok(cd, "turn countdown rendered");
+	assert.ok(Number(cd.dataset.countdown) > Date.now());
+});
+
+test("cards: opponent backs, showdown reveals, board, pot, own hand peek", async () => {
+	let h = await harness();
+	reset(h.S);
+
+	h.applyState(snap({
+		status: "inhand", stage: 1,
+		board: [ "As", "Kd", "9h" ],
+		pot: { inPot: 150, inFront: 25, total: 175 },
+		players: [
+			seat("you", "You", { wager: 25 }),
+			seat("ada", "Ada", { wager: 25 }),
+			seat("bo", "Bo", { folded: true, wager: 0 })
+		],
+		you: { seat: 0, hand: [ "As", "Kd" ], legal: null }
+	}));
+	h.render();
+
+	// board + pot
+	assert.equal(h.$("gameCards").querySelectorAll("img").length, 3);
+	assert.equal(h.$("pot").hidden, false);
+	assert.equal(h.$("pot").textContent, "Pot 175  ·  25 in front");
+
+	// opponents: live hands are backs, folded hands are blank
+	let rows = [ ...h.$("playerList").children ];
+	assert.equal(rows[1].querySelectorAll(".seatCards img").length, 2);
+	assert.equal(rows[1].querySelector(".seatCards img").src.endsWith("images/b1fv.png"), true);
+	assert.equal(rows[2].querySelectorAll(".seatCards img").length, 0);
+
+	// my cards start face-down and peek on click
+	let mine = () => [ ...h.$("playerCards").querySelectorAll("img") ].map(i => i.src.split("/").pop());
+	assert.deepEqual(mine(), [ "b1fv.png", "b1fv.png" ]);
+	h.$("playerCards").click(); // initDom wires the peek toggle only when seated…
+	assert.deepEqual(mine(), [ "b1fv.png", "b1fv.png" ], "peek needs initDom");
+	h.initDom();
+	h.$("playerCards").click();
+	assert.deepEqual(mine(), [ "As.png", "Kd.png" ]);
+
+	// showdown reveals everyone
+	h.applyState(snap({
+		status: "showdown", stage: 4,
+		board: [ "As", "Kd", "9h", "2c", "7s" ],
+		players: [
+			seat("you", "You", { hand: [ "As", "Kd" ] }),
+			seat("ada", "Ada", { hand: [ "Ah", "Qh" ] })
+		],
+		you: { seat: 0, hand: [ "As", "Kd" ], legal: null }
+	}));
+	h.render();
+	let shown = i => [ ...h.$("playerList").children[i].querySelectorAll(".seatCards img") ].map(x => x.src.split("/").pop());
+	assert.deepEqual(shown(0), [ "As.png", "Kd.png" ]);
+	assert.deepEqual(shown(1), [ "Ah.png", "Qh.png" ]);
+	assert.deepEqual(mine(), [ "As.png", "Kd.png" ], "my hand face-up at showdown");
+
+	// an empty pot hides
+	h.applyState(snap({ players: [ seat("you", "You") ] }));
+	h.render();
+	assert.equal(h.$("pot").hidden, true);
+});
+
+test("log: newest first, kind classes, plain text (no XSS)", async () => {
+	let h = await harness();
+	reset(h.S);
+
+	h.S.log = [
+		{ at: 1, text: "Hand #1", kind: "hand" },
+		{ at: 2, text: "<img src=x onerror=alert(1)> joined", kind: "join" },
+		{ at: 3, text: "Ada wins 175", kind: "result" },
+		{ at: 4, text: "oops", kind: "error" }
+	];
+	h.render();
+
+	let lines = [ ...h.$("messages").children ];
+	assert.equal(lines.length, 4);
+	assert.equal(lines[0].textContent, "oops");
+	assert.ok(lines[0].className.includes("logError"));
+	assert.equal(lines[1].textContent, "Ada wins 175");
+	assert.ok(lines[1].className.includes("logResult"));
+	assert.equal(lines[3].textContent, "Hand #1");
+
+	// names/messages are text, never markup
+	assert.ok(h.$("messages").textContent.includes("<img src=x onerror=alert(1)>"));
+	assert.equal(h.$("messages").querySelector("img"), null, "no injected elements");
+
+	// unknown kinds still render, plainly
+	h.S.log.push({ at: 5, text: "mystery", kind: "something-new" });
+	h.render();
+	assert.equal(h.$("messages").children[0].textContent, "mystery");
+});
+
+test("timers: countdown labels tick down", async () => {
+	let h = await harness();
+	reset(h.S);
+
+	h.applyState(snap({
+		status: "inhand", turn: "you", turnEndsAt: Date.now() + 1500,
+		players: [ seat("you", "You"), seat("ada", "Ada") ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: null }
+	}));
+	h.render();
+
+	let cd = h.$("playerList").querySelector("[data-countdown]");
+	assert.ok(cd);
+	h.renderTimers();
+	assert.equal(cd.textContent, "2s", "rounds up");
+
+	cd.dataset.countdown = String(Date.now() - 100);
+	h.renderTimers();
+	assert.equal(cd.textContent, "0s", "never negative");
+});

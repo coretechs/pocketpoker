@@ -42,7 +42,17 @@ a real test suite.
   until the next hand). 8 socket-level integration tests (`test/protocol.test.js`);
   73 tests, lint clean. The bundled phase-0 client still speaks the old
   protocol until phase 4 rebuilds it.
-- [ ] Phase 4 — Client rebuild
+- [x] **Phase 4 — Client rebuild** (2026-12-11): `client/` rebuilt as modules —
+  `state.js` (single snapshot + event log, deduped tail, capped at 50),
+  `render.js` (signature-keyed in-place re-renders: seats, board, pot, dealer
+  controls, action buttons), `actions.js` (intents → emits, ack failures surface
+  as log errors), `main.js` (identity, subscriptions, timer tick). Server-driven
+  UI: dealer-only "Start hand" with auto-start countdown, fold/check/call/raise
+  slider/all-in for the actor with per-turn clock, per-seat chips/bets/status,
+  seat swaps between hands, opponent card backs, showdown reveals, peek toggle,
+  reconnect hint, severity-styled log via `textContent` (XSS fixed). Protocol v1
+  served over `/client` as ES modules. 9 jsdom client tests (`test/client.test.js`,
+  jsdom added as devDependency); 82 tests, lint clean.
 - [ ] Phase 5 — Quality pass
 
 ---
