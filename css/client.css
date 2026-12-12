@@ -1,5 +1,10 @@
-/* base.css (linked first) carries the shared shell: the monospace-on-black
-   body, the input and button minimums, and the [hidden] rule */
+/* client.css — the game page. Sections, in page order:
+   shell & layout · header · lobby · felt & cards · seat ring ·
+   player box & action buttons · log & chat · responsive.
+   base.css (linked first) carries the shared shell: the monospace-on-black
+   body, the input and button minimums, the design tokens, and [hidden]. */
+
+/* --- shell & layout --- */
 
 body {
   display: flex;
@@ -25,30 +30,42 @@ p {
   margin-bottom: 0.1rem;
 }
 
-#main {
-  background: var(--felt);
+.row {
   display: flex;
-  flex-wrap: wrap;
-  border-radius: 50%;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: left;
   width: 100%;
-  margin-top: 0.5rem;
-  padding: 4rem 8rem;
-  position: relative;            /* anchor for the corner-parked pot plaque */
-  /* border-box so the 8rem side padding sits inside width:100% — content-box
-     pushed the felt ~15rem past the viewport, hiding its right corner */
-  box-sizing: border-box;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55),
-    inset 0 2px 12px rgba(255, 255, 255, 0.08);
+  height: 100%;
 }
 
-#player {
-  margin-top: 0.5rem;
+.column {
+  display: flex;
+  align-items: center;
+  height: 100%;
 }
 
-#footer {
-  margin-top: 0.5rem;
-  padding: 0 0.5rem 0.3rem;
+/* de-emphasised asides: waiting hints, the join-screen help */
+.hint {
+  color: #999999;
+  font-style: italic;
 }
+
+/* the clocks: turn countdowns and the auto-start tick */
+.countdown {
+  color: var(--accent);
+}
+
+/* Fade-in animation for images */
+.fade-in-image {
+  animation: fadeIn 0.5s;
+}
+@keyframes fadeIn {
+  0% {opacity:0;}
+  100% {opacity:1;}
+}
+
+/* --- header --- */
 
 #header {
   padding: 0.3rem 0.5rem;
@@ -75,121 +92,93 @@ p {
   margin-left: auto;
 }
 
+/* the identity line beside the inputs: your name, the table + blinds */
+#playerName, #tableName {
+  margin-left: 0.3rem;
+}
+
+/* --- lobby --- */
+
+#lobby {
+  justify-content: center;
+  margin-top: 0.1rem;
+}
+
+#lobbyList {
+  background-color: #222222;
+  border-radius: 4px;
+  min-width: 50%;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0.3rem;
+}
+
+.lobbyTable {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.15rem 0.3rem;
+  border-radius: 3px;
+}
+
+.lobbyTable:hover {
+  background-color: #333333;
+}
+
+.lobbyTable .lobbyName {
+  min-width: 10rem;
+  font-weight: bold;
+}
+
+.lobbyTable .lobbyPlayers {
+  color: var(--chip-green);
+  min-width: 6rem;
+}
+
+.lobbyTable .lobbyBlinds {
+  color: var(--wager-gold);
+  min-width: 7rem;
+}
+
+.lobbyTable .lobbyStatus {
+  color: var(--status-grey);
+  min-width: 5rem;
+}
+
+.lobbyTable button {
+  margin-left: auto;
+  min-height: 1.6rem;
+  min-width: 3rem;
+}
+
+/* a full table's greyed-out Join */
+.lobbyTable button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* --- felt & cards --- */
+
+#main {
+  background: var(--felt);
+  display: flex;
+  flex-wrap: wrap;
+  border-radius: 50%;
+  width: 100%;
+  margin-top: 0.5rem;
+  padding: 4rem 8rem;
+  position: relative;            /* anchor for the corner-parked pot plaque */
+  /* border-box so the 8rem side padding sits inside width:100% — content-box
+     pushed the felt ~15rem past the viewport, hiding its right corner */
+  box-sizing: border-box;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55),
+    inset 0 2px 12px rgba(255, 255, 255, 0.08);
+}
+
 #table {
   width: 100%;
   justify-content: center;
-}
-
-#playerBox {
-  background-color: #999999;
-  display: block;
-  border-radius: 4px;
-  min-width: 150px;
-  padding: 0.4rem;
-}
-
-#playerCards {
-  justify-content: center;
-  padding: 0.3rem 0;
-}
-
-/* the seat ring: the felt's own footprint — absolutely positioned inside
-   #main, inset by the side seats' overhang (they are centred on the ring's
-   left/right rim points and would otherwise poke past the viewport). Seats
-   pinned to the ring's perimeter sit on the table's edge whatever height the
-   felt turns out to be; the transparent ring itself passes clicks through to
-   the felt beneath, only the seat boxes catch the pointer. */
-#playerList {
-  position: absolute;
-  inset: 0 1.5rem;
-  pointer-events: none;
-}
-
-#gameCards, #playerCards {
-  height: 96px;
-  margin: 0.1rem;
-}
-
-/* board cards: taller than the seat cards so the community cards stand out,
-   with a drop shadow lifting them off the felt */#gameCards {
-  height: 8.2rem;           /* room for the enlarged board cards */
-}
-
-#gameCards img {
-  /* natural ratio 71:96 kept via height:auto; full size down to ~541px,
-     then shrinking so the five-card river row stays inside the felt */
-  width: min(92px, 17vw);
-  height: auto;
-  margin: 0 0.15rem;
-  border-radius: 4px;
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55);
-}
-
-#messages {
-  height: 25vh;
-  width: 100%;
-  overflow: hidden;
-  background-color: #333333;
-  display: block;
-  border-radius: 4px;
-}
-
-#dealerButtons, #playerButtons {
-  min-height: 3rem;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  align-items: center;
-}
-
-.seatSwap {
-  margin-left: auto;
-  min-height: 1.4rem;
-  cursor: pointer;
-}
-
-.tinyCard {
-  width: 36px;
-  height: 48px;
-}
-
-/* card backs (b1fv.png): the blue gradient is the fallback shown while the
-   image loads; a thin light border edges the back against the felt */
-img[src$="b1fv.png"] {
-  background: linear-gradient(160deg, #3f74d6 0%, #2a54ac 55%, #1a3a80 100%);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  border-radius: 3px;
-  box-sizing: border-box; /* the border must not grow the card's footprint */
-}
-
-.row {
-  display: flex;
-  flex-direction: row;
-  align-items: flex-start;
-  justify-content: left;
-  width: 100%;
-  height: 100%;
-}
-
-.column {
-  display: flex;
-  align-items: center;
-  height: 100%;
-}
-
-/* Fade-in animation for images */
-.fade-in-image {
-  animation: fadeIn 0.5s;
-}
-@keyframes fadeIn {
-  0% {opacity:0;}
-  100% {opacity:1;}
-}
-
-/* --- rebuilt client (phase 4) --- */
-
-#playerName, #tableName {
-  margin-left: 0.3rem;
 }
 
 /* the pot: a chip-like plaque — gold/amber gradient, dark border and a
@@ -212,6 +201,55 @@ img[src$="b1fv.png"] {
   border: 2px solid var(--gold-rim);
   box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.55),
     0 2px 6px rgba(0, 0, 0, 0.45);
+}
+
+#gameCards, #playerCards {
+  height: 96px;
+  margin: 0.1rem;
+}
+
+/* board cards: taller than the seat cards so the community cards stand out,
+   with a drop shadow lifting them off the felt */
+#gameCards {
+  height: 8.2rem;           /* room for the enlarged board cards */
+}
+
+#gameCards img {
+  /* natural ratio 71:96 kept via height:auto; full size down to ~541px,
+     then shrinking so the five-card river row stays inside the felt */
+  width: min(92px, 17vw);
+  height: auto;
+  margin: 0 0.15rem;
+  border-radius: 4px;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55);
+}
+
+.tinyCard {
+  width: 36px;
+  height: 48px;
+}
+
+/* card backs (b1fv.png): the blue gradient is the fallback shown while the
+   image loads; a thin light border edges the back against the felt */
+img[src$="b1fv.png"] {
+  background: linear-gradient(160deg, #3f74d6 0%, #2a54ac 55%, #1a3a80 100%);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 3px;
+  box-sizing: border-box; /* the border must not grow the card's footprint */
+}
+
+/* --- seat ring --- */
+
+/* the seat ring: the felt's own footprint — absolutely positioned inside
+   #main, inset by the side seats' overhang (they are centred on the ring's
+   left/right rim points and would otherwise poke past the viewport). Seats
+   pinned to the ring's perimeter sit on the table's edge whatever height the
+   felt turns out to be; the transparent ring itself passes clicks through to
+   the felt beneath, only the seat boxes catch the pointer. */
+#playerList {
+  position: absolute;
+  inset: 0 1.5rem;
+  pointer-events: none;
 }
 
 /* seats: absolute boxes pinned to the ring's perimeter (positions below),
@@ -300,6 +338,12 @@ img[src$="b1fv.png"] {
   height: 40px;
 }
 
+.seatSwap {
+  margin-left: auto;
+  min-height: 1.4rem;
+  cursor: pointer;
+}
+
 /* the dealer button: a small cream disc pinned beside the dealer's seat,
    standing in for the physical button on the felt */
 .dealerFlag {
@@ -339,6 +383,8 @@ img[src$="b1fv.png"] {
   background-color: #e6a15c;
 }
 
+/* seat states */
+
 .seat.turn {
   background-color: rgba(17, 68, 68, 0.9);
   outline: 1px solid var(--accent);
@@ -362,28 +408,31 @@ img[src$="b1fv.png"] {
   font-style: italic;
 }
 
-.countdown {
-  color: var(--accent);
+/* --- player box & action buttons --- */
+
+#player {
+  margin-top: 0.5rem;
 }
 
-.logError { color: #ff6666; }
-.logResult { color: gold; }
-.logChat { color: #ccffcc; }
-.logAction, .logStreet { color: #bbbbbb; }
-.logHand, .logJoin, .logLeave { color: #888888; }
+#playerBox {
+  background-color: #999999;
+  display: block;
+  border-radius: 4px;
+  min-width: 150px;
+  padding: 0.4rem;
+}
 
-#chatRow {
+#playerCards {
+  justify-content: center;
+  padding: 0.3rem 0;
+}
+
+#dealerButtons, #playerButtons {
+  min-height: 3rem;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.4rem;
   align-items: center;
-  gap: 0.3rem;
-}
-
-#chatRow input {
-  flex: 1;
-}
-
-.hint {
-  color: #999999;
-  font-style: italic;
 }
 
 .raiseSlider {
@@ -394,8 +443,6 @@ img[src$="b1fv.png"] {
   min-width: 6.5rem;
   margin-left: 0.3rem;
 }
-
-/* --- poker action buttons (phase 4a) --- */
 
 /* The action buttons are plain <button> elements carrying a class per role —
    render.js's actionButton() names them (btnFold, btnCall, btnCheck,
@@ -485,68 +532,38 @@ img[src$="b1fv.png"] {
   background: linear-gradient(180deg, #5a5a5a 0%, #303030 50%, #161616 100%);
 }
 
-/* --- multi-table lobby --- */
+/* --- log & chat --- */
 
-#lobby {
-  justify-content: center;
-  margin-top: 0.1rem;
+#footer {
+  margin-top: 0.5rem;
+  padding: 0 0.5rem 0.3rem;
 }
 
-#lobbyList {
-  background-color: #222222;
-  border-radius: 4px;
-  min-width: 50%;
-  flex-direction: column;
-  align-items: stretch;
-  padding: 0.3rem;
-}
-
-.lobbyTable {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.15rem 0.3rem;
-  border-radius: 3px;
-}
-
-.lobbyTable:hover {
+#messages {
+  height: 25vh;
+  width: 100%;
+  overflow: hidden;
   background-color: #333333;
+  display: block;
+  border-radius: 4px;
 }
 
-.lobbyTable .lobbyName {
-  min-width: 10rem;
-  font-weight: bold;
+.logError { color: #ff6666; }
+.logResult { color: gold; }
+.logChat { color: #ccffcc; }
+.logAction, .logStreet { color: #bbbbbb; }
+.logHand, .logJoin, .logLeave { color: #888888; }
+
+#chatRow {
+  align-items: center;
+  gap: 0.3rem;
 }
 
-.lobbyTable .lobbyPlayers {
-  color: var(--chip-green);
-  min-width: 6rem;
+#chatRow input {
+  flex: 1;
 }
 
-.lobbyTable .lobbyBlinds {
-  color: var(--wager-gold);
-  min-width: 7rem;
-}
-
-.lobbyTable .lobbyStatus {
-  color: var(--status-grey);
-  min-width: 5rem;
-}
-
-.lobbyTable button {
-  margin-left: auto;
-  min-height: 1.6rem;
-  min-width: 3rem;
-}
-
-/* a full table's greyed-out Join */
-.lobbyTable button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* --- narrow viewports --- */
+/* --- responsive --- */
 
 /* The seat boxes are nowrap and pinned to the ring's rim points; below
    ~750px the ring's 75%-slot seats can poke past the viewport's right
@@ -581,9 +598,9 @@ img[src$="b1fv.png"] {
 }
 
 /* Below ~600px the ring no longer fits beside the player box and the
-    felt's 8rem side padding squeezes the board row: the felt's side padding
-    shrinks. (The ring itself rides the felt at every width — it is absolute
-    inside #main, see its rule above.) */
+   felt's 8rem side padding squeezes the board row: the felt's side padding
+   shrinks. (The ring itself rides the felt at every width — it is absolute
+   inside #main, see its rule above.) */
 @media (max-width: 600px) {
   #main {
     padding: 4rem 2rem;
