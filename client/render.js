@@ -314,12 +314,17 @@ function renderSeats (s) {
 }
 
 function buildSeat () {
+	// the seat box: three stacked rows — identity, money, status & cards
 	let row = el("div", "seat"),
+		head = el("div", "seatHead"),
 		name = el("span", "seatName"),
 		flag = el("span", "dealerFlag", "D"),
 		blind = el("span", "blindFlag"),
+		money = el("div", "seatMoney"),
 		chips = el("span", "seatChips"),
 		wager = el("span", "seatWager"),
+		total = el("span", "seatTotal"),
+		foot = el("div", "seatFoot"),
 		status = el("span", "seatStatus"),
 		cards = el("span", "seatCards"),
 		swap = el("button", "seatSwap", "⇄");
@@ -329,8 +334,12 @@ function buildSeat () {
 	blind.hidden = true;
 	swap.hidden = true;
 	swap.title = "Swap seats with this player";
-	row.append(name, flag, blind, chips, wager, status, cards, swap);
-	return { row: row, name: name, flag: flag, blind: blind, chips: chips, wager: wager, status: status, cards: cards, swap: swap, cardSig: null };
+
+	head.append(flag, name, blind);
+	money.append(chips, wager, total);
+	foot.append(status, cards, swap);
+	row.append(head, money, foot);
+	return { row: row, head: head, name: name, flag: flag, blind: blind, chips: chips, wager: wager, total: total, foot: foot, status: status, cards: cards, swap: swap, cardSig: null };
 }
 
 // seat indices posting the blinds, mirroring Table.blinds() in poker.js: a
@@ -346,6 +355,7 @@ function blindSeats (s) {
 
 function updateSeat (refs, s, p, idx) {
 	refs.name.textContent = p.name + (p.id === STATE.playerId ? " (you)" : "");
+	refs.name.title = p.name; // the box ellipsizes long names; the title carries them
 	refs.flag.hidden = idx !== s.button;
 
 	// the blind pill marks the seats posting SB/BB (shown while waiting too:
@@ -361,6 +371,8 @@ function updateSeat (refs, s, p, idx) {
 
 	refs.chips.textContent = p.chips;
 	refs.wager.textContent = p.wager ? "bet " + p.wager : "";
+	// the hand total joins the street wager only once the two differ
+	refs.total.textContent = p.total && p.total !== p.wager ? "tot " + p.total : "";
 
 	let cls = "seat";
 	if(p.id === STATE.playerId) cls += " you";

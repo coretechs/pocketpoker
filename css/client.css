@@ -237,14 +237,17 @@ img[src$="b1fv.png"] {
   align-items: stretch;
 }
 
-/* seats: absolute chips pinned to the ring's perimeter (positions below),
-   centred on their rim point via translate */
+/* seats: absolute boxes pinned to the ring's perimeter (positions below),
+   centred on their rim point via translate. Each box stacks three compact
+   rows — identity, money, status & cards — so a seat reads at a glance
+   without the wide single-line bar reserving empty columns */
 .seat {
   position: absolute;
   display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 0.4rem;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 8.5rem;
+  max-width: 11rem;
   padding: 0.2rem 0.5rem;
   background-color: rgba(12, 18, 14, 0.78);      /* semi-transparent dark */
   border: 1px solid rgba(255, 255, 255, 0.28);   /* subtle border */
@@ -253,6 +256,19 @@ img[src$="b1fv.png"] {
   white-space: nowrap;
   transform: translate(-50%, -50%);
   z-index: 1;
+}
+
+.seatHead, .seatMoney, .seatFoot {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* the money row leads with the stack; the bet/total trail it in accent
+   colours and simply drop out when there is nothing committed */
+.seatMoney {
+  gap: 0.5rem;
 }
 
 /* ring positions: one seat per rim point, cycling clockwise
@@ -272,27 +288,38 @@ img[src$="b1fv.png"] {
 .seat:nth-child(12n + 12) { top: 50%;  left: 0;    transform: translate(-12%, -50%); }
 
 .seat .seatName {
-  min-width: 5rem;
+  max-width: 7.5rem;             /* long names ellipsize; the title has them */
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .seat .seatChips {
   color: #99ff99;
-  min-width: 3rem;
-  text-align: right;
+  font-weight: bold;
 }
 
 .seat .seatWager {
   color: #ffdd44;
-  min-width: 3.5rem;
+}
+
+.seat .seatTotal {
+  color: #bba855;
+  font-size: 0.85rem;
 }
 
 .seat .seatStatus {
   color: #aaaaaa;
-  min-width: 3.5rem;
 }
 
 .seat .seatCards img {
   margin-right: 2px;
+}
+
+/* the seat's hole cards run a notch smaller than the log's tiny cards, so
+   the box stays compact on the ring */
+.seat .tinyCard {
+  width: 30px;
+  height: 40px;
 }
 
 /* the dealer button: a small cream disc pinned beside the dealer's seat,
@@ -541,28 +568,30 @@ img[src$="b1fv.png"] {
 
 /* --- narrow viewports --- */
 
-/* The seat chips are nowrap and pinned to the ring's rim points; below
+/* The seat boxes are nowrap and pinned to the ring's rim points; below
    ~750px the ring's 75%-slot seats can poke past the viewport's right
-   edge, so the chips tighten up (smaller type, tighter columns and
+   edge, so the boxes tighten up (smaller type, narrower name column and
    smaller card backs). */
 @media (max-width: 768px) {
   .seat {
-    gap: 0.3rem;
+    gap: 0.05rem;
     padding: 0.15rem 0.4rem;
     font-size: 0.85rem;
+    min-width: 7rem;
+    max-width: 9rem;
   }
 
   .seat .seatName {
-    min-width: 4rem;
+    max-width: 5.5rem;
   }
 
-  .seat .seatChips {
-    min-width: 2.5rem;
+  .seatMoney {
+    gap: 0.35rem;
   }
 
-  .seat .seatWager,
-  .seat .seatStatus {
-    min-width: 3rem;
+  .seat .tinyCard {
+    width: 24px;
+    height: 32px;
   }
 
   .tinyCard {

@@ -413,6 +413,37 @@ test("seats: rows, flags, classes, status, swap, reorder, removal", async () => 
 	assert.ok(Number(cd.dataset.countdown) > Date.now());
 });
 
+test("seats: the box stacks identity, money, and status rows", async () => {
+	let h = await harness();
+	reset(h.S);
+	let list = h.$("playerList");
+
+	h.applyState(snap({
+		button: 0,
+		players: [
+			seat("you", "You", { chips: 975, wager: 25, total: 25 }),
+			seat("ada", "Ada", { chips: 800, wager: 30, total: 105 })
+		]
+	}));
+	h.render();
+
+	let rows = [ ...list.children ],
+		ada = rows[1];
+
+	// three stacked rows per seat: identity, money, status & cards
+	assert.equal(ada.querySelector(".seatHead .seatName").textContent, "Ada");
+	assert.equal(ada.querySelector(".seatMoney .seatChips").textContent, "800");
+	assert.ok(ada.querySelector(".seatFoot .seatStatus"));
+
+	// the money row: the street wager, plus the hand total once it differs
+	assert.equal(ada.querySelector(".seatWager").textContent, "bet 30");
+	assert.equal(ada.querySelector(".seatTotal").textContent, "tot 105");
+	assert.equal(rows[0].querySelector(".seatTotal").textContent, "", "the total hides while it equals the wager");
+
+	// the name's title carries the full name behind the ellipsis
+	assert.equal(ada.querySelector(".seatName").title, "Ada");
+});
+
 test("cards: opponent backs, showdown reveals, board, pot, own hand peek", async () => {
 	let h = await harness();
 	reset(h.S);
