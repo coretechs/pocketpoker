@@ -501,8 +501,11 @@ class TableRoom {
 		// the leaver cashes out: record the stack they leave with. Mid-hand
 		// that is the table chips minus the wagers just turned into dead
 		// money; without this, a rejoin would resume the older settled value
-		// and mint the difference — the same chips also reach the pot
-		if(this.deps.stacks && leaver && this.deps.stacks.set(leaver.id, leaver.chips)) {
+		// and mint the difference — the same chips also reach the pot. The
+		// save runs even when set() finds the value unchanged: a join wrote
+		// the buy-in to memory (dirty, unflushed), and the file must converge
+		if(this.deps.stacks && leaver) {
+			this.deps.stacks.set(leaver.id, leaver.chips);
 			this.deps.stacks.save();
 		}
 

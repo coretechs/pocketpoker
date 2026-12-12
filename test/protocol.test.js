@@ -420,7 +420,8 @@ test("sit: seats swap between hands, not during one", async t => {
 });
 
 test("grace: a seat held through a disconnect is stood when it lapses", async t => {
-	let srv = await boot({ startMs: 5000, graceMs: 150 });
+	let stacksPath = path.join(stacksDir, "stacks-grace.json");
+	let srv = await boot({ startMs: 5000, graceMs: 150 }, stacksPath);
 	let [p0, p1] = await joinAll(srv, 2);
 	t.after(() => shutdown(srv, [p0, p1]));
 
@@ -429,6 +430,44 @@ test("grace: a seat held through a disconnect is stood when it lapses", async t 
 	let s = await p1.until(x => x.players.length === 1, "grace expires", 3000);
 	assert.equal(s.players[0].id, "p1");
 	assert.ok(p1.events.some(e => /Player0 leaves the table$/.test(e.text)), "grace stand logged");
+
+	// the cash-out converges to the file even when the value never changed
+	// since the joins wrote the buy-ins to memory: both seats sit at 1000,
+	// and the grace stand must still flush them
+	assert.deepEqual(JSON.parse(fs.readFileSync(stacksPath, "utf8")), { p0: 1000, p1: 1000 });
+});
+
+test("replaced: a second socket under the same identity takes the seat", async t => {
+	let srv = await boot({ startMs: 5000 }, undefined, "s3cret");
+	let p0 = await makePlayer(srv, "p0", "Player0");
+	t.after(() => shutdown(srv, [p0]));
+
+	let ack = await p0.join();
+	assert.equal(ack.ok, true);
+	await p0.seated();
+
+	// a second window of the same browser: same stored identity, same name
+	let p0b = await makePlayer(srv, "p0", "Player0");
+	t.after(() => p0b.socket.disconnect());
+	ack = await p0b.join();
+	assert.equal(ack.ok, true, "the seat resumes by identity, not by name clash");
+
+	// the first window is told, and its ghost actions fail not-seated
+	let waited = Date.now() + 3000;
+	while(!p0.errors.some(e => e.code === "replaced") && Date.now() < waited) await sleep(20);
+	assert.ok(p0.errors.some(e => e.code === "replaced"), "the old socket is pushed replaced");
+	ack = await p0.emit("chat", { text: "hello" });
+	assert.equal(ack.code, "not-seated");
+
+	// while the new socket holds the seat, the admin roster still shows the
+	// player — held and live
+	let admin = await makePlayer(srv, "admin", "AdminSocket");
+	t.after(() => admin.socket.disconnect());
+	ack = await admin.emit("adminLogin", { password: "s3cret" });
+	assert.equal(ack.ok, true);
+	let row = ack.players.find(p => p.id === "p0");
+	assert.ok(row, "the roster shows the player");
+	assert.equal(row.connected, true, "held by the new socket");
 });
 
 test("spectate: a watcher follows the hand without a seat or hole cards", async t => {
