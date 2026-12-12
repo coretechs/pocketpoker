@@ -1,6 +1,6 @@
 {
   "name": "Pocket Poker",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "description": "A web socket Texas Holdem poker game.",
   "main": "server/server.js",
   "dependencies": {

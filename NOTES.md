@@ -77,8 +77,9 @@ These cost debugging time; don't "simplify" them away:
 - **Plan bookkeeping**: `REFACTORING_PLAN.md` is stale — its status block
   stops at Phase 5 (85 tests) and §7 still lists raise granularity and blinds
   as open. Worth closing out when convenient.
-- Housekeeping: `package.json` version is still 0.0.1; `serve-favicon` is a
-  dep solely for one static file (fine, but could go if it ever bothers).
+- Housekeeping: `package.json` version bumped to 1.0.0 (all refactoring phases
+  and UI overhaul Phases 1a–4a shipped). `serve-favicon` is a dep solely for one
+  static file (fine, but could go if it ever bothers).
 - **UI overhaul Phase 5**: polish and responsiveness — mobile-friendly layout,
   color scheme refinement, animations for dealing/betting, accessibility.
 - **Outdated packages** (per `npm outdated`): eslint 8.57.1 → 10.17.0 (major,
