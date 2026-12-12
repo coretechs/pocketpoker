@@ -464,14 +464,21 @@ p {
   box-shadow: var(--card-shadow);
 }
 
-/* the hole cards: a fixed left column, a notch shorter than the board's,
-   so the options beside them never push the cards around */
+/* the hole cards: a fixed left column, twice the cards' natural 71×96, so
+   the options beside them never push the cards around */
 #playerCards {
   display: flex;
   align-items: center;
   flex: 0 0 auto;
-  height: 96px;
+  height: 192px;
   padding: 0.3rem 0;
+}
+
+/* twice natural size: the hand reads at a glance from the player's chair */
+#playerCards img {
+  width: 142px;   /* 2 × 71 */
+  height: auto;
+  margin: 0 0.1rem;
 }
 
 #dealerButtons, #playerButtons {

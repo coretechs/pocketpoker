@@ -137,6 +137,10 @@ status-line move, 2026-12-12.)
 - **Seat foot order (2026-12-12)**: the cards lead the seat's foot row
   (hard left, never shifted); the status — folded, the turn clock — and the
   swap button flow to their right.
+- **Bigger hole cards (2026-12-12)**: `#playerCards img` is 142px wide —
+  twice the cards' natural 71×96 — in a 192px-tall column. On phones the
+  options column narrows accordingly; a media-query step down is an easy
+  follow-up if it squeezes.
 - **Player box side-by-side (2026-12-12)**: `#playerBox` is a flex row —
   the hole cards hold the lower-left in a fixed 96px column
   (`#playerCards`), the action options (`#playerButtons`, `flex: 1`, wrapping)
