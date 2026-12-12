@@ -43,7 +43,6 @@ p {
 
 #player {
   margin-top: 0.5rem;
-  padding-right: 4rem; /* room for seats centred on the ring's right edge */
 }
 
 #footer {
@@ -94,16 +93,16 @@ p {
   padding: 0.3rem 0;
 }
 
-/* the seat ring: a transparent container lifted over the oval felt (#main),
-   so seats pinned to its perimeter sit on the table's edge */
+/* the seat ring: the felt's own footprint — absolutely positioned inside
+   #main, inset by the side seats' overhang (they are centred on the ring's
+   left/right rim points and would otherwise poke past the viewport). Seats
+   pinned to the ring's perimeter sit on the table's edge whatever height the
+   felt turns out to be; the transparent ring itself passes clicks through to
+   the felt beneath, only the seat boxes catch the pointer. */
 #playerList {
-  position: relative;
-  width: 100%;
-  display: block;
-  padding: 0.2rem;
-  margin-left: 0.1rem;
-  min-height: 17rem;       /* ring height ≈ felt height */
-  margin-top: -17.2rem;    /* lift the ring onto the table */
+  position: absolute;
+  inset: 0 1.5rem;
+  pointer-events: none;
 }
 
 #gameCards, #playerCards {
@@ -112,8 +111,7 @@ p {
 }
 
 /* board cards: taller than the seat cards so the community cards stand out,
-   with a drop shadow lifting them off the felt */
-#gameCards {
+   with a drop shadow lifting them off the felt */#gameCards {
   height: 8.2rem;           /* room for the enlarged board cards */
 }
 
@@ -216,11 +214,6 @@ img[src$="b1fv.png"] {
     0 2px 6px rgba(0, 0, 0, 0.45);
 }
 
-#playerList {
-  flex-direction: column;
-  align-items: stretch;
-}
-
 /* seats: absolute boxes pinned to the ring's perimeter (positions below),
    centred on their rim point via translate. Each box stacks three compact
    rows — identity, money, status & cards — so a seat reads at a glance
@@ -239,6 +232,7 @@ img[src$="b1fv.png"] {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
   white-space: nowrap;
   transform: translate(-50%, -50%);
+  pointer-events: auto;          /* the ring lets clicks through; seats don't */
   z-index: 1;
 }
 
@@ -587,19 +581,11 @@ img[src$="b1fv.png"] {
 }
 
 /* Below ~600px the ring no longer fits beside the player box and the
-   felt's 8rem side padding squeezes the board row: the ring wraps under
-   the player box — its -17.2rem lift would pile it on top of the box
-   once wrapped — and the felt's side padding shrinks. */
+    felt's 8rem side padding squeezes the board row: the felt's side padding
+    shrinks. (The ring itself rides the felt at every width — it is absolute
+    inside #main, see its rule above.) */
 @media (max-width: 600px) {
   #main {
     padding: 4rem 2rem;
-  }
-
-  #player .row {
-    flex-wrap: wrap;
-  }
-
-  #playerList {
-    margin-top: 0.2rem;
   }
 }
