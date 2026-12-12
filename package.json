@@ -20,5 +20,8 @@
     "start": "node server/server.js"
   },
   "author": "Daniel Mross",
-  "license": "Freeware"
+  "license": "Freeware",
+  "engines": {
+    "node": ">=26.15.0"
+  }
 }
