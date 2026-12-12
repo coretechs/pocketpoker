@@ -271,11 +271,15 @@ class Table {
 
 			winnerIdxs.sort((a, b) => ((a - this.button - 1 + len) % len) - ((b - this.button - 1 + len) % len));
 
+			// odd chips go to the first winners in seat order; shares records
+			// what each winner actually takes, aligned with winners
+			let shares = winnerIdxs.map((_, j) => split + (j < remainder ? 1 : 0));
+
 			log("payout", pot.amount, "to", winnerIdxs.map(i => this.players[i].name).join(", "));
-			this.lastPayouts.push({ amount: pot.amount, winners: winnerIdxs.map(i => this.players[i].name) });
+			this.lastPayouts.push({ amount: pot.amount, winners: winnerIdxs.map(i => this.players[i].name), shares: shares });
 
 			for(let j = 0; j < winnerIdxs.length; j++) {
-				this.players[winnerIdxs[j]].chips += split + (j < remainder ? 1 : 0);
+				this.players[winnerIdxs[j]].chips += shares[j];
 			}
 		}
 	}

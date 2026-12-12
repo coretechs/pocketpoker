@@ -160,6 +160,58 @@ test("lobby: a folded player's snapshot carries no hand, never the Fold sentinel
 	assert.match(last.text, /wins \d+ chips$/, "no rank rides an uncontested win");
 });
 
+// force the felt mid-hand and finish it through the lobby's own path
+function showdown (room, setup) {
+	let t = room.table;
+	t.button = 0;
+	setup(t);
+	t.pot = t.players.map(p => [ 0, 4, p.name, p.total ]);
+	t.result();
+	t.payouts();
+	room.onHandOver();
+	return room.log[room.log.length - 1];
+}
+
+test("lobby: a split result names every winner with their own amount", () => {
+	let lobby = fakeLobby();
+	let room = lobby.getOrCreate("Split");
+	room.joinPlayer("a", "Ann");
+	room.joinPlayer("b", "Bob");
+	room.beginHand();
+
+	let last = showdown(room, t => {
+		t.button = 1; // the winners read from the seat left of the button: Ann first
+		t.cards = ["9H", "7D", "4C", "2S", "3H"];
+		t.players[0].hand = ["AH", "KD"]; t.players[0].total = 100; t.players[0].chips = 900;
+		t.players[1].hand = ["AS", "KC"]; t.players[1].total = 100; t.players[1].chips = 900;
+	});
+
+	assert.equal(last.kind, "result");
+	assert.equal(last.text, "Ann and Bob split 200 chips (Ann: 100, Bob: 100) — High card");
+});
+
+test("lobby: side pots to different winners still read as a split", () => {
+	let lobby = fakeLobby();
+	let room = lobby.getOrCreate("Side");
+	room.joinPlayer("a", "Ann");
+	room.joinPlayer("b", "Bob");
+	room.joinPlayer("c", "Cal");
+	room.beginHand();
+
+	// Ann wins the main pot, Bob the side pot outright, Cal folded: no single
+	// pot has more than one winner, yet the hand was shared
+	let last = showdown(room, t => {
+		t.cards = ["AH", "KH", "9H", "5H", "2H"];
+		t.players[0].hand = ["QH", "TH"]; t.players[0].total = 100; t.players[0].chips = 900; // flush A,K,Q,T,9
+		t.players[1].hand = ["QS", "TS"]; t.players[1].total = 300; t.players[1].chips = 700; // plays the board flush
+		t.players[2].hand = ["JS", "JC"]; t.players[2].total = 300; t.players[2].chips = 700;
+		t.players[2].folded = true;
+	});
+
+	assert.equal(last.kind, "result");
+	assert.equal(last.text, "Ann and Bob split 700 chips (Ann: 300, Bob: 400) — Flush");
+});
+
 test("lobby: sync delivers snapshots to spectator sockets", () => {
 	let sent = new Map();
 	let io = {

@@ -38,12 +38,27 @@ function drawableHand (p) {
 	return p.hand.length === 2 && p.hand[0] !== "Fold" ? p.hand : null;
 }
 
+function listJoin (names) {
+	if(names.length < 3) return names.join(" and ");
+	return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+}
+
 function resultText (result) {
 	if(!result.winners.length) return "The hand ends with no contest";
-	let names = result.winners.join(" and "),
-		amount = result.pots.reduce((s, p) => s + p.amount, 0),
-		split = result.pots.some(p => p.winners.length > 1),
-		text = names + (split ? " split " : " wins ") + amount + " chips";
+
+	// what each player actually takes, summed across the pots: a split names
+	// every recipient with their own amount, and a side pot that went to a
+	// different winner reads as a split too
+	let totals = new Map();
+	for(let pot of result.pots) pot.winners.forEach((w, i) => totals.set(w, (totals.get(w) || 0) + pot.shares[i]));
+
+	let amount = result.pots.reduce((s, p) => s + p.amount, 0),
+		names = listJoin(result.winners),
+		text;
+
+	if(totals.size > 1) text = names + " split " + amount + " chips (" + result.winners.map(w => w + ": " + totals.get(w)).join(", ") + ")";
+	else text = names + " wins " + amount + " chips";
+
 	if(result.rank && result.rank !== "Fold" && result.rank !== "Sitting out") text += " — " + result.rank;
 	return text;
 }

@@ -324,6 +324,89 @@ test("payouts: folded player's dead money joins the pot below", () => {
 	assert.equal(t.players[2].chips, 500);
 });
 
+test("payouts: three-way high-card tie splits one pot", () => {
+	let t = makeTable(["P0", "P1", "P2"]);
+	t.button = 0;
+	// equal commitments of 100 -> pot 300; everyone plays A,K,9,7,4 off the board
+	t.players[0].total = 100; t.players[0].chips = 900;
+	t.players[1].total = 100; t.players[1].chips = 900;
+	t.players[2].total = 100; t.players[2].chips = 900;
+	t.pot = [[0, 4, "P0", 100], [0, 4, "P1", 100], [0, 4, "P2", 100]];
+	t.players[0].hand = ["AH", "KD"];
+	t.players[1].hand = ["AS", "KC"];
+	t.players[2].hand = ["AC", "KS"];
+	t.cards = ["9H", "7D", "4C", "2S", "3H"];
+	t.result();
+	t.payouts();
+	assert.equal(t.winner[2], "P0, P1, P2");
+	assert.deepEqual(t.lastPayouts, [{ amount: 300, winners: [ "P1", "P2", "P0" ], shares: [ 100, 100, 100 ] }], "winners listed from the seat left of the button");
+	assert.deepEqual(t.players.map(p => p.chips), [1000, 1000, 1000]);
+});
+
+test("payouts: odd chip in a split goes to the first winner left of the button", () => {
+	let t = makeTable(["P0", "P1", "P2"]);
+	t.button = 0;
+	// P0 all-in for 95, P1 and P2 at 100, P2 folds: the main pot is 285
+	// (285 = 2 x 142 + 1) and the folded man's 10 rides as a side pot for P1
+	t.players[0].total = 95; t.players[0].chips = 905;
+	t.players[1].total = 100; t.players[1].chips = 900;
+	t.players[2].total = 100; t.players[2].chips = 900;
+	t.players[2].folded = true;
+	t.pot = [[0, 4, "P0", 95], [0, 4, "P1", 100], [0, 4, "P2", 100]];
+	t.players[0].hand = ["AH", "KD"];
+	t.players[1].hand = ["AS", "KC"];
+	t.players[2].hand = ["AC", "KS"];
+	t.cards = ["9H", "7D", "4C", "2S", "3H"];
+	t.result();
+	t.payouts();
+	assert.deepEqual(t.lastPayouts, [
+		{ amount: 285, winners: [ "P1", "P0" ], shares: [ 143, 142 ] },
+		{ amount: 10, winners: [ "P1" ], shares: [ 10 ] }
+	]);
+	assert.equal(t.players[0].chips, 905 + 142);
+	assert.equal(t.players[1].chips, 900 + 143 + 10, "the odd chip lands with the first winner left of the button");
+	assert.equal(t.players[2].chips, 900);
+});
+
+test("payouts: a tied side pot is awarded independently of the main pot", () => {
+	let t = makeTable(["P0", "P1", "P2"]);
+	t.button = 0;
+	// P0 all-in for 100 with the best hand; P1 and P2 at 300 tie on the side pot
+	t.players[0].total = 100; t.players[0].allIn = true; t.players[0].chips = 900;
+	t.players[1].total = 300; t.players[1].chips = 700;
+	t.players[2].total = 300; t.players[2].chips = 700;
+	t.pot = [[0, 4, "P0", 100], [0, 4, "P1", 300], [0, 4, "P2", 300]];
+	t.players[0].hand = ["QH", "TH"]; // flush A,K,Q,T,9 — beats the board
+	t.players[1].hand = ["QS", "TS"]; // two spades: plays the board flush A,K,9,5,2
+	t.players[2].hand = ["JS", "TC"]; // plays the same board flush
+	t.cards = ["AH", "KH", "9H", "5H", "2H"];
+	t.result();
+	t.payouts();
+	assert.equal(t.winner[2], "P0", "the result names the overall best hand");
+	assert.deepEqual(t.lastPayouts, [
+		{ amount: 300, winners: [ "P0" ], shares: [ 300 ] },
+		{ amount: 400, winners: [ "P1", "P2" ], shares: [ 200, 200 ] }
+	]);
+	assert.deepEqual(t.players.map(p => p.chips), [1200, 900, 900]);
+});
+
+test("payouts: equal pairs break on the kickers, not the suits", () => {
+	let t = makeTable(["P0", "P1"]);
+	t.button = 0;
+	t.players[0].total = 50; t.players[0].chips = 950;
+	t.players[1].total = 50; t.players[1].chips = 950;
+	t.pot = [[0, 4, "P0", 50], [0, 4, "P1", 50]];
+	t.players[0].hand = ["AC", "KS"]; // pair of 7s with kickers A,K,9
+	t.players[1].hand = ["AD", "QH"]; // pair of 7s with kickers A,Q,9
+	t.cards = ["7H", "7S", "9C", "2D", "5H"];
+	t.result();
+	t.payouts();
+	assert.equal(t.winner[2], "P0");
+	assert.deepEqual(t.lastPayouts, [{ amount: 100, winners: [ "P0" ], shares: [ 100 ] }]);
+	assert.equal(t.players[0].chips, 950 + 100);
+	assert.equal(t.players[1].chips, 950);
+});
+
 test("stand: waiting-room stand just shifts seats and the button", () => {
 	let t = makeTable(["P0", "P1", "P2", "P3"]);
 	t.button = 3;
@@ -351,7 +434,7 @@ test("stand: mid-hand — wagers become dead money, the turn passes on", () => {
 	assert.ok(t.handOver, "fold-out completes the hand");
 	assert.equal(t.players[1].chips, 975 + 35, "P2 wins the blinds plus the dead money");
 	assert.equal(t.players.reduce((s, p) => s + p.chips, 0), 2010, "3000 buy-in minus P1's 990 cash-out");
-	assert.deepEqual(t.lastPayouts, [{ amount: 35, winners: [ "P2" ] }]);
+	assert.deepEqual(t.lastPayouts, [{ amount: 35, winners: [ "P2" ], shares: [ 35 ] }]);
 });
 
 test("stand: mid-hand — the actor standing hands the turn to the next seat", () => {
@@ -377,7 +460,7 @@ test("stand: mid-hand — the player to act standing ends the hand", () => {
 	t.evaluateStreet();
 	assert.ok(t.handOver, "hand ends with the stand");
 	assert.equal(t.players.length, 1);
-	assert.deepEqual(t.lastPayouts, [{ amount: 225, winners: [ "P0" ] }]);
+	assert.deepEqual(t.lastPayouts, [{ amount: 225, winners: [ "P0" ], shares: [ 225 ] }]);
 	assert.equal(t.players[0].chips, 800 + 225, "P0 wins its own raise plus the dead money");
 	assert.equal(t.players[0].chips + 975, 2000, "P1 cashes out 975; chips conserved");
 });
