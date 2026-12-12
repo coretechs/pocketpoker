@@ -1,14 +1,15 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-phase-5 commit `2f71079`, 2026-12-11.)
+spectator-mode commit, 2026-12-11.)
 
 ## Where things stand
 
 - **All five refactoring phases are done** — see the status block in
   `REFACTORING_PLAN.md`. Engine → betting/sidepots → server state machine +
-  protocol v1 → client rebuild → quality pass.
-- **85 tests, lint clean.** `npm test` (node --test), `npm run lint`,
+  protocol v1 → client rebuild → quality pass. Chip-stack persistence and
+  spectator mode have shipped since.
+- **105 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
 - The plan's *optional* Phase 5 extras are unbuilt (below), as are the two
   open decisions in §7 of the plan.
@@ -49,9 +50,11 @@ These cost debugging time; don't "simplify" them away:
 
 ## Next-time candidates
 
-- **Optional Phase 5 items**: chip-stack persistence across server restarts,
-  spectator mode, a multi-table lobby UI (the registry already supports named
-  tables; the client only shows one at a time).
+- **Optional Phase 5 items** left: a multi-table lobby UI (the registry
+  already supports named tables; the client only shows one at a time).
+  Persistence and spectator mode are done: `join` with `spectator: true`
+  gives a seat-less watch whose snapshots carry no hole cards — not even
+  the showdown reveal.
 - **Open decisions (plan §7)**: raise granularity (currently a free slider —
   presets like ½/¾ pot or fixed limits would be a client+protocol tweak) and
   blinds structure (fixed 10/25 in `Table`; per-table config would flow from

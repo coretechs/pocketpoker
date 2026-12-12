@@ -92,7 +92,7 @@ the socket.io ack.
 
 | message   | payload                          | notes |
 |-----------|----------------------------------|-------|
-| `join`    | `{ playerId, name, tableName? }` | seats (or resumes) the player; default table "House Table" |
+| `join`    | `{ playerId, name, tableName?, spectator? }` | seats (or resumes) the player; `spectator: true` joins as a watcher with no seat; default table "House Table" |
 | `leave`   | `{}`                             | stands the player; mid-hand wagers become dead money |
 | `sit`     | `{ seat }`                       | swaps seats with another player, between hands only |
 | `start`   | `{}`                             | dealer-only; starts the hand now |
@@ -103,7 +103,7 @@ the socket.io ack.
 
 | message  | payload | notes |
 |----------|---------|-------|
-| `state`  | `{ v, table, status, round, stage, sb, bb, button, dealer, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null only for the viewer and at showdown; `you.legal` only for the actor |
+| `state`  | `{ v, table, status, round, stage, sb, bb, button, dealer, spectator, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null only for the viewer and at showdown; `you.legal` only for the actor; a spectator (`spectator: true`, `you: null`) gets no hole cards at all |
 | `event`  | `{ at, text, kind }`             | log line: `join`, `leave`, `hand`, `street`, `action`, `result`, `chat` |
 | `error`  | `{ code, message }`              | also pushed on async failures (out-of-turn emits, being replaced) |
 

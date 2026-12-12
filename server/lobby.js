@@ -2,7 +2,8 @@
 //
 // A room wraps an engine Table with the server-side lifecycle the protocol
 // needs: waiting → inhand → showdown → waiting, auto-start, per-turn action
-// timers, the event log, and sanitized per-viewer state snapshots.
+// timers, the event log, and sanitized per-viewer state snapshots. Spectators
+// ride along: they receive snapshots (without hole cards) but never sit.
 
 const poker = require("../poker.js");
 
@@ -109,11 +110,17 @@ class TableRoom {
 
 	// ---- state plumbing ----
 
-	// push a fresh sanitized snapshot to every seated socket
+	// push a fresh sanitized snapshot to every seated socket and to the
+	// spectators watching this table
 	sync () {
 		for(let p of this.table.players) {
 			let s = this.deps.sessions.get(p.id);
 			if(s && s.socketId) this.deps.io.to(s.socketId).emit("state", this.snapshot(p.id));
+		}
+		for(let s of this.deps.sessions.byPlayer.values()) {
+			if(s.type === "spectator" && s.tableName === this.name && s.socketId) {
+				this.deps.io.to(s.socketId).emit("state", this.snapshot(s.id));
+			}
 		}
 	}
 
@@ -127,6 +134,9 @@ class TableRoom {
 	snapshot (viewerId) {
 		let t = this.table,
 			viewer = t.getPlayer(viewerId),
+			// a viewer without a seat is a spectator: the snapshot carries no
+			// hole cards at all, not even the showdown reveal
+			spectator = !viewer,
 			betting = t.betting,
 			turnId = null,
 			legal = null;
@@ -151,6 +161,7 @@ class TableRoom {
 			bb: t.bb,
 			button: t.button,
 			dealer: dealer ? dealer.name : null,
+			spectator: spectator,
 			board: t.cards,
 			pot: { inPot: inPot, inFront: inFront, total: inPot + inFront },
 			players: t.players.map(p => ({
@@ -162,8 +173,9 @@ class TableRoom {
 				folded: p.folded,
 				allIn: p.allIn,
 				connected: this.isConnected(p.id),
-				// hole cards: the owner always sees them; everyone at showdown
-				hand: (p.id === viewerId || this.status === "showdown") && p.hand.length ? p.hand : null
+				// hole cards: the owner always sees them; everyone at the
+				// showdown does — unless the viewer is a spectator
+				hand: !spectator && (p.id === viewerId || this.status === "showdown") && p.hand.length ? p.hand : null
 			})),
 			turn: turnId,
 			turnEndsAt: this.turnEndsAt,

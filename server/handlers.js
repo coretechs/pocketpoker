@@ -1,10 +1,12 @@
 // server/handlers.js — protocol v1: validated socket handlers.
 //
-// client → server: join, leave, sit, start, action, chat
+// client → server: join (optional spectator flag), leave, sit, start, action, chat
 // server → client: state (sanitized snapshot), event (log line), error
 //
 // Every handler validates its payload and answers through the socket.io ack;
 // the room does the state work and syncs snapshots to all seated sockets.
+// Spectators join the same rooms through a "spectator" session: they receive
+// snapshots and log lines but hold no seat and act in nothing.
 
 const ACTIONS = [ "fold", "check", "call", "raise", "allin" ];
 
@@ -32,14 +34,15 @@ function wire (io, lobby, sessions, options) {
 		socket.on("join", (payload, ack) => {
 			let playerId = payload && str(payload.playerId, 64),
 				name = payload && str(payload.name, 24),
-				tableName = (payload && str(payload.tableName, 32)) || "House Table";
+				tableName = (payload && str(payload.tableName, 32)) || "House Table",
+				spectator = !!(payload && payload.spectator);
 
 			if(!playerId || !name) return fail(socket, ack, "bad-payload", "playerId and name are required");
 
 			let existing = sessions.get(playerId),
 				room = lobby.getOrCreate(tableName);
 
-			// moving tables: free the old seat first
+			// moving tables: free the old seat first (a no-op for spectators)
 			if(existing && existing.tableName && existing.tableName !== tableName) {
 				let old = lobby.get(existing.tableName);
 				if(old) old.standUp(playerId);
@@ -48,10 +51,14 @@ function wire (io, lobby, sessions, options) {
 			let wasSeated = room.seatOf(playerId) >= 0,
 				reconnecting = wasSeated && !!existing;
 
-			if(!room.joinPlayer(playerId, name)) return fail(socket, ack, "name-taken", "another player already sits under that name");
+			if(spectator) {
+				// watchers take no seat: one left over from a player session stands
+				if(wasSeated) room.standUp(playerId);
+			}
+			else if(!room.joinPlayer(playerId, name)) return fail(socket, ack, "name-taken", "another player already sits under that name");
 
 			let oldSocket = existing && existing.socketId && existing.socketId !== socket.id ? existing.socketId : null;
-			sessions.bind(playerId, name, socket.id, tableName);
+			sessions.bind(playerId, name, socket.id, tableName, spectator ? "spectator" : "player");
 			socket.join(room.roomName());
 
 			if(oldSocket) {
@@ -63,7 +70,11 @@ function wire (io, lobby, sessions, options) {
 			clearTimeout(existing && existing.graceTimer);
 			if(existing && existing.graceTimer) existing.graceTimer = null;
 
-			room.logLine(name + (reconnecting ? " reconnects" : " joins") + (wasSeated ? "" : " and takes a seat"), reconnecting ? "join" : "join");
+			room.logLine(
+				spectator
+					? name + (existing && existing.type === "spectator" ? " reconnects" : " joins to watch")
+					: name + (reconnecting ? " reconnects" : " joins") + (wasSeated ? "" : " and takes a seat"),
+				"join");
 			room.sync();
 			done(ack, { ok: true });
 

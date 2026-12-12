@@ -49,6 +49,7 @@ function reset (S, patch) {
 	S.snapshot = null;
 	S.log = [];
 	S.peek = false;
+	S.spectator = false;
 	S.playerId = "you";
 	S.playerName = "You";
 	S.tableName = "House Table";
@@ -451,6 +452,81 @@ test("cards: opponent backs, showdown reveals, board, pot, own hand peek", async
 	h.applyState(snap({ players: [ seat("you", "You") ] }));
 	h.render();
 	assert.equal(h.$("pot").hidden, true);
+});
+
+test("spectator: the spectate intent, and the watch view without seat or cards", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.initDom();
+	h.render();
+
+	// the join screen offers the watch next to the seat
+	assert.ok(h.$("spectate"), "the spectate button exists");
+	assert.equal(h.$("spectate").hidden, false);
+	h.$("playerInput").value = "Wendy";
+	h.$("spectate").click();
+	await settle();
+	assert.deepEqual(fake.sent, [ {
+		msg: "join",
+		payload: { playerId: "you", name: "Wendy", tableName: "House Table", spectator: true }
+	} ]);
+	assert.equal(h.session.getItem("spectator"), "1", "the watch survives a reload");
+
+	// a spectator snapshot: the table is there, the hand is not
+	h.applyState(snap({
+		spectator: true, status: "inhand", stage: 1, turn: "ada",
+		board: [ "As", "Kd", "9h" ],
+		pot: { inPot: 150, inFront: 25, total: 175 },
+		players: [ seat("ada", "Ada", { wager: 25 }), seat("bo", "Bo", { folded: true }) ],
+		you: null
+	}));
+	h.render();
+
+	assert.equal(h.$("join").hidden, true);
+	assert.equal(h.$("spectate").hidden, true);
+	assert.equal(h.$("leave").hidden, false);
+	assert.equal(h.$("playerName").textContent, "Wendy (spectating)");
+
+	// board + pot render; the action box is a hint, never buttons
+	assert.equal(h.$("gameCards").querySelectorAll("img").length, 3);
+	assert.equal(h.$("pot").textContent, "Pot 175  ·  25 in front");
+	let box = h.$("playerButtons");
+	assert.equal(box.querySelectorAll("button").length, 0);
+	assert.match(box.textContent, /Spectating…/);
+
+	// no hole cards anywhere: not in the player box, not on the seats
+	assert.equal(h.$("playerCards").querySelectorAll("img").length, 0, "no hand of their own");
+	let rows = [ ...h.$("playerList").children ];
+	assert.equal(rows[0].querySelectorAll(".seatCards img").length, 2, "a live seat shows backs");
+	assert.equal(rows[0].querySelector(".seatCards img").src.endsWith("images/b1fv.png"), true);
+	assert.equal(rows[1].querySelectorAll(".seatCards img").length, 0, "a folded seat shows none");
+	assert.ok(!rows[0].querySelector(".seatName").textContent.includes("(you)"));
+
+	// no seat swap controls for a watcher
+	assert.equal(rows[0].querySelector(".seatSwap").hidden, true);
+	assert.equal(rows[1].querySelector(".seatSwap").hidden, true);
+
+	// showdown: the server sends no hands to a spectator, so nothing is revealed
+	h.applyState(snap({
+		spectator: true, status: "showdown", stage: 4,
+		board: [ "As", "Kd", "9h", "2c", "7s" ],
+		players: [ seat("ada", "Ada"), seat("bo", "Bo") ],
+		you: null
+	}));
+	h.render();
+	rows = [ ...h.$("playerList").children ];
+	assert.equal(rows[0].querySelectorAll(".seatCards img").length, 0);
+	assert.equal(rows[1].querySelectorAll(".seatCards img").length, 0);
+	assert.equal(h.$("gameCards").querySelectorAll("img").length, 5, "the board still runs out");
+	assert.match(h.$("playerButtons").textContent, /Spectating…/);
+
+	// leaving the watch clears back to the join screen
+	h.$("leave").click();
+	await settle();
+	assert.equal(h.S.spectator, false);
+	assert.equal(h.session.getItem("spectator"), null);
+	assert.equal(h.$("spectate").hidden, false);
+	assert.equal(h.$("join").hidden, false);
 });
 
 test("log: newest first, kind classes, plain text (no XSS)", async () => {

@@ -335,3 +335,58 @@ test("grace: a seat held through a disconnect is stood when it lapses", async t 
 	assert.equal(s.players[0].id, "p1");
 	assert.ok(p1.events.some(e => /Player0 leaves the table$/.test(e.text)), "grace stand logged");
 });
+
+test("spectate: a watcher follows the hand without a seat or hole cards", async t => {
+	let srv = await boot({ startMs: 5000, turnMs: 5000, resultMs: 3000 });
+	let [p0, p1] = await joinAll(srv, 2);
+	t.after(() => shutdown(srv, [p0, p1]));
+
+	// joining with the spectator flag takes no seat
+	let spec = await makePlayer(srv, "sp0", "Wendy");
+	let ack = await spec.emit("join", { playerId: "sp0", name: "Wendy", spectator: true });
+	assert.equal(ack.ok, true);
+
+	let s = await spec.until(x => x.spectator === true && x.status === "waiting", "spectator state");
+	assert.equal(s.you, null, "a spectator holds no seat");
+	assert.equal(s.players.length, 2, "the spectator is not counted");
+	assert.ok(p0.events.some(e => /Wendy joins to watch/.test(e.text)), "join logged");
+
+	// the dealer starts; the watcher follows the action live
+	ack = await p0.emit("start", {});
+	assert.equal(ack.ok, true);
+	s = await spec.until(x => x.status === "inhand", "spectator sees the hand");
+	assert.equal(s.you, null);
+	assert.ok(s.players.every(p => p.hand === null), "no hole cards mid-hand");
+	assert.ok(s.turn === "p0" || s.turn === "p1", "the turn order ignores the spectator");
+
+	// the spectator can act at nobody's beckoning
+	ack = await spec.emit("action", { type: "check" });
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "not-your-turn");
+
+	// the hand plays out untouched: chips stay on the two-players side
+	s = await driveToHandOver([p0, p1]);
+	assert.equal(s.status, "showdown");
+	assert.equal(s.players.reduce((sum, p) => sum + p.chips, 0), 2000, "chips conserved without the spectator");
+
+	s = await spec.until(x => x.status === "showdown", "spectator sees the showdown");
+	assert.equal(s.board.length, 5, "the board ran out for the watcher too");
+	assert.ok(s.players.every(p => p.hand === null), "the reveal skips spectators");
+	assert.ok(s.result && s.result.winners.length >= 1, "the result is public");
+
+	// a reload resumes the watch through the same join flag
+	spec.socket.disconnect();
+	let spec2 = await makePlayer(srv, "sp0", "Wendy");
+	t.after(() => spec2.socket.disconnect());
+	ack = await spec2.emit("join", { playerId: "sp0", name: "Wendy", spectator: true });
+	assert.equal(ack.ok, true);
+	s = await spec2.until(x => x.spectator === true && x.you === null, "the watch resumes");
+	assert.ok(spec2.events.some(e => /Wendy reconnects/.test(e.text)), "reconnect logged");
+
+	// leaving the watch works like anyone else's
+	ack = await spec2.emit("leave", {});
+	assert.equal(ack.ok, true);
+	assert.equal(srv.sessions.get("sp0"), undefined, "the session is gone");
+	let after = await p0.until(x => x.players.length === 2, "the table goes on");
+	assert.equal(after.players.length, 2, "the players never noticed");
+});

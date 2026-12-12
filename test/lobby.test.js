@@ -1,18 +1,20 @@
 // test/lobby.test.js — the lobby registry and per-room table configuration.
 //
 // Rooms only need io to emit logs and snapshots; a stub keeps them off the
-// wire so the blinds plumbing can be checked without sockets.
+// wire so the blinds plumbing can be checked without sockets. The session
+// registry is the real one: sync() walks its sessions to find spectators.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { Lobby, DEFAULTS } = require("../server/lobby.js");
+const { Sessions } = require("../server/connection.js");
 
 function fakeIo () {
 	return { to: () => ({ emit: () => {} }) };
 }
 
 function fakeLobby (options) {
-	return new Lobby({ io: fakeIo(), sessions: new Map(), options: Object.assign({}, DEFAULTS, options) });
+	return new Lobby({ io: fakeIo(), sessions: new Sessions(), options: Object.assign({}, DEFAULTS, options) });
 }
 
 test("lobby: rooms default to 10/25 blinds", () => {
@@ -23,7 +25,7 @@ test("lobby: rooms default to 10/25 blinds", () => {
 	assert.equal(lobby.getOrCreate("House Table"), room, "the registry hands back the same room");
 
 	// even without the lobby defaults, the table falls back to 10/25
-	let bare = new Lobby({ io: fakeIo(), sessions: new Map(), options: {} });
+	let bare = new Lobby({ io: fakeIo(), sessions: new Sessions(), options: {} });
 	assert.equal(bare.getOrCreate("Bare").table.sb, 10);
 	assert.equal(bare.getOrCreate("Bare").table.bb, 25);
 });
@@ -58,4 +60,69 @@ test("lobby: the state snapshot exposes the table blinds", () => {
 	let s = lobby.getOrCreate("Odd").snapshot("nobody");
 	assert.equal(s.sb, 15);
 	assert.equal(s.bb, 30);
+});
+
+test("lobby: a spectator snapshot carries no hole cards, not even at showdown", () => {
+	let lobby = fakeLobby();
+	let room = lobby.getOrCreate("Watch");
+	room.joinPlayer("a", "Ann");
+	room.joinPlayer("b", "Bob");
+	room.beginHand();
+
+	// mid-hand: the owner sees her cards, the rest of the table does not
+	let mine = room.snapshot("a");
+	assert.equal(mine.spectator, false);
+	assert.equal(mine.you.hand.length, 2);
+	assert.equal(mine.players.find(p => p.id === "b").hand, null);
+
+	// the spectator watches the same table: seats, wagers, blinds — no cards
+	let spec = room.snapshot("watcher");
+	assert.equal(spec.spectator, true);
+	assert.equal(spec.you, null);
+	assert.equal(spec.players.length, 2, "the spectator holds no seat");
+	assert.equal(spec.pot.inFront, 35, "the posted blinds are visible");
+	assert.deepEqual(spec.board, room.table.cards, "the board rides along");
+	assert.ok(spec.players.every(p => p.hand === null), "no hole cards for a spectator");
+
+	// …and the reveal stays hidden at showdown too
+	room.status = "showdown";
+	spec = room.snapshot("watcher");
+	assert.ok(spec.players.every(p => p.hand === null), "the showdown reveal skips spectators");
+});
+
+test("lobby: sync delivers snapshots to spectator sockets", () => {
+	let sent = new Map();
+	let io = {
+		to: id => ({ emit: (msg, data) => {
+			if(!sent.has(id)) sent.set(id, []);
+			sent.get(id).push([ msg, data ]);
+		} })
+	};
+	let sessions = new Sessions();
+	let room = new Lobby({ io: io, sessions: sessions, options: Object.assign({}, DEFAULTS) }).getOrCreate("Watch");
+
+	room.joinPlayer("a", "Ann");
+	room.joinPlayer("b", "Bob");
+	sessions.bind("a", "Ann", "sock-a", "Watch");
+	sessions.bind("w", "Wendy", "sock-w", "Watch", "spectator");
+
+	room.sync();
+
+	let forAnn = sent.get("sock-a"),
+		forWendy = sent.get("sock-w");
+	assert.ok(forAnn && forAnn.length === 1 && forAnn[0][0] === "state");
+	assert.equal(forAnn[0][1].spectator, false);
+	assert.ok(forWendy && forWendy.length === 1 && forWendy[0][0] === "state");
+	assert.equal(forWendy[0][1].spectator, true);
+	assert.equal(forWendy[0][1].you, null);
+	assert.equal(forWendy[0][1].players.length, 2);
+
+	// a spectator of another table is left alone; a seated session is too
+	sessions.bind("w2", "Walt", "sock-w2", "Elsewhere", "spectator");
+	sessions.bind("b", "Bob", "sock-b", "Watch");
+	sent.clear();
+	room.sync();
+	assert.equal(sent.has("sock-w2"), false, "other tables' spectators are skipped");
+	assert.equal(sent.has("sock-a"), true);
+	assert.equal(sent.has("sock-b"), true);
 });

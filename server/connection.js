@@ -3,6 +3,9 @@
 // Sessions are keyed by the stable playerId the client keeps in sessionStorage,
 // so a reconnect resumes the same seat. The Map dedupes by playerId; grace
 // timers (armed by the handlers on disconnect) bound the registry.
+//
+// Every session is a "player" or a "spectator": spectators watch a table
+// through the same binding but never take a seat.
 
 class Sessions {
 	constructor () {
@@ -10,11 +13,12 @@ class Sessions {
 	}
 
 	// bind (or rebind) a session to a live socket, replacing any previous binding
-	bind (playerId, name, socketId, tableName) {
-		let s = this.byPlayer.get(playerId) || { id: playerId, name: name, socketId: null, tableName: null, graceTimer: null };
+	bind (playerId, name, socketId, tableName, type) {
+		let s = this.byPlayer.get(playerId) || { id: playerId, name: name, socketId: null, tableName: null, type: "player", graceTimer: null };
 		s.name = name;
 		s.socketId = socketId;
 		s.tableName = tableName;
+		s.type = type === "spectator" ? "spectator" : "player";
 		this.byPlayer.set(playerId, s);
 		return s;
 	}

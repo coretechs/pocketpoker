@@ -10,7 +10,8 @@ export const STATE = {
 	socketConnected: false,
 	snapshot: null,     // latest `state` payload, or null when not seated
 	log: [],            // message log: snapshot tail, extended by live events
-	peek: false         // hole cards toggled face-up
+	peek: false,        // hole cards toggled face-up
+	spectator: false    // joined as a watcher: no seat, no hole cards
 };
 
 const listeners = [];
@@ -66,6 +67,8 @@ export function clearSeat () {
 	STATE.tableName = "";
 	STATE.playerName = "";
 	STATE.peek = false;
+	STATE.spectator = false;
 	sessionStorage.removeItem("playerName");
+	sessionStorage.removeItem("spectator");
 	notify();
 }

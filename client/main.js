@@ -15,6 +15,7 @@ function init () {
 	sessionStorage.setItem("playerId", STATE.playerId);
 	STATE.playerName = sessionStorage.getItem("playerName") || "";
 	STATE.tableName = sessionStorage.getItem("tableName") || "";
+	STATE.spectator = sessionStorage.getItem("spectator") === "1";
 
 	initDom();
 	onChange(render);

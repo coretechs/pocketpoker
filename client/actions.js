@@ -29,14 +29,20 @@ async function intent (msg, payload) {
 }
 
 export function join () {
-	return intent("join", {
+	let payload = {
 		playerId: STATE.playerId,
 		name: STATE.playerName,
 		tableName: STATE.tableName || undefined
-	}).then(ack => {
+	};
+	if(STATE.spectator) payload.spectator = true;
+
+	return intent("join", payload).then(ack => {
 		if(ack && ack.ok) {
 			sessionStorage.setItem("playerName", STATE.playerName);
 			sessionStorage.setItem("tableName", STATE.tableName);
+			// the spectator flag rides along so a reload resumes the watch
+			if(STATE.spectator) sessionStorage.setItem("spectator", "1");
+			else sessionStorage.removeItem("spectator");
 		}
 		return ack;
 	});

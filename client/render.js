@@ -13,6 +13,7 @@ const DOM = {
 	tableName: document.getElementById("tableName"),
 	tableInput: document.getElementById("tableInput"),
 	join: document.getElementById("join"),
+	spectate: document.getElementById("spectate"),
 	leave: document.getElementById("leave"),
 	dealerButtons: document.getElementById("dealerButtons"),
 	gameCards: document.getElementById("gameCards"),
@@ -51,12 +52,17 @@ function cardImg (card, cls) {
 }
 
 export function initDom () {
-	DOM.join.onclick = () => {
+	// both join buttons read the same inputs; the flag picks seat vs. sideline
+	const enterTable = spectator => {
 		STATE.playerName = DOM.playerInput.value.trim();
 		STATE.tableName = DOM.tableInput.value.trim();
+		STATE.spectator = spectator;
 		if(STATE.playerName) join();
 		else DOM.playerInput.focus();
 	};
+
+	DOM.join.onclick = () => enterTable(false);
+	DOM.spectate.onclick = () => enterTable(true);
 
 	DOM.playerInput.onkeydown = e => { if(e.key === "Enter") DOM.join.click(); };
 	DOM.leave.onclick = () => leave();
@@ -104,9 +110,10 @@ function renderHeader (s) {
 	DOM.playerInput.hidden = seated;
 	DOM.tableInput.hidden = seated;
 	DOM.join.hidden = seated;
+	DOM.spectate.hidden = seated;
 	DOM.leave.hidden = !seated;
 	DOM.chatRow.hidden = !seated;
-	DOM.playerName.textContent = seated ? STATE.playerName : "";
+	DOM.playerName.textContent = seated ? STATE.playerName + (s.spectator ? " (spectating)" : "") : "";
 	DOM.tableName.textContent = seated ?
 		s.table + "  ·  blinds " + s.sb + "/" + s.bb + (STATE.socketConnected ? "" : "  ·  reconnecting…") :
 		"";
@@ -220,6 +227,7 @@ function actionButton (text, fn) {
 }
 
 function hintFor (s) {
+	if(s.spectator) return "Spectating…";
 	if(s.status === "waiting") return "Waiting…";
 	if(s.status === "showdown") return "Next hand soon…";
 	let actor = s.turn ? s.players.find(p => p.id === s.turn) : null;
@@ -298,8 +306,8 @@ function updateSeat (refs, s, p, idx) {
 		refs.status.append(cd);
 	}
 
-	// seat swap between hands
-	let canSwap = s.status === "waiting" && p.id !== STATE.playerId;
+	// seat swap between hands (a spectator has no seat to swap)
+	let canSwap = !s.spectator && s.status === "waiting" && p.id !== STATE.playerId;
 	refs.swap.hidden = !canSwap;
 	refs.swap.onclick = () => sit(Number(refs.row.dataset.seat));
 
