@@ -385,6 +385,100 @@ img[src$="b1fv.png"] {
   margin-left: 0.3rem;
 }
 
+/* --- poker action buttons (phase 4a) --- */
+
+/* The action buttons are plain <button> elements — render.js's actionButton()
+   gives them no class — so they are targeted by position. renderActions()
+   lays them out as: Fold, then Check *or* Call (the engine offers exactly one
+   of the two, never both), then optionally the raise slider, the pot-fraction
+   presets, Raise, and All in. That makes Fold the first button, All in the
+   last, and Raise the second-to-last whenever the slider is present. */
+
+#playerButtons button {
+  padding: 0.15rem 1.1rem;
+  border-radius: 1.2rem;              /* pill shape */
+  border: 2px solid rgba(0, 0, 0, 0.4);
+  font-weight: bold;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transition: transform 0.05s ease, box-shadow 0.05s ease, filter 0.1s ease;
+  /* 3D: top bevel, inner shading, a hard coloured rim (--rim, the button's
+     "edge"), and a drop shadow lifting it off the felt */
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.25),
+    0 3px 0 var(--rim, #000000),
+    0 5px 8px rgba(0, 0, 0, 0.45);
+}
+
+#playerButtons button:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+/* pressed: the button sinks onto its rim */
+#playerButtons button:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.4),
+    0 0 0 var(--rim, #000000),
+    0 2px 4px rgba(0, 0, 0, 0.4);
+}
+
+/* the click handler disables a button until the server acks it */
+#playerButtons button:disabled {
+  cursor: default;
+  filter: brightness(0.7) saturate(0.6);
+}
+
+/* Call: blue — the slot after Fold carries Call whenever there is a bet to
+   call, i.e. whenever some seat shows a street wager */
+#playerButtons button:nth-child(2) {
+  --rim: #12315e;
+  color: #eaf3ff;
+  background: linear-gradient(180deg, #5aa4ea 0%, #2f6fc2 55%, #1d4e94 100%);
+}
+
+/* Check: green — the same slot, but when no seat carries a street wager
+   there is nothing to call: the decision is Check */
+#player:not(:has(.seat .seatWager:not(:empty))) #playerButtons button:nth-child(2) {
+  --rim: #14501c;
+  color: #eeffee;
+  background: linear-gradient(180deg, #67c96b 0%, #33993c 55%, #1f7028 100%);
+}
+
+/* Raise: gold/amber — second-to-last while the raise slider is up; dark text
+   on gold, matching the pot plaque */
+#playerButtons:has(.raiseSlider) button:nth-last-child(2) {
+  --rim: #4a3505;
+  color: #3a2c08;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3);
+  background: linear-gradient(180deg, #ffe28a 0%, #f2b632 55%, #cf8f1e 100%);
+}
+
+/* pot-fraction presets (½/¾/Pot): muted slate chips so the gold Raise pops */
+#playerButtons:has(.raiseSlider) button:nth-last-child(3),
+#playerButtons:has(.raiseSlider) button:nth-last-child(4),
+#playerButtons:has(.raiseSlider) button:nth-last-child(5) {
+  --rim: #10161a;
+  color: #cfd8dc;
+  background: linear-gradient(180deg, #465a64 0%, #2c3c44 55%, #1a262c 100%);
+}
+
+/* All in: dark — always the last button */
+#playerButtons button:last-child {
+  --rim: #000000;
+  color: #f0f0f0;
+  background: linear-gradient(180deg, #5a5a5a 0%, #303030 50%, #161616 100%);
+}
+
+/* Fold: red — always the first button (rule last, so it also wins the
+   single-button edge case where Fold is first and last) */
+#playerButtons button:first-child {
+  --rim: #5e130c;
+  color: #fff2ef;
+  background: linear-gradient(180deg, #e0604e 0%, #b52c1c 55%, #8c1d10 100%);
+}
+
 /* --- multi-table lobby --- */
 
 #lobby {
