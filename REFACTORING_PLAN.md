@@ -53,7 +53,19 @@ a real test suite.
   reconnect hint, severity-styled log via `textContent` (XSS fixed). Protocol v1
   served over `/client` as ES modules. 9 jsdom client tests (`test/client.test.js`,
   jsdom added as devDependency); 82 tests, lint clean.
-- [ ] Phase 5 — Quality pass
+- [x] **Phase 5 — Quality pass** (2026-12-11): fuzz hardening — simulations now
+  validate every pot's payout (full payment, winners live contributors) and add
+  a mixed-strategy round (per-player random strategy), which **found a real
+  engine bug**: a postflop street could start on lead with a player who folded
+  or shoved preflop (`Betting` placed `current` at `(button+1) % len`
+  unconditionally), stalling the hand — fixed by skipping to the next seat that
+  can act, with two regression tests (folded seat, all-in seat). Logging gated
+  behind `DEBUG=1` (engine + socket errors); test-side `console.log` silencing
+  removed. `this.sidepots` write-only field and the fractional-chip carry-over
+  (`Table.chips`, the "forfeited" pot entry, the payout adjustment's old
+  rationale) swept per §3 — the adjustment stays, re-explained as the dead-money
+  path for mid-hand stands. `README.md`: architecture, game rules, protocol v1
+  tables, error codes, room options. 85 tests, lint clean.
 
 ---
 

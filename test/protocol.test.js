@@ -9,8 +9,6 @@ const assert = require("node:assert/strict");
 const { io: connect } = require("socket.io-client");
 const { start } = require("../server/server.js");
 
-test.before(() => { console.log = () => {}; });
-
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function boot (options) {

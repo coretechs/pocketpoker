@@ -14,6 +14,21 @@ class Betting {
 		this.potMin = potMin;
 		this.minRaise = table.bb;
 		this.hasActed = table.players.map(() => false);
+
+		// the nominal lead seat can already be out of the betting (a postflop
+		// start may land on a player who folded or shoved preflop): the lead
+		// passes to the next seat that can act. If nobody can, the street is
+		// complete and evaluateStreet ends it without consulting current.
+		let len = table.players.length;
+		for(let step = 0; step < len && !this.ableAt(this.current); step++) {
+			this.current = (this.current + 1) % len;
+		}
+	}
+
+	// may this seat act: in the hand, not folded, not all-in, holding cards
+	ableAt (idx) {
+		let p = this.table.players[idx];
+		return !!p && !p.folded && !p.allIn && p.hand.length;
 	}
 
 	playerAt (idx) {
@@ -119,8 +134,7 @@ class Betting {
 		let len = this.table.players.length;
 		for(let step = 1; step <= len; step++) {
 			let idx = (this.current + step) % len;
-			let p = this.table.players[idx];
-			if(!p.folded && !p.allIn && p.hand.length) {
+			if(this.ableAt(idx)) {
 				this.current = idx;
 				return;
 			}

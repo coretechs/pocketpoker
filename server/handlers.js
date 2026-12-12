@@ -8,6 +8,9 @@
 
 const ACTIONS = [ "fold", "check", "call", "raise", "allin" ];
 
+// socket-level tracing: set DEBUG=1 to see raw socket errors
+const DEBUG = !!process.env.DEBUG;
+
 function str (value, max) {
 	return typeof value === "string" && value.trim().length > 0 && value.trim().length <= max ? value.trim() : null;
 }
@@ -156,7 +159,7 @@ function wire (io, lobby, sessions, options) {
 		});
 
 		socket.on("error", e => {
-			console.log("[server] socket error: " + socket.id + ": " + e);
+			if(DEBUG) console.log("[server] socket error: " + socket.id + ": " + e);
 		});
 	});
 }

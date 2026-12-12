@@ -4,8 +4,6 @@ const crypto = require("crypto");
 const poker = require("../poker.js");
 const { Table, Player } = poker;
 
-console.log = () => {}; // silence engine logging
-
 const ROUNDS = 300;
 const PLAYERS = ["A", "B", "C", "D", "E", "F"];
 
@@ -28,10 +26,10 @@ const strategies = {
 function playRound (t, strategy) {
 	// top stacks back up so short-stacked players don't get tabled mid-simulation
 	t.players.forEach(p => p.chips = 1000);
-	let C0 = t.players.reduce((s, p) => s + p.chips, 0) + t.chips,
+	let C0 = t.players.reduce((s, p) => s + p.chips, 0),
 		wagers = () => t.players.reduce((s, p) => s + p.wager, 0),
 		potSum = () => t.pot.reduce((s, e) => s + e[3], 0),
-		invariant = () => t.players.reduce((s, p) => s + p.chips, 0) + wagers() + potSum() + t.chips,
+		invariant = () => t.players.reduce((s, p) => s + p.chips, 0) + wagers() + potSum(),
 		guard = 0;
 
 	t.startHand();
@@ -54,7 +52,20 @@ function playRound (t, strategy) {
 	assert.ok(t.stage >= 1 && t.stage <= 4, "stage in range");
 	assert.ok(t.winner.length, "winner is set");
 	assert.notEqual(t.winner[2], "Nobody", "a hand always produces a winner");
-	assert.equal(t.players.reduce((s, p) => s + p.chips, 0) + t.chips, C0, "conserved after payouts");
+	assert.equal(t.players.reduce((s, p) => s + p.chips, 0), C0, "conserved after payouts");
+
+	// every pot pays out in full, and only to live contributors
+	let potTotal = t.pot.reduce((s, e) => s + e[3], 0),
+		paid = t.lastPayouts.reduce((s, p) => s + p.amount, 0);
+	assert.equal(paid, potTotal, "every chip in the pot was paid");
+	for(let pot of t.lastPayouts) {
+		assert.ok(pot.amount > 0 && pot.winners.length >= 1, "a pot has a winner");
+		for(let name of pot.winners) {
+			let winner = t.players.find(p => p.name === name);
+			assert.ok(winner && !winner.folded, "winner " + name + " did not fold");
+			assert.ok(winner.total > 0, "winner " + name + " contributed to the pot");
+		}
+	}
 
 	t.nextRound();
 }
@@ -93,4 +104,11 @@ test("simulation: random strategy conserves chips", () => {
 test("simulation: heads-up conserves chips", () => {
 	let t = makeTable(["X", "Y"]);
 	for(let r = 0; r < ROUNDS; r++) playRound(t, strategies.random);
+});
+
+test("simulation: strategies mixed per player within rounds", () => {
+	let t = makeTable();
+	let names = Object.keys(strategies),
+		mixed = legal => strategies[names[crypto.randomInt(names.length)]](legal);
+	for(let r = 0; r < ROUNDS; r++) playRound(t, mixed);
 });

@@ -1,0 +1,122 @@
+# Pocket Poker
+
+A server-authoritative, multiplayer Texas Hold'em game over WebSockets. Vanilla
+JS client, pure-JS engine, real betting with side pots, and a test suite that
+plays thousands of hands.
+
+## Run it
+
+```sh
+npm install
+npm start          # serves on http://localhost:8442 (PORT env to change)
+```
+
+Open the URL in two or more browser windows, pick names, and join the same
+table. The dealer (button holder) starts each hand, or the table
+auto-starts after a grace period. Fixed 10/25 blinds, 1000-chip buy-ins.
+
+## Test & lint
+
+```sh
+npm test           # node --test test/ — engine units, simulations, sockets, jsdom client
+npm run lint       # eslint, must stay clean
+DEBUG=1 npm start  # engine + socket tracing on stdout
+```
+
+## Architecture
+
+```
+├── poker.js               game state machine: Table/Player, streets, payouts
+├── engine/                pure, zero-dependency, fully tested
+│   ├── deck.js            shuffle, draw
+│   ├── evaluator.js       7-choose-5 hand ranker
+│   ├── pots.js            side-pot builder from commitment totals
+│   └── betting.js         one street's betting round (turn order, actions)
+├── server/
+│   ├── server.js          express + socket.io bootstrap, static serving
+│   ├── lobby.js           table registry, room lifecycle, timers, snapshots
+│   ├── connection.js      socket ↔ player sessions, reconnect, grace period
+│   └── handlers.js        protocol v1: validated handlers, one per message
+├── client/
+│   ├── main.js            entry: identity, subscriptions, timer tick
+│   ├── state.js           the latest snapshot + event log
+│   ├── render.js          render(state): signature-keyed DOM updates, no logic
+│   └── actions.js         user intents → socket.emit, ack failures → log
+├── test/
+│   ├── evaluator.test.js  hand ranking units
+│   ├── betting.test.js    turn order, min-raises, short shoves units
+│   ├── pots.test.js       side-pot construction units
+│   ├── table.test.js      table flow, payouts, stands, seat swaps
+│   ├── simulation.test.js 300-round property sims (chip conservation, valid pots)
+│   ├── protocol.test.js   socket-level integration against a booted server
+│   └── client.test.js     client modules under jsdom
+└── html/index.html        the page; css/ + images/ are served as-is
+```
+
+Design rules:
+
+- **Server-authoritative.** The engine owns all state; clients render
+  snapshots and emit intents. No client ever advances the game directly.
+- **One event bus per table, full-state sync.** After every transition the
+  server emits a sanitized `state` snapshot: hole cards go to their owner
+  only, legal actions to the actor only, everyone else gets card backs.
+- **The engine is pure JS.** `engine/` has no I/O; `poker.js` owns chips and
+  the chip-conservation invariant (Σ chips + Σ wagers + Σ pot stays constant
+  through every hand — asserted after every action in the simulations).
+
+## Game rules
+
+- Texas Hold'em, 2+ players per named table (default "House Table").
+- Blinds 10/25. Heads-up: the button posts the small blind and acts first
+  preflop; the other player acts first postflop.
+- Actions: fold, check, call, raise-to, all-in. Min-raise rules with reopen
+  semantics; short all-ins don't reopen the action.
+- Exact side pots from commitment totals; folded money is dead and joins the
+  pot below; odd chips go to the first winner left of the button.
+- Room lifecycle: `waiting → inhand → showdown → waiting`. The dealer starts
+  hands, or the table auto-starts (`startMs`); each turn has an action timer
+  (`turnMs`, timeout checks if it can, else folds); results hold for
+  `resultMs`; a disconnected seat is held for `graceMs`, then stood (mid-hand
+  street wagers become dead money, indices repaired).
+
+## Protocol v1
+
+JSON messages over socket.io; every client→server message is answered through
+the socket.io ack.
+
+### client → server
+
+| message   | payload                          | notes |
+|-----------|----------------------------------|-------|
+| `join`    | `{ playerId, name, tableName? }` | seats (or resumes) the player; default table "House Table" |
+| `leave`   | `{}`                             | stands the player; mid-hand wagers become dead money |
+| `sit`     | `{ seat }`                       | swaps seats with another player, between hands only |
+| `start`   | `{}`                             | dealer-only; starts the hand now |
+| `action`  | `{ type, to? }`                  | `type`: fold/check/call/raise/allin; `to`: raise target (total wager) |
+| `chat`    | `{ text }`                       | logged line, broadcast to the table |
+
+### server → client
+
+| message  | payload | notes |
+|----------|---------|-------|
+| `state`  | `{ v, table, status, round, stage, sb, bb, button, dealer, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null only for the viewer and at showdown; `you.legal` only for the actor |
+| `event`  | `{ at, text, kind }`             | log line: `join`, `leave`, `hand`, `street`, `action`, `result`, `chat` |
+| `error`  | `{ code, message }`              | also pushed on async failures (out-of-turn emits, being replaced) |
+
+### error codes (in acks)
+
+| code | meaning |
+|------|---------|
+| `bad-payload` / `bad-action` / `bad-seat` | validation failures |
+| `name-taken` | another player sits under that name |
+| `not-seated` | the player has no table |
+| `not-dealer` / `too-few` / `in-hand` | `start` refusals |
+| `not-your-turn` / `no-hand` / `rejected` | `action` refusals (engine rejected the wager) |
+| `swap-failed` | `sit` could not complete the swap |
+| `replaced` | *(error event)* the same playerId connected from another socket |
+
+## Room options
+
+`server/server.js` `DEFAULTS` (overridable via `start({ options })`):
+`turnMs` 30000, `startMs` 5000, `resultMs` 8000, `graceMs` 120000,
+`logKeep` 100, `snapshotLog` 30.

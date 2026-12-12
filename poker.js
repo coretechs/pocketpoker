@@ -5,6 +5,13 @@ const deck = require("./engine/deck.js"),
 
 const cards = deck.cards;
 
+// engine tracing: set DEBUG=1 to see wager/payout/stand details
+const DEBUG = !!process.env.DEBUG;
+
+function log (...args) {
+	if(DEBUG) console.log("[poker.js]", ...args);
+}
+
 class Table {
 	constructor (tableName) {
 		this.name = tableName;
@@ -13,7 +20,6 @@ class Table {
 		this.button = 0;
 		this.sb = 10;
 		this.bb = 25;
-		this.chips = 0;	// fractional chips carried between rounds until the next pot
 		this.reset();
 	}
 
@@ -199,22 +205,18 @@ class Table {
 		let small = (len === 2) ? this.players[this.button] : this.players[(this.button + 1) % len],
 			big = (len === 2) ? this.players[(this.button + 1) % len] : this.players[(this.button + 2) % len];
 
-		//if last player, carried chips go back to them
-		if(small.name === big.name) {
-			small.chips += this.chips;
-			this.chips = 0;
-			return;
-		}
+		//a lone player posts no blinds
+		if(small.name === big.name) return;
 
 		//short stacked players leave and blinds are reposted for the new seats
 		if(small.chips < this.sb) {
-			console.log("asking", small.name, "to leave");
+			log("asking", small.name, "to leave");
 			this.leave(small.name);
 			this.blinds();
 			return;
 		}
 		if(big.chips < this.bb) {
-			console.log("asking", big.name, "to leave");
+			log("asking", big.name, "to leave");
 			this.leave(big.name);
 			this.blinds();
 			return;
@@ -223,13 +225,6 @@ class Table {
 		//blinds are street wagers; they reach the pot with the preflop pushWagers
 		small.setWager(this.sb);
 		big.setWager(this.bb);
-
-		//fractional chips accumulate in this.chips, join first available betting pot
-		if(this.chips) {
-			let chips = [0, this.stage, "forfeited", this.chips];
-			this.pot.push(chips);
-			this.chips = 0;
-		}
 	}
 
 	payouts () {
@@ -241,10 +236,10 @@ class Table {
 			committed = entries.reduce((s, e) => s + e.total, 0),
 			len = this.players.length;
 
-		this.sidepots = sidePots;
 		this.lastPayouts = [];
 
-		//carried fractional chips sit in the pot but belong to no commitment: add to main pot
+		// dead money (mid-hand stands) sits in the pot but belongs to no current
+		// commitment: fold it into the main pot so it is paid out with the rest
 		if(sidePots.length && potTotal !== committed) sidePots[0].amount += potTotal - committed;
 
 		for(let pot of sidePots) {
@@ -256,7 +251,7 @@ class Table {
 
 			winnerIdxs.sort((a, b) => ((a - this.button - 1 + len) % len) - ((b - this.button - 1 + len) % len));
 
-			console.log("payout", pot.amount, "to", winnerIdxs.map(i => this.players[i].name).join(", "));
+			log("payout", pot.amount, "to", winnerIdxs.map(i => this.players[i].name).join(", "));
 			this.lastPayouts.push({ amount: pot.amount, winners: winnerIdxs.map(i => this.players[i].name) });
 
 			for(let j = 0; j < winnerIdxs.length; j++) {
@@ -356,15 +351,15 @@ class Player {
 	setWager (amount) {
 		if(amount === 0) return true;
 		if(amount > (this.chips + this.wager)) {
-			console.log(this.name, "tried to wager:", amount, "but he only has: ", (this.chips + this.wager));
+			log(this.name, "tried to wager:", amount, "but he only has: ", (this.chips + this.wager));
 			return false;
 		}
 		let diff = (amount - this.wager);
 		this.wager += diff;
 		this.chips -= diff;
-		console.log(this.name, "wagers:", this.wager);
+		log(this.name, "wagers:", this.wager);
 		if(this.chips === 0) {
-			console.log("ALL IN BABY!");
+			log("ALL IN BABY!");
 			this.allIn = true;
 			this.action = "allin";
 		}
@@ -373,7 +368,7 @@ class Player {
 
 	unsetWager () {
 		if(this.wager) {
-			console.log(this.name, " pulls back his wager of: ", this.wager);
+			log(this.name, " pulls back his wager of: ", this.wager);
 			this.chips += this.wager;
 			this.wager = 0;
 			if(this.chips > 0) {
@@ -393,12 +388,8 @@ class Player {
 	fold () {
 		this.folded = true;
 		this.hand = [ "Fold", 0 ];
-		console.log(this.name, "[FOLDS]");
+		log(this.name, "[FOLDS]");
 	}
-}
-
-function log (msg) {
-	console.log("[poker.js] " + msg);
 }
 
 module.exports = {

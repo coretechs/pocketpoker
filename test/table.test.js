@@ -3,8 +3,6 @@ const assert = require("node:assert/strict");
 const poker = require("../poker.js");
 const { Table, Player } = poker;
 
-test.before(() => { console.log = () => {}; });
-
 function makeTable (names, chips) {
 	let t = new Table("test");
 	names.forEach((n, i) => t.join(new Player(i, n)));
@@ -65,12 +63,12 @@ test("blinds: heads-up — button posts SB", () => {
 	assert.equal(t.players[0].wager, 25);
 });
 
-test("blinds: single player takes carried chips back", () => {
+test("blinds: a lone player posts no blinds", () => {
 	let t = makeTable(["Solo"]);
-	t.chips = 7;
 	t.blinds();
-	assert.equal(t.chips, 0);
-	assert.equal(t.players[0].chips, 1007);
+	assert.equal(t.players[0].wager, 0);
+	assert.equal(t.players[0].chips, 1000);
+	assert.deepEqual(t.pot, []);
 });
 
 test("blinds: short-stacked player leaves, blinds reposted", () => {
@@ -263,7 +261,6 @@ test("payouts: split pot with odd chip to first winner left of button", () => {
 	assert.equal(t.winner[2], "P0, P1");
 	assert.equal(t.players[0].chips, 949 + 51);
 	assert.equal(t.players[1].chips, 949 + 51);
-	assert.equal(t.chips, 0, "odd chips go to winners, not carried");
 });
 
 test("payouts: folded player's dead money joins the pot below", () => {
@@ -340,6 +337,48 @@ test("stand: mid-hand — the player to act standing ends the hand", () => {
 	assert.deepEqual(t.lastPayouts, [{ amount: 225, winners: [ "P0" ] }]);
 	assert.equal(t.players[0].chips, 800 + 225, "P0 wins its own raise plus the dead money");
 	assert.equal(t.players[0].chips + 975, 2000, "P1 cashes out 975; chips conserved");
+});
+
+test("act: the postflop lead skips a seat that folded preflop", () => {
+	let t = makeTable(["P0", "P1", "P2", "P3", "P4", "P5"]);
+	t.button = 0;
+	t.startHand();
+
+	// preflop order P3→P4→P5→P0→P1→P2: a raise, folds to the SB, the SB folds
+	assert.ok(t.act(3, "raise", 50));
+	assert.ok(t.act(4, "fold"));
+	assert.ok(t.act(5, "call"));
+	assert.ok(t.act(0, "fold"));
+	assert.ok(t.act(1, "fold"));
+	assert.ok(t.act(2, "call"));
+
+	assert.equal(t.stage, 2, "the flop is reached");
+	assert.equal(t.betting.current, 2, "the folded SB's lead seat passes to the next player who can act");
+	assert.ok(t.act(2, "check"), "the flop is playable");
+	assert.equal(t.betting.current, 3, "the flop runs on");
+});
+
+test("act: the postflop lead skips an all-in seat too", () => {
+	let t = makeTable(["P0", "P1", "P2", "P3"]);
+	t.players[2].chips = 5000; // the BB can call the shove and stay live
+	t.button = 0;
+	t.startHand();
+
+	// preflop order P3→P0→P1→P2: the SB shoves, the BB calls
+	assert.ok(t.act(3, "fold"));
+	assert.ok(t.act(0, "fold"));
+	assert.ok(t.act(1, "raise", 1000)); // SB all-in
+	assert.ok(t.act(2, "call"));        // closes preflop
+
+	assert.equal(t.stage, 2);
+	assert.equal(t.betting.current, 2, "the all-in SB's seat is skipped postflop");
+	assert.ok(t.act(2, "check"));
+	assert.equal(t.stage, 3, "P2 plays the turn alone");
+	assert.ok(t.act(2, "check"));
+	assert.equal(t.stage, 4);
+	assert.ok(t.act(2, "check"));
+	assert.ok(t.handOver, "the river completes to a showdown");
+	assert.equal(t.players.reduce((s, p) => s + p.chips, 0), 8000, "chips conserved");
 });
 
 test("sit out: a mid-hand joiner takes no part until the next hand", () => {

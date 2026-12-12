@@ -3,8 +3,6 @@ const assert = require("node:assert/strict");
 const poker = require("../poker.js");
 const { Betting } = require("../engine/betting.js");
 
-console.log = () => {};
-
 function makeTable (names) {
 	let t = new poker.Table("betting");
 	names.forEach((n, i) => t.join(new poker.Player(i, n)));
