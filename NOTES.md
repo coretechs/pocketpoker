@@ -195,6 +195,14 @@ These cost debugging time; don't "simplify" them away:
     left-middle at 30%) — which is why the right-side seats can touch each
     other at nine players. Below 600px, `.seat:nth-child(n)` (same
     specificity, later in the file) unpins the ring into the vertical list.
+12. **`appendChild` of a connected node restarts its CSS animation**: the
+    ring's order pass used to re-append every seat row on every render, so
+    any unrelated `notify()` — the peek toggle from clicking the big cards,
+    a log line, any socket event — replayed the `.fade-in-image` animation
+    and flickered the seats' small cards. `renderSeats` now inserts a row
+    only when its slot is wrong (`insertBefore` at the index); rows in
+    place are untouched. Keep it that way: "just appendChild to keep the
+    order" looks equivalent and isn't.
 
 ## Next-time candidates
 

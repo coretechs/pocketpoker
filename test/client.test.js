@@ -485,6 +485,44 @@ test("seats: rows, flags, classes, status, swap, reorder, removal", async () => 
 	assert.ok(Number(cd.dataset.countdown) > Date.now());
 });
 
+test("seats: the ring is not re-appended when nothing moves", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.initDom();
+	let list = h.$("playerList");
+	let inhand = over => snap(Object.assign({ status: "inhand", stage: 1 }, over));
+
+	h.applyState(inhand({
+		players: [ seat("you", "You"), seat("ada", "Ada") ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: null }
+	}));
+	h.render();
+	assert.equal(list.querySelectorAll(".seatCards img").length, 2, "Ada's backs are up");
+
+	// count every DOM move renderSeats could make on the ring
+	let moves = 0,
+		rawInsert = list.insertBefore.bind(list),
+		rawAppend = list.appendChild.bind(list);
+	list.insertBefore = (n, ref) => { moves++; return rawInsert(n, ref); };
+	list.appendChild = n => { moves++; return rawAppend(n); };
+
+	// clicking the big cards toggles the peek, which re-renders the whole
+	// page: the ring must come through untouched, or its small cards replay
+	// their fade-in and flicker for a toggle they have no part in
+	h.$("playerCards").click();
+	assert.equal(h.S.peek, true, "the big cards toggled face-up");
+	assert.equal(moves, 0, "an unchanged ring is left alone");
+
+	// a real reorder still moves: the swapped seat order re-inserts the row
+	h.applyState(inhand({
+		players: [ seat("ada", "Ada"), seat("you", "You") ],
+		you: { seat: 1, hand: [ "As", "Kh" ], legal: null }
+	}));
+	h.render();
+	assert.ok(moves > 0, "the reorder moved rows");
+	assert.deepEqual([ ...list.children ].map(r => r.querySelector(".seatName").textContent), [ "Ada", "You (you)" ]);
+});
+
 test("seats: the box stacks identity, money, and status rows", async () => {
 	let h = await harness();
 	reset(h.S);

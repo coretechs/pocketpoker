@@ -343,7 +343,11 @@ function renderSeats (s) {
 			seatEls.set(p.id, refs);
 		}
 		updateSeat(refs, s, p, idx);
-		box.appendChild(refs.row); // keeps seat order; moves existing nodes
+		// seat order, with the fewest moves: appendChild of a connected row
+		// detaches and re-inserts it, restarting its card fade-in — an
+		// unrelated render (the peek toggle, a log line) would flicker the
+		// ring's small cards. A row already in its slot is left untouched.
+		if(box.children[idx] !== refs.row) box.insertBefore(refs.row, box.children[idx] || null);
 	});
 
 	for(let [id, refs] of seatEls) {
