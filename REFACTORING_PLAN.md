@@ -14,11 +14,19 @@ a real test suite.
   `engine/deck.js` + `engine/evaluator.js` (re-exported from `poker.js` for
   compatibility). Bugs #1–#7, #10 fixed with regression tests; chip-conservation
   property tests over 300-round simulations (all-call, 3x-escalation, pre-flop
-  fold-outs, random bot, all-ins, heads-up). `bets()` now accepts an injectable
-  `wagerFn` (random bot retained as default until Phase 2 replaces it). Remaining
-  from Phase 1 list: exact sidepots + remainder rule → decided: exact sidepots via
-  `engine/pots.js` in Phase 2; odd chip to first winner left of the button.
-- [ ] Phase 2 — Betting engine
+  fold-outs, random bot, all-ins, heads-up). `bets()`'s injectable `wagerFn` was
+  later removed entirely with the phase 2 betting engine.
+- [x] **Phase 2 — Betting engine** (2026-12-11): `engine/betting.js` (per-street state
+  machine: turn order incl. heads-up, min-raise rules, short all-in shoves, reopen
+  semantics, BB option, acted-once-around detection) and `engine/pots.js` (exact side
+  pots from total commitments, dead money folded into the pot below, same-eligibility
+  merge). Table integration: `startHand()` / `act(playerId, action, amount)` with
+  automatic street advancement, all-in runouts, and fold-out awards; `payouts()` now
+  awards each side pot independently with odd chips to the first winner left of the
+  button. Old `bets()`/`validActions()`/`checkEnd()`/`folds`/`allIns`/`sidepot` removed;
+  Player gained `total`/`folded`/`allIn`. 60 tests: betting + pots unit tests, table
+  integration tests, and 300-round simulations (all-call, escalate, shove, fold-out,
+  random, heads-up) asserting chip conservation after every action.
 - [ ] Phase 3 — Server state machine + protocol
 - [ ] Phase 4 — Client rebuild
 - [ ] Phase 5 — Quality pass
@@ -241,12 +249,12 @@ Each phase ends green (`npm test`, `npm run lint`) and leaves the app runnable.
 
 ## 7. Open Decisions
 
-- **Payout remainder rule** — odd chip to first winner left of the button (standard) vs.
-  keep current accumulate-in-`this.chips` carry-over.
+- ~~**Payout remainder rule**~~ — decided: exact sidepots, odd chips to the first
+  winner left of the button (implemented in Phase 2).
 - **Table model** — single shared table (today) vs. lobby of named tables (engine
   already supports many `Table`s; server registry is trivial).
 - **Raise granularity** — fixed limits vs. pot-size presets vs. free slider (client
-  complexity).
+  complexity). Engine supports free `raise-to` amounts.
 - **Blinds structure** — fixed (10/25) vs. per-table config vs. escalating.
-- **Heads-up specifics** — the current `blinds()` special-case suggests heads-up was
-  planned; confirm it's in scope for Phase 2.
+- ~~**Heads-up specifics**~~ — implemented and tested in Phase 2 (button posts SB,
+  button acts first preflop, other player acts first postflop).

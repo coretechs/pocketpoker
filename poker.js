@@ -1,6 +1,7 @@
 const deck = require("./engine/deck.js"),
 	evaluator = require("./engine/evaluator.js"),
-	crypto = require("crypto");
+	pots = require("./engine/pots.js"),
+	betting = require("./engine/betting.js");
 
 const cards = deck.cards;
 
@@ -17,25 +18,81 @@ class Table {
 	}
 
 	reset () {
-		// each stage push [sidepot,stage,player,chips]
-		// index for sidepots (default 0)
-		// stage 0: blind, 1: deal, 2: flop, 3: turn, 4: river
+		// pot entries are pushed per street as [round, stage, player, wager]
+		// stage 1: preflop, 2: flop, 3: turn, 4: river
 		this.stage = 0;
-		this.folds = 0;
-		this.allIns = 0;
 		this.pot = [];
-		this.potMin = this.bb;
-		this.sidepot = [];
 		this.cards = [];
 		this.best = [];
 		this.winner = [];
+		this.betting = null;
+		this.handOver = false;
 		this.deck = deck.shuffleDeck(cards);
 
 		//reset player hands and wagers
 		for(let i = 0; i < this.players.length; i++) {
 			this.players[i].wager = 0;
+			this.players[i].total = 0;
 			this.players[i].hand = [];
+			this.players[i].folded = false;
+			this.players[i].allIn = false;
+			this.players[i].action = "";
 		}
+	}
+
+	startHand () {
+		this.blinds();
+		this.deal();
+		//preflop first to act: left of the big blind (heads-up: the button/small blind)
+		let len = this.players.length;
+		this.betting = new betting.Betting(this, (len === 2) ? this.button : (this.button + 3) % len, this.bb);
+	}
+
+	act (playerId, action, amount) {
+		if(this.handOver || !this.betting) return false;
+		if(!this.betting.act(playerId, action, amount)) return false;
+		this.evaluateStreet();
+		return true;
+	}
+
+	evaluateStreet () {
+		let live = this.betting.liveIdxs(),
+			active = this.betting.activeIdxs();
+
+		//everyone else folded: the last live player wins the pot immediately
+		if(live.length <= 1) {
+			this.pushWagers();
+			this.showdown();
+			return;
+		}
+
+		if(!this.betting.done()) return;
+
+		this.pushWagers();
+
+		if(active.length === 0) this.runout();       // all remaining players are all-in
+		else if(this.stage === 4) this.showdown();  // river betting complete
+		else this.nextStreet();
+	}
+
+	nextStreet () {
+		if(this.stage === 1) this.flop();
+		else if(this.stage === 2) this.turn();
+		else this.river();
+		//postflop first to act: left of the button (heads-up: the big blind)
+		this.betting = new betting.Betting(this, (this.button + 1) % this.players.length, 0);
+	}
+
+	runout () {
+		while(this.stage < 4) this.nextStreet();
+		this.betting = null;
+		this.showdown();
+	}
+
+	showdown () {
+		this.result();
+		this.payouts();
+		this.handOver = true;
 	}
 
 	join (player) {
@@ -93,30 +150,6 @@ class Table {
 		this.button = this.players.length ? (this.button + 1) % this.players.length : 0;
 	}
 
-	validActions (player) {
-		//determine valid actions for current player
-		//potMin is the wager to match; a player checks when matched, calls when behind
-		let actions = { "fold": true, "check": false, "call": false, "raise": false },
-			toCall = this.potMin - player.wager;
-
-		if(player.chips === 0) {
-			//broke: can only check if already matched, otherwise fold
-			actions.check = toCall <= 0;
-		}
-		else {
-			if(toCall > 0) actions.call = true;
-			else actions.check = true;
-			if((player.chips + player.wager) > this.potMin) actions.raise = true;
-		}
-
-		return actions;
-	}
-
-	checkEnd () {
-		if((this.folds + this.allIns) === this.players.length) return true;
-		return false;
-	}
-
 	blinds () {
 		let len = this.players.length;
 		if(len === 0) return;
@@ -146,11 +179,9 @@ class Table {
 			return;
 		}
 
+		//blinds are street wagers; they reach the pot with the preflop pushWagers
 		small.setWager(this.sb);
 		big.setWager(this.bb);
-
-		this.pot.push(small.bet(this.round, this.stage));
-		this.pot.push(big.bet(this.round, this.stage));
 
 		//fractional chips accumulate in this.chips, join first available betting pot
 		if(this.chips) {
@@ -160,118 +191,35 @@ class Table {
 		}
 	}
 
-	bets (wagerFn) {
-		//default wager strategy (random bot) — replaced by the betting engine in phase 2
-		let defaultWager = () => this.potMin * crypto.randomInt(0, 3);
-		if(!wagerFn) wagerFn = defaultWager;
-
-		let i = 1;
-		let potGood = 0;
-
-		while(potGood < this.players.length) {
-			let p = this.players[(this.button+i) % this.players.length];
-			i++;
-
-			if(this.folds === (this.players.length - 1)) {
-				//ONE PLAYER REMAINING
-				potGood = this.players.length;
-				this.pushWagers();
-				return true;
-			}
-
-			if((this.folds + this.allIns) === this.players.length) {
-				//ALL INS AND FOLDS
-				potGood = this.players.length;
-				this.pushWagers();
-				return true;
-			}
-
-			if(p.hand && p.hand[0] == "Fold") {
-				potGood++;
-				continue;
-			}
-
-			if(p.action == "allin") {
-				potGood++;
-				continue;
-			}
-
-			if(p.wager === this.potMin) {
-				potGood++;
-				continue;
-			}
-
-			let wager = wagerFn(p, this);
-
-			if(wager >= p.chips) {
-				wager = p.chips;
-				//all in
-			}
-
-			if(p.setWager(wager)) {
-				if(p.wager === 0) {
-					p.fold();
-					this.folds++;
-					continue;
-				}
-
-				if(p.chips === 0) {
-					this.allIns++;
-				}
-				else if((p.chips + p.wager) < this.potMin) {
-					p.unsetWager();
-					p.setWager(p.chips);
-					this.allIns++;
-					console.log("making side pot for:", p.name, " at round:", this.round, "stage:", this.stage, "pot min:", this.potMin);
-					this.sidepot.push(p.name);
-				}
-				else if(p.wager < this.potMin) {
-					p.fold();
-					this.folds++;
-					continue;
-				}
-				this.potMin = (p.wager >= this.potMin) ? p.wager : this.potMin;
-			}
-			else {
-				console.log(p.name, " hmm shouldnt happen fold");
-				p.fold();
-				this.folds++;
-			}
-		};
-
-		this.pushWagers();
-		return false;
-	}
-
 	payouts () {
-		//awards the pot to the winner(s); called once per hand after result()
-		let total = 0,
-			split = 0,
-			change = 0,
-			numWinners = (this.winner.length ? this.winner[1].length : 0);
+		//award each side pot to the best hand among its eligible (non-folded) contributors.
+		//odd chips go to the first winner left of the button, in seat order.
+		let entries = this.players.map((p, idx) => ({ idx: idx, total: p.total, folded: p.folded })),
+			sidePots = pots.buildPots(entries),
+			potTotal = this.pot.reduce((s, e) => s + e[3], 0),
+			committed = entries.reduce((s, e) => s + e.total, 0),
+			len = this.players.length;
 
-		if(numWinners === 0 || this.winner[0][0] === "Fold" || this.winner[0][0] === "Sitting out") {
-			console.log("AWARDING", this.winner);
-			return;
+		this.sidepots = sidePots;
+
+		//carried fractional chips sit in the pot but belong to no commitment: add to main pot
+		if(sidePots.length && potTotal !== committed) sidePots[0].amount += potTotal - committed;
+
+		for(let pot of sidePots) {
+			if(!pot.eligible.length) continue;
+
+			let winnerIdxs = evaluator.bestRank(pot.eligible.map(i => this.best[i]))[1].map(j => pot.eligible[j]),
+				split = Math.floor(pot.amount / winnerIdxs.length),
+				remainder = pot.amount - (split * winnerIdxs.length);
+
+			winnerIdxs.sort((a, b) => ((a - this.button - 1 + len) % len) - ((b - this.button - 1 + len) % len));
+
+			console.log("payout", pot.amount, "to", winnerIdxs.map(i => this.players[i].name).join(", "));
+
+			for(let j = 0; j < winnerIdxs.length; j++) {
+				this.players[winnerIdxs[j]].chips += split + (j < remainder ? 1 : 0);
+			}
 		}
-
-		for(let i = 0; i < this.pot.length; i++) {
-			total += this.pot[i][3];
-		}
-		split = total / numWinners;
-		change = (split % 1) * numWinners;
-		split = Math.floor(split);
-		change = Math.round(change);
-
-		console.log("payout total/split/change:", total, "/", split, "/", change);
-
-		for(let j = 0; j < numWinners; j++) {
-			let p = this.players[this.winner[1][j]];
-			p.chips += split;
-			console.log("===", p.name, "wins", split, "chips ===");
-		}
-		//fractional chips accumulate here and are paid out to next pot
-		this.chips += change;
 	}
 
 	deal () {
@@ -354,9 +302,12 @@ class Player {
 		this.name = name;
 		this.chips = 1000;
 		this.hand = [];
-		this.wager = 0;
+		this.wager = 0;		// chips committed this street
+		this.total = 0;		// chips committed this hand (all streets)
+		this.folded = false;
+		this.allIn = false;
 		this.action = "";
-		//actions: check, fold, call, raise, allin (raise to max, needed?)
+		//actions: check, fold, call, raise, allin
 	}
 
 	setWager (amount) {
@@ -371,6 +322,7 @@ class Player {
 		console.log(this.name, "wagers:", this.wager);
 		if(this.chips === 0) {
 			console.log("ALL IN BABY!");
+			this.allIn = true;
 			this.action = "allin";
 		}
 		return true;
@@ -381,17 +333,22 @@ class Player {
 			console.log(this.name, " pulls back his wager of: ", this.wager);
 			this.chips += this.wager;
 			this.wager = 0;
-			if(this.chips > 0) this.action = "";
+			if(this.chips > 0) {
+				this.allIn = false;
+				this.action = "";
+			}
 		}
 	}
 
 	bet (round, stage) {
 		let bet = [round, stage, this.name, this.wager];
+		this.total += this.wager;
 		this.wager = 0;
 		return bet;
 	}
 
 	fold () {
+		this.folded = true;
 		this.hand = [ "Fold", 0 ];
 		console.log(this.name, "[FOLDS]");
 	}
