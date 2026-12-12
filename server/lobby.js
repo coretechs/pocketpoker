@@ -215,6 +215,7 @@ class TableRoom {
 		this.logLine("Hand #" + (this.table.round + 1) + " — blinds " + this.table.sb + "/" + this.table.bb, "hand");
 		this.armTurn();
 		this.sync();
+		if(this.lobby) this.lobby.broadcastTables();
 		return true;
 	}
 
@@ -245,6 +246,7 @@ class TableRoom {
 		this.logLine(resultText(this.lastResult), "result");
 		this.persistStacks();
 		this.sync();
+		if(this.lobby) this.lobby.broadcastTables();
 
 		clearTimeout(this.resultTimer);
 		this.resultTimer = setTimeout(() => {
@@ -289,6 +291,7 @@ class TableRoom {
 		let dealer = this.dealer();
 		this.logLine("The button moves to " + (dealer ? dealer.name : "nobody"), "hand");
 
+		if(this.lobby) this.lobby.broadcastTables();
 		if(this.table.players.length >= 2) this.scheduleStart();
 		else this.sync();
 	}
@@ -480,10 +483,22 @@ class Lobby {
 	remove (room) {
 		room.clearTimers();
 		this.rooms.delete(room.name);
+		this.broadcastTables();
 	}
 
 	list () {
-		return [ ...this.rooms.values() ].map(r => ({ name: r.name, players: r.table.players.length, status: r.status }));
+		return [ ...this.rooms.values() ].map(r => ({
+			name: r.name,
+			players: r.table.players.length,
+			status: r.status,
+			sb: r.table.sb,
+			bb: r.table.bb
+		}));
+	}
+
+	// push the table registry to every socket watching the lobby
+	broadcastTables () {
+		this.deps.io.emit("tables", this.list());
 	}
 }
 

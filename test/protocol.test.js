@@ -30,16 +30,21 @@ async function boot (options) {
 
 function makePlayer (srv, id, name) {
 	let socket = connect("http://localhost:" + srv.port, { transports: [ "websocket" ], forceNew: true }),
-		w = { socket: socket, id: id, name: name, states: [], events: [], errors: [], waiters: [] };
+		w = { socket: socket, id: id, name: name, states: [], tables: [], events: [], errors: [], waiters: [] };
 
 	socket.on("state", s => {
 		w.states.push(s);
+		for(let fn of [ ...w.waiters ]) fn();
+	});
+	socket.on("tables", list => {
+		w.tables.push(list);
 		for(let fn of [ ...w.waiters ]) fn();
 	});
 	socket.on("event", e => w.events.push(e));
 	socket.on("error", e => w.errors.push(e));
 
 	w.latest = () => w.states[w.states.length - 1];
+	w.latestTables = () => w.tables[w.tables.length - 1];
 
 	w.until = (pred, what, timeout = 3000) => new Promise((resolve, reject) => {
 		let finish = () => {
@@ -64,7 +69,27 @@ function makePlayer (srv, id, name) {
 	});
 
 	w.join = () => w.emit("join", { playerId: w.id, name: w.name });
+	w.joinTable = tableName => w.emit("join", { playerId: w.id, name: w.name, tableName: tableName });
 	w.seated = () => w.until(s => s.status === "waiting" && s.you && s.you.seat >= 0, name + " seated");
+
+	// wait for a broadcast table list to satisfy pred (the shared waiters fire
+	// on both `state` and `tables`; the predicate picks the match)
+	w.tablesUntil = (pred, what, timeout = 3000) => new Promise((resolve, reject) => {
+		let finish = () => {
+			let list = w.latestTables();
+			if(list && pred(list)) {
+				clearTimeout(timer);
+				w.waiters = w.waiters.filter(x => x !== finish);
+				resolve(list);
+			}
+		};
+		let timer = setTimeout(() => {
+			w.waiters = w.waiters.filter(x => x !== finish);
+			reject(new Error("timeout waiting for " + what + "; tables: " + JSON.stringify(w.latestTables())));
+		}, timeout);
+		w.waiters.push(finish);
+		finish();
+	});
 
 	return w;
 }
@@ -389,4 +414,80 @@ test("spectate: a watcher follows the hand without a seat or hole cards", async 
 	assert.equal(srv.sessions.get("sp0"), undefined, "the session is gone");
 	let after = await p0.until(x => x.players.length === 2, "the table goes on");
 	assert.equal(after.players.length, 2, "the players never noticed");
+});
+
+test("lobby: listTables answers the registry, broadcasts track join and leave", async t => {
+	let srv = await boot({ startMs: 5000, turnMs: 5000 });
+	let p0 = await makePlayer(srv, "p0", "Player0"),
+		p1 = await makePlayer(srv, "p1", "Player1");
+	t.after(() => shutdown(srv, [p0, p1]));
+
+	// before anyone sits, the registry is empty
+	let ack = await p0.emit("listTables", {});
+	assert.equal(ack.ok, true);
+	assert.deepEqual(ack.tables, [], "no tables yet");
+
+	// joinLobby answers the same way
+	ack = await p1.emit("joinLobby", {});
+	assert.equal(ack.ok, true);
+	assert.deepEqual(ack.tables, []);
+
+	// p0 joins: the table appears for everyone watching the lobby, blinds and all
+	ack = await p0.join();
+	assert.equal(ack.ok, true);
+	await p0.seated();
+
+	let list = await p1.tablesUntil(l => l.length === 1, "the table appears in the lobby");
+	assert.deepEqual(list[0], { name: "House Table", players: 1, status: "waiting", sb: 10, bb: 25 });
+
+	// p1 joins the same table: the seat count moves for the watchers
+	ack = await p1.join();
+	assert.equal(ack.ok, true);
+	await p1.seated();
+	list = await p0.tablesUntil(l => l.length === 1 && l[0].players === 2, "the seat fills");
+
+	// a new named table is created by joining it
+	let p2 = await makePlayer(srv, "p2", "Player2");
+	t.after(() => p2.socket.disconnect());
+	ack = await p2.joinTable("High Table");
+	assert.equal(ack.ok, true);
+	await p2.seated();
+
+	list = await p0.tablesUntil(l => l.length === 2, "the new table shows up");
+	let names = list.map(x => x.name).sort();
+	assert.deepEqual(names, [ "High Table", "House Table" ]);
+	assert.deepEqual(list.find(x => x.name === "High Table"),
+		{ name: "High Table", players: 1, status: "waiting", sb: 10, bb: 25 });
+
+	// the list on demand matches the broadcast
+	ack = await p2.emit("listTables", {});
+	assert.equal(ack.ok, true);
+	assert.deepEqual(ack.tables.map(x => x.name).sort(), [ "High Table", "House Table" ]);
+
+	// p2 leaves: the emptied table drops out of the registry
+	ack = await p2.emit("leave", {});
+	assert.equal(ack.ok, true);
+	list = await p0.tablesUntil(l => l.length === 1, "the empty table is gone");
+	assert.equal(list[0].name, "House Table");
+	assert.equal(list[0].players, 2, "the other table kept its players");
+});
+
+test("lobby: a running hand is reflected in the registry", async t => {
+	let srv = await boot({ startMs: 60, turnMs: 300, resultMs: 200 });
+	let p0 = await makePlayer(srv, "p0", "Player0"),
+		p1 = await makePlayer(srv, "p1", "Player1");
+	t.after(() => shutdown(srv, [p0, p1]));
+
+	let ack = await p0.join();
+	assert.equal(ack.ok, true);
+	ack = await p1.join();
+	assert.equal(ack.ok, true);
+
+	// the auto-started hand flips the table's status for the watchers
+	let list = await p0.tablesUntil(l => l[0] && l[0].status === "inhand", "the hand shows live");
+	assert.equal(list[0].players, 2);
+
+	// the idle hand times out and the table waits again
+	list = await p0.tablesUntil(l => l[0].status === "waiting", "the table waits again");
+	assert.equal(list[0].players, 2);
 });

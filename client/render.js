@@ -5,7 +5,7 @@
 // player id, and only when their content signature changes.
 
 import { STATE, togglePeek } from "./state.js";
-import { join, leave, chat, start, act, sit } from "./actions.js";
+import { join, leave, backToLobby, chat, start, act, sit } from "./actions.js";
 
 const DOM = {
 	playerName: document.getElementById("playerName"),
@@ -15,6 +15,11 @@ const DOM = {
 	join: document.getElementById("join"),
 	spectate: document.getElementById("spectate"),
 	leave: document.getElementById("leave"),
+	backLobby: document.getElementById("backLobby"),
+	lobby: document.getElementById("lobby"),
+	lobbyList: document.getElementById("lobbyList"),
+	main: document.getElementById("main"),
+	player: document.getElementById("player"),
 	dealerButtons: document.getElementById("dealerButtons"),
 	gameCards: document.getElementById("gameCards"),
 	pot: document.getElementById("pot"),
@@ -34,7 +39,7 @@ const KIND_CLASS = {
 };
 
 const seatEls = new Map(); // player id → row element refs
-let boardSig = "", handSig = "", logSig = "", dealerSig = "", actionsSig = "";
+let boardSig = "", handSig = "", logSig = "", dealerSig = "", actionsSig = "", lobbySig = "";
 
 function el (tag, cls, text) {
 	let e = document.createElement(tag);
@@ -63,6 +68,7 @@ export function initDom () {
 
 	DOM.join.onclick = () => enterTable(false);
 	DOM.spectate.onclick = () => enterTable(true);
+	DOM.backLobby.onclick = () => backToLobby();
 
 	DOM.playerInput.onkeydown = e => { if(e.key === "Enter") DOM.join.click(); };
 	DOM.leave.onclick = () => leave();
@@ -88,6 +94,7 @@ export function initDom () {
 export function render () {
 	let s = STATE.snapshot;
 	renderHeader(s);
+	renderLobby();
 	renderDealer(s);
 	renderSeats(s);
 	renderBoard(s);
@@ -112,11 +119,54 @@ function renderHeader (s) {
 	DOM.join.hidden = seated;
 	DOM.spectate.hidden = seated;
 	DOM.leave.hidden = !seated;
+	DOM.backLobby.hidden = !seated;
+	// the lobby stands in for the table view until a seat is taken
+	DOM.lobby.hidden = seated;
+	DOM.main.hidden = !seated;
+	DOM.player.hidden = !seated;
 	DOM.chatRow.hidden = !seated;
 	DOM.playerName.textContent = seated ? STATE.playerName + (s.spectator ? " (spectating)" : "") : "";
 	DOM.tableName.textContent = seated ?
 		s.table + "  ·  blinds " + s.sb + "/" + s.bb + (STATE.socketConnected ? "" : "  ·  reconnecting…") :
 		"";
+}
+
+// the multi-table lobby: name, seats, and blinds of every table on offer
+function renderLobby () {
+	if(DOM.lobby.hidden) return;
+
+	let sig = JSON.stringify(STATE.tables);
+	if(sig === lobbySig) return;
+	lobbySig = sig;
+
+	DOM.lobbyList.innerHTML = "";
+	if(!STATE.tables.length) {
+		DOM.lobbyList.append(el("span", "hint", "No tables yet — name one and join to open it."));
+		return;
+	}
+
+	for(let t of STATE.tables) {
+		let row = el("div", "lobbyTable"),
+			name = el("span", "lobbyName", t.name),
+			players = el("span", "lobbyPlayers", t.players + (t.players === 1 ? " player" : " players")),
+			blinds = el("span", "lobbyBlinds", "blinds " + t.sb + "/" + t.bb),
+			status = el("span", "lobbyStatus", t.status === "inhand" ? "in hand" : t.status),
+			joinBtn = el("button", null, "Join");
+
+		joinBtn.onclick = () => enterTableFromLobby(t.name);
+		row.append(name, players, blinds, status, joinBtn);
+		DOM.lobbyList.appendChild(row);
+	}
+}
+
+// take a seat at the table picked in the lobby (the name input doubles as the
+// identity prompt, exactly like the join screen)
+function enterTableFromLobby (tableName) {
+	STATE.playerName = DOM.playerInput.value.trim();
+	STATE.tableName = tableName;
+	STATE.spectator = false;
+	if(STATE.playerName) join();
+	else DOM.playerInput.focus();
 }
 
 function countdownSpan (endsAt) {

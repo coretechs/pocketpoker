@@ -10,7 +10,7 @@ const { Lobby, DEFAULTS } = require("../server/lobby.js");
 const { Sessions } = require("../server/connection.js");
 
 function fakeIo () {
-	return { to: () => ({ emit: () => {} }) };
+	return { to: () => ({ emit: () => {} }), emit: () => {} };
 }
 
 function fakeLobby (options) {
@@ -60,6 +60,45 @@ test("lobby: the state snapshot exposes the table blinds", () => {
 	let s = lobby.getOrCreate("Odd").snapshot("nobody");
 	assert.equal(s.sb, 15);
 	assert.equal(s.bb, 30);
+});
+
+test("lobby: list() carries name, players, status, and blinds", () => {
+	let lobby = fakeLobby();
+	let house = lobby.getOrCreate("House Table"),
+		high = lobby.getOrCreate("High Table", { smallBlind: 25, bigBlind: 50 });
+
+	house.joinPlayer("a", "Ann");
+	high.joinPlayer("b", "Bo");
+	high.joinPlayer("c", "Cy");
+
+	let list = lobby.list();
+	assert.equal(list.length, 2);
+
+	let houseRow = list.find(t => t.name === "House Table"),
+		highRow = list.find(t => t.name === "High Table");
+	assert.deepEqual(houseRow, { name: "House Table", players: 1, status: "waiting", sb: 10, bb: 25 });
+	assert.deepEqual(highRow, { name: "High Table", players: 2, status: "waiting", sb: 25, bb: 50 });
+});
+
+test("lobby: broadcastTables pushes the registry to every socket", () => {
+	let emitted = [];
+	let io = { to: () => ({ emit: () => {} }), emit: (msg, data) => emitted.push([ msg, data ]) };
+	let lobby = new Lobby({ io: io, sessions: new Sessions(), options: Object.assign({}, DEFAULTS) });
+
+	let room = lobby.getOrCreate("House Table");
+	room.joinPlayer("a", "Ann");
+
+	lobby.broadcastTables();
+	assert.equal(emitted.length, 1);
+	assert.equal(emitted[0][0], "tables");
+	assert.deepEqual(emitted[0][1], [ { name: "House Table", players: 1, status: "waiting", sb: 10, bb: 25 } ]);
+
+	// emptying and removing the room reaches the watchers too
+	room.status = "waiting";
+	room.table.stand("a");
+	lobby.remove(room);
+	assert.equal(emitted.length, 2);
+	assert.deepEqual(emitted[1][1], []);
 });
 
 test("lobby: a spectator snapshot carries no hole cards, not even at showdown", () => {

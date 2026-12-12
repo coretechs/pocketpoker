@@ -11,9 +11,11 @@ npm install
 npm start          # serves on http://localhost:8442 (PORT env to change)
 ```
 
-Open the URL in two or more browser windows, pick names, and join the same
-table. The dealer (button holder) starts each hand, or the table
-auto-starts after a grace period. Blinds default to 10/25 and are
+Open the URL in two or more browser windows. Before joining, a lobby lists
+every open table with its players and blinds — pick one, or name a new table
+to open it. Pick names and join the same table, and "Back to lobby" returns
+to the multi-table view. The dealer (button holder) starts each hand, or the
+table auto-starts after a grace period. Blinds default to 10/25 and are
 configurable per table; buy-ins are 1000 chips.
 
 ## Test & lint
@@ -92,7 +94,9 @@ the socket.io ack.
 
 | message   | payload                          | notes |
 |-----------|----------------------------------|-------|
-| `join`    | `{ playerId, name, tableName?, spectator? }` | seats (or resumes) the player; `spectator: true` joins as a watcher with no seat; default table "House Table" |
+| `joinLobby` | `{}`                           | asks for the table registry; aliased by `listTables` |
+| `listTables` | `{}`                          | same registry request: `{ ok, tables }` |
+| `join`    | `{ playerId, name, tableName?, spectator? }` | seats (or resumes) the player; `spectator: true` joins as a watcher with no seat; default table "House Table"; joining an unknown table name opens it |
 | `leave`   | `{}`                             | stands the player; mid-hand wagers become dead money |
 | `sit`     | `{ seat }`                       | swaps seats with another player, between hands only |
 | `start`   | `{}`                             | dealer-only; starts the hand now |
@@ -103,6 +107,7 @@ the socket.io ack.
 
 | message  | payload | notes |
 |----------|---------|-------|
+| `tables` | `[ { name, players, status, sb, bb } ]` | the lobby registry: every table on offer; broadcast on connect-time requests and whenever players join or leave tables |
 | `state`  | `{ v, table, status, round, stage, sb, bb, button, dealer, spectator, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null only for the viewer and at showdown; `you.legal` only for the actor; a spectator (`spectator: true`, `you: null`) gets no hole cards at all |
 | `event`  | `{ at, text, kind }`             | log line: `join`, `leave`, `hand`, `street`, `action`, `result`, `chat` |
 | `error`  | `{ code, message }`              | also pushed on async failures (out-of-turn emits, being replaced) |

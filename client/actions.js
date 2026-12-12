@@ -3,18 +3,21 @@
 // The client never advances the game directly: every intent goes through an
 // emit, and ack failures surface as log errors.
 
-import { STATE, applyState, applyEvent, applyError, applyConnection, clearSeat } from "./state.js";
+import { STATE, applyState, applyEvent, applyError, applyConnection, applyTables, clearSeat, clearTable } from "./state.js";
 
 const socket = io(window.location.origin, { autoConnect: true });
 
 socket.on("connect", () => {
 	applyConnection(true);
+	// the lobby registry arrives on connect and with every table change
+	emit("listTables", {});
 	// a stored identity resumes its seat automatically
 	if(STATE.playerId && STATE.playerName) join();
 });
 
 socket.on("disconnect", () => applyConnection(false));
 socket.on("state", s => applyState(s));
+socket.on("tables", tables => applyTables(tables));
 socket.on("event", e => applyEvent(e));
 socket.on("error", e => applyError(e));
 
@@ -53,6 +56,18 @@ export function leave () {
 		if(!ack || ack.ok !== false) clearSeat();
 		return ack;
 	});
+}
+
+// leave the table but keep the identity: back to the lobby view
+export function backToLobby () {
+	return intent("leave", {}).then(ack => {
+		if(!ack || ack.ok !== false) clearTable();
+		return ack;
+	});
+}
+
+export function listTables () {
+	return intent("listTables", {});
 }
 
 export function sit (seat) {

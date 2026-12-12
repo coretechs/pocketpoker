@@ -48,6 +48,7 @@ async function harness () {
 function reset (S, patch) {
 	S.snapshot = null;
 	S.log = [];
+	S.tables = [];
 	S.peek = false;
 	S.spectator = false;
 	S.playerId = "you";
@@ -557,6 +558,78 @@ test("log: newest first, kind classes, plain text (no XSS)", async () => {
 	h.S.log.push({ at: 5, text: "mystery", kind: "something-new" });
 	h.render();
 	assert.equal(h.$("messages").children[0].textContent, "mystery");
+});
+
+test("lobby: the table list drives the pre-join view", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.initDom();
+
+	h.applyTables([
+		{ name: "House Table", players: 2, status: "inhand", sb: 10, bb: 25 },
+		{ name: "High Table", players: 1, status: "waiting", sb: 25, bb: 50 }
+	]);
+	h.render();
+
+	// the lobby stands in for the table view before joining
+	assert.equal(h.$("lobby").hidden, false);
+	assert.equal(h.$("main").hidden, true);
+	assert.equal(h.$("player").hidden, true);
+	assert.equal(h.$("backLobby").hidden, true);
+
+	let rows = () => [ ...h.$("lobbyList").children ];
+	assert.equal(rows().length, 2);
+	assert.equal(rows()[0].querySelector(".lobbyName").textContent, "House Table");
+	assert.equal(rows()[0].querySelector(".lobbyPlayers").textContent, "2 players");
+	assert.equal(rows()[0].querySelector(".lobbyBlinds").textContent, "blinds 10/25");
+	assert.equal(rows()[0].querySelector(".lobbyStatus").textContent, "in hand");
+	assert.equal(rows()[1].querySelector(".lobbyStatus").textContent, "waiting");
+
+	// picking a table joins it under the entered name
+	h.$("playerInput").value = "Bob";
+	rows()[1].querySelector("button").click();
+	await settle();
+	assert.deepEqual(fake.sent[fake.sent.length - 1], {
+		msg: "join",
+		payload: { playerId: "you", name: "Bob", tableName: "High Table" }
+	});
+	assert.equal(h.session.getItem("tableName"), "High Table");
+
+	// seated: the game view returns, Back to Lobby appears
+	h.applyState(snap({ table: "High Table", sb: 25, bb: 50, players: [ seat("you", "Bob"), seat("ada", "Ada") ] }));
+	h.render();
+	assert.equal(h.$("lobby").hidden, true);
+	assert.equal(h.$("main").hidden, false);
+	assert.equal(h.$("player").hidden, false);
+	assert.equal(h.$("backLobby").hidden, false);
+
+	// Back to Lobby leaves the seat but keeps the identity
+	h.$("backLobby").click();
+	await settle();
+	assert.ok(fake.sent.some(e => e.msg === "leave"));
+	assert.equal(h.S.snapshot, null);
+	assert.equal(h.S.tableName, "");
+	assert.equal(h.S.playerName, "Bob");
+	assert.equal(h.session.getItem("tableName"), null);
+	assert.equal(h.$("lobby").hidden, false);
+	assert.equal(h.$("main").hidden, true);
+	assert.equal(h.$("backLobby").hidden, true);
+});
+
+test("lobby: an empty registry offers the create hint; updates re-render", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.initDom();
+
+	h.applyTables([]);
+	h.render();
+	assert.match(h.$("lobbyList").textContent, /No tables yet/);
+
+	h.applyTables([ { name: "New Table", players: 1, status: "waiting", sb: 10, bb: 25 } ]);
+	h.render();
+	let rows = [ ...h.$("lobbyList").children ];
+	assert.equal(rows.length, 1);
+	assert.equal(rows[0].querySelector(".lobbyPlayers").textContent, "1 player");
 });
 
 test("timers: countdown labels tick down", async () => {

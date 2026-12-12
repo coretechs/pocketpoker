@@ -1,7 +1,9 @@
 // server/handlers.js — protocol v1: validated socket handlers.
 //
-// client → server: join (optional spectator flag), leave, sit, start, action, chat
-// server → client: state (sanitized snapshot), event (log line), error
+// client → server: joinLobby, listTables, join (optional spectator flag),
+// leave, sit, start, action, chat
+// server → client: state (sanitized snapshot), tables (lobby registry),
+// event (log line), error
 //
 // Every handler validates its payload and answers through the socket.io ack;
 // the room does the state work and syncs snapshots to all seated sockets.
@@ -30,6 +32,11 @@ function wire (io, lobby, sessions, options) {
 	io.on("connection", socket => {
 
 		const me = () => sessions.bySocket(socket.id);
+
+		// the lobby registry: on demand, and broadcast whenever tables change
+		const listTables = (payload, ack) => done(ack, { ok: true, tables: lobby.list() });
+		socket.on("listTables", listTables);
+		socket.on("joinLobby", listTables);
 
 		socket.on("join", (payload, ack) => {
 			let playerId = payload && str(payload.playerId, 64),
@@ -76,6 +83,7 @@ function wire (io, lobby, sessions, options) {
 					: name + (reconnecting ? " reconnects" : " joins") + (wasSeated ? "" : " and takes a seat"),
 				"join");
 			room.sync();
+			lobby.broadcastTables();
 			done(ack, { ok: true });
 
 			if(room.status === "waiting") room.scheduleStart();
@@ -90,6 +98,7 @@ function wire (io, lobby, sessions, options) {
 			socket.leave(room ? room.roomName() : "");
 
 			if(room) room.standUp(s.id);
+			lobby.broadcastTables();
 			done(ack, { ok: true });
 		});
 
@@ -165,6 +174,7 @@ function wire (io, lobby, sessions, options) {
 				let live = lobby.get(s.tableName);
 				sessions.delete(s.id);
 				if(live) live.standUp(s.id);
+				lobby.broadcastTables();
 			}, options.graceMs);
 			s.graceTimer.unref();
 		});

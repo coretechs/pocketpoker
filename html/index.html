@@ -26,13 +26,19 @@
 			<button id="leave" hidden>
 				Leave Table
 			</button>
+			<button id="backLobby" hidden>
+				Back to Lobby
+			</button>
 		</div>
 		<div id="links" class="column">
 			<a href="https://github.com/coretechs/pocketpoker">GitHub</a>
 		</div>
 	</div>
 </div>
-<div id="main">
+<div id="lobby" class="row" hidden>
+	<div id="lobbyList" class="column"></div>
+</div>
+<div id="main" hidden>
 	<div class="row">
 		<div id="dealerButtons" class="column"></div>
 	</div>
@@ -41,7 +47,7 @@
 		<div id="pot" class="column"></div>
 	</div>
 </div>
-<div id="player">
+<div id="player" hidden>
 	<div class="row">
 		<div id="playerBox" class="column">
 			<div id="playerCards" class="row"></div>

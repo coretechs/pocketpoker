@@ -9,6 +9,7 @@ export const STATE = {
 	tableName: "",
 	socketConnected: false,
 	snapshot: null,     // latest `state` payload, or null when not seated
+	tables: [],         // lobby registry: the tables on offer
 	log: [],            // message log: snapshot tail, extended by live events
 	peek: false,        // hole cards toggled face-up
 	spectator: false    // joined as a watcher: no seat, no hole cards
@@ -56,6 +57,12 @@ export function applyConnection (connected) {
 	notify();
 }
 
+// the lobby registry from the server: every table on offer, live
+export function applyTables (tables) {
+	STATE.tables = tables || [];
+	notify();
+}
+
 export function togglePeek () {
 	STATE.peek = !STATE.peek;
 	notify();
@@ -70,5 +77,17 @@ export function clearSeat () {
 	STATE.spectator = false;
 	sessionStorage.removeItem("playerName");
 	sessionStorage.removeItem("spectator");
+	sessionStorage.removeItem("tableName");
+	notify();
+}
+
+// back to the lobby after leaving a table: the seat clears, the name stays
+export function clearTable () {
+	STATE.snapshot = null;
+	STATE.tableName = "";
+	STATE.peek = false;
+	STATE.spectator = false;
+	sessionStorage.removeItem("spectator");
+	sessionStorage.removeItem("tableName");
 	notify();
 }
