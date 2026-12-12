@@ -94,7 +94,10 @@ Design rules:
 
 ## Game rules
 
-- Texas Hold'em, 2+ players per named table (default "House Table").
+- Texas Hold'em, 2–9 players per named table (default "House Table"): the
+  seat ring holds nine, and a full table refuses fresh joiners with
+  `table-full` (a seated player resuming their seat, and spectators, always
+  get through).
 - Blinds 10/25 by default; each table takes its blinds from the lobby
   options (`smallBlind`/`bigBlind`), overridable per room. Heads-up: the
   button posts the small blind and acts first preflop; the other player
@@ -135,7 +138,7 @@ the socket.io ack.
 
 | message  | payload | notes |
 |----------|---------|-------|
-| `tables` | `[ { name, players, status, sb, bb } ]` | the lobby registry: every table on offer; broadcast on connect-time requests and whenever players join or leave tables |
+| `tables` | `[ { name, players, max, status, sb, bb } ]` | the lobby registry: every table on offer (`max` is the seat cap, 9); broadcast on connect-time requests and whenever players join or leave tables |
 | `state`  | `{ v, table, status, round, stage, sb, bb, button, dealer, spectator, stood, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null only for the viewer and at showdown; `you.legal` only for the actor; a spectator (`spectator: true`, `you: null`) gets no hole cards at all; a stood player's snapshot carries `stood: { chips, canSit }` — the sit-down view |
 | `event`  | `{ at, text, kind }`             | log line: `join`, `leave`, `hand`, `street`, `action`, `result`, `chat` |
 | `error`  | `{ code, message }`              | also pushed on async failures (out-of-turn emits, being replaced) |
@@ -146,6 +149,7 @@ the socket.io ack.
 |------|---------|
 | `bad-payload` / `bad-action` / `bad-seat` | validation failures |
 | `name-taken` | another player sits under that name |
+| `table-full` | `join`: the table holds nine players and the joiner takes a fresh seat |
 | `not-seated` | the player has no table |
 | `not-dealer` / `too-few` / `in-hand` | `start` refusals |
 | `not-your-turn` / `no-hand` / `rejected` | `action` refusals (engine rejected the wager) |
@@ -168,7 +172,7 @@ protocol over the same socket bus, gated by the admin password
 | `adminRoster`   | `{}`                   | `{ ok, players }` — every seated player across the tables, plus players stood for busting (`status: "stood"`): `{ id, name, table, status, chips, wager, total, connected }` |
 | `adminSetChips` | `{ playerId, chips }`  | overrides a player's stack (whole chips ≥ 0): seated, mid-hand or between, or stood — a stood player's re-seat picks the top-up up from the store |
 | `adminStand`    | `{ playerId }`         | stands a seated player up (the stack cashes out, mid-hand wagers become dead money; a disconnected seat's grace lapses at once) and keeps them on the roster as stood; a seatless session (a lapsed spectator, a stood socket) is simply dropped |
-| `adminTables`   | `{}`                   | `{ ok, tables }` — the registry: `{ name, players, status, sb, bb }` |
+| `adminTables`   | `{}`                   | `{ ok, tables }` — the registry: `{ name, players, max, status, sb, bb }` |
 | `adminStartTable`| `{ name }`            | starts a hand without the dealer gate; the room's own checks (waiting, two players, short stacks) still apply |
 | `adminCloseTable`| `{ name }`            | removes an empty table — its timers die with it, and the sessions bound to it are dropped; a table holding players refuses `not-empty` |
 | `adminBroadcast`| `{ text }`             | announces a line into every table's log ("The admin announces: …"), to seated, spectating, and stood sockets alike |

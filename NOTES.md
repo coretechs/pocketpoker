@@ -250,10 +250,11 @@ fixes; C and D are the visible-polish phase.
    `#playerList` absolutely positioned inside `#main` (which is
    `position: relative` already) so the ring sizes to the felt instead of
    guessing it.
-7. **Handle the >12-seat overlap** — the ring defines exactly 12
-   `nth-child` slots; a 13th player lands on `12n+1` and stacks on top of
-   seat 1. Either cap seats per table server-side, or add fallback slots /
-   a compact overflow layout. Decide before a 13th player ever joins.
+7. ~~**Handle the >12-seat overlap**~~ — done (2026-12-12): tables cap at
+   nine seats (`MAX_PLAYERS` in `server/lobby.js`); the join handler refuses
+   a tenth fresh joiner with `table-full`, the registry carries `max`, and
+   the lobby row shows "full" with a disabled Join button. The ring's slots
+   10–12 are now spare room, not a bug.
 8. **Card-back styling via attribute selector** — `img[src$="b1fv.png"]`
    couples style to the filename. `cardImg()` already knows when it draws a
    back; give it a `cardBack` class and drop the `[src$=]` rule.
