@@ -176,9 +176,13 @@ function enterTableFromLobby (tableName) {
 	else DOM.playerInput.focus();
 }
 
-function countdownSpan (endsAt) {
+// a countdown span: the clock ticks in place (renderTimers), and the role +
+// label give assistive tech a name for it — the text alone is just "12s"
+function countdownSpan (endsAt, label) {
 	let cd = el("span", "countdown");
 	cd.dataset.countdown = endsAt;
+	cd.setAttribute("role", "timer");
+	cd.setAttribute("aria-label", label);
 	return cd;
 }
 
@@ -201,14 +205,14 @@ function renderDealer (s) {
 		box.append(b);
 		if(s.startsAt) {
 			box.append(el("span", "hint", " auto-starts in "));
-			box.append(countdownSpan(s.startsAt));
+			box.append(countdownSpan(s.startsAt, "Time until the hand starts"));
 		}
 	}
 	else if(s.status === "waiting") {
 		box.append(el("span", "hint", "Waiting for players…"));
 		if(s.players.length >= 2 && s.startsAt) {
 			box.append(el("span", "hint", " auto-starts in "));
-			box.append(countdownSpan(s.startsAt));
+			box.append(countdownSpan(s.startsAt, "Time until the hand starts"));
 		}
 	}
 }
@@ -413,9 +417,7 @@ function updateSeat (refs, s, p, idx) {
 	else if(p.allIn) refs.status.append("ALL IN");
 	else if(!p.connected) refs.status.append("offline");
 	else if(s.turn === p.id && s.turnEndsAt) {
-		let cd = el("span", "countdown");
-		cd.dataset.countdown = s.turnEndsAt;
-		refs.status.append(cd);
+		refs.status.append(countdownSpan(s.turnEndsAt, "Time left to act"));
 	}
 
 	// seat swap between hands (a spectator has no seat to swap)

@@ -777,6 +777,8 @@ test("timers: countdown labels tick down", async () => {
 
 	let cd = h.$("playerList").querySelector("[data-countdown]");
 	assert.ok(cd);
+	assert.equal(cd.getAttribute("role"), "timer", "the clock is a timer");
+	assert.equal(cd.getAttribute("aria-label"), "Time left to act");
 	h.renderTimers();
 	assert.equal(cd.textContent, "2s", "rounds up");
 

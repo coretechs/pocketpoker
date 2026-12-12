@@ -504,6 +504,13 @@ p {
   filter: brightness(0.7) saturate(0.6);
 }
 
+/* keyboard focus: hover and press have states; the ring is the keyboard's */
+#playerButtons button:focus-visible,
+.btnQuiet:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 /* Fold: red */
 .btnFold {
   --rim: #5e130c;
@@ -615,10 +622,39 @@ p {
 
 /* Below ~600px the ring no longer fits beside the player box and the
    felt's 8rem side padding squeezes the board row: the felt's side padding
-   shrinks. (The ring itself rides the felt at every width — it is absolute
-   inside #main, see its rule above.) */
+   shrinks, and the ring's rim geometry stops holding — the ring drops out of
+   the absolute scheme and becomes a plain vertical seat list under the
+   board, the seats stacking full-width instead of fighting over the rim. */
 @media (max-width: 600px) {
   #main {
     padding: 4rem 2rem;
+  }
+
+  /* the header's three columns stop fitting side by side: the links wrap
+     onto their own line rather than pushing past the viewport */
+  #header .row {
+    flex-wrap: wrap;
+  }
+
+  #playerList {
+    position: static;
+    width: 100%;
+    margin-top: 0.6rem;
+  }
+
+  /* same specificity as the rim-slot rules above, and later in the file:
+     the seats unpin and stack */
+  .seat:nth-child(n) {
+    position: static;
+    transform: none;
+    min-width: 0;
+    max-width: none;
+  }
+}
+
+/* the cards' fade-in is decoration: honour the system's reduced-motion set */
+@media (prefers-reduced-motion: reduce) {
+  .fade-in-image {
+    animation: none;
   }
 }
