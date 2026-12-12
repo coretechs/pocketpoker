@@ -81,3 +81,7 @@ These cost debugging time; don't "simplify" them away:
   dep solely for one static file (fine, but could go if it ever bothers).
 - **UI overhaul Phase 5**: polish and responsiveness — mobile-friendly layout,
   color scheme refinement, animations for dealing/betting, accessibility.
+- **Outdated packages** (per `npm outdated`): eslint 8.57.1 → 10.17.0 (major,
+  config-breaking); express 4.22.3 → 5.3.0 (major, API changes). Neither is
+  urgent — both work fine at current versions — but worth noting before any
+  dependency refresh.
