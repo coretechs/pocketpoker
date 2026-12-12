@@ -147,9 +147,17 @@ test("lobby: a folded player's snapshot carries no hand, never the Fold sentinel
 	assert.equal(folded.hand, null, "the folded seat carries no hand at the reveal");
 	assert.equal(room.snapshot(turn).you.hand, null, "the folder's own view carries no hand");
 
-	// a live hand still rides along for its owner
-	let live = room.snapshot("a").players.find(p => p.id !== turn);
-	assert.equal(live.hand.length, 2, "the survivor's real cards survive the sanitizing");
+	// the win was uncontested: the survivor's cards stay hidden from the
+	// table — nobody saw a showdown, so nobody gets a reveal
+	let other = turn === "a" ? "b" : "a",
+		winner = room.snapshot(other);
+	assert.equal(room.snapshot(turn).players.find(p => p.id !== turn).hand, null, "the uncontested winner's cards stay hidden from the folder");
+	assert.equal(winner.you.hand.length, 2, "the winner still sees their own hand");
+
+	// and the activity log names the win without a hand rank
+	let last = room.log[room.log.length - 1];
+	assert.equal(last.kind, "result");
+	assert.match(last.text, /wins \d+ chips$/, "no rank rides an uncontested win");
 });
 
 test("lobby: sync delivers snapshots to spectator sockets", () => {

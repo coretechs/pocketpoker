@@ -49,6 +49,11 @@ class Table {
 		this.lastPayouts = [];
 		this.betting = null;
 		this.handOver = false;
+		// the hand ended uncontested — everyone else folded (or left mid-hand)
+		// and the survivor takes the pot without a showdown: the result
+		// carries no rank and the winner's cards stay hidden (lobby.js reads
+		// this to suppress both)
+		this.byFold = false;
 		this.deck = deck.shuffleDeck(cards, this.rng);
 
 		//reset player hands and wagers
@@ -82,6 +87,7 @@ class Table {
 
 		//everyone else folded: the last live player wins the pot immediately
 		if(live.length <= 1) {
+			this.byFold = true;
 			this.pushWagers();
 			this.showdown();
 			return;

@@ -120,6 +120,14 @@ status-line move, 2026-12-12.)
   hand, and the snapshot forwarded it as a real two-card hand, so the client
   drew `images/Fold.png` (broken) at the showdown reveal; `drawableHand()`
   in `server/lobby.js` now sanitizes both `players[].hand` and `you.hand`.
+- **Uncontested wins show no hand (2026-12-12)**: when the last live player
+  takes the pot because everyone else folded (or left mid-hand), the engine
+  flags `Table.byFold` and the server treats the "showdown" status as
+  uncontested: `buildResult` carries no rank (the log reads "Ann wins 105
+  chips", never "— Pair" from cards nobody saw), and the snapshot withholds
+  the reveal — the winner's cards go to nobody but the winner (their own
+  `you.hand`). `evaluateStreet`'s `live.length <= 1` branch is the single
+  place the flag is set; `reset()` clears it.
 
 ## Gotchas worth remembering
 

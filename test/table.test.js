@@ -203,6 +203,7 @@ test("act: preflop fold-out pays the survivor without dealing the board", () => 
 	t.act(1, "fold");
 	assert.ok(t.handOver, "hand over once everyone folded");
 	assert.equal(t.stage, 1, "board never came");
+	assert.equal(t.byFold, true, "the uncontested win is flagged");
 	assert.equal(t.winner[2], "P2", "big blind wins the pot");
 	assert.equal(t.players[2].chips, chips[2] - 25 + 35);
 	assert.equal(t.players.reduce((s, p) => s + p.chips, 0), 3000);
@@ -226,6 +227,7 @@ test("act: full hand — calls everywhere, board runs out, winner paid", () => {
 	assert.ok(t.handOver);
 	assert.equal(t.stage, 4);
 	assert.equal(t.cards.length, 5);
+	assert.equal(t.byFold, false, "a hand that reached the river was contested");
 	assert.equal(t.winner[2].split(",").length >= 1, true);
 	assert.equal(t.players.reduce((s, p) => s + p.chips, 0), 3000, "chips conserved");
 });

@@ -164,6 +164,9 @@ class TableRoom {
 			// …unless the seatless viewer is a stood player holding a session
 			// here: their snapshot carries the sit-down view instead
 			stood = !viewer && this.isStanding(viewerId) ? this.stoodView(viewerId) : null,
+			// the showdown reveal is real only when hands were actually
+			// compared: an uncontested win shows nobody the winner's cards
+			reveal = this.status === "showdown" && !this.table.byFold,
 			betting = t.betting,
 			turnId = null,
 			legal = null;
@@ -203,9 +206,10 @@ class TableRoom {
 				folded: p.folded,
 				allIn: p.allIn,
 				connected: this.isConnected(p.id),
-				// hole cards: the owner always sees them; everyone at the
-				// showdown does — unless the viewer is a spectator
-				hand: !spectator && (p.id === viewerId || this.status === "showdown") ? drawableHand(p) : null
+				// hole cards: the owner always sees them; everyone at a real
+				// showdown does — a spectator never, and an uncontested win
+				// reveals nobody but the winner (their own you.hand below)
+				hand: !spectator && (p.id === viewerId || reveal) ? drawableHand(p) : null
 			})),
 			turn: turnId,
 			turnEndsAt: this.turnEndsAt,
@@ -347,7 +351,9 @@ class TableRoom {
 		return {
 			round: t.round + 1,
 			board: t.cards,
-			rank: t.winner.length && t.winner[0] && t.winner[0][0] ? t.winner[0][0] : null,
+			// an uncontested win (everyone else folded) shows no hand: the
+			// rank of unshown cards would be theater, so the result carries none
+			rank: !t.byFold && t.winner.length && t.winner[0] && t.winner[0][0] ? t.winner[0][0] : null,
 			pots: t.lastPayouts,
 			winners: [ ...new Set(t.lastPayouts.reduce((acc, p) => acc.concat(p.winners), [])) ]
 		};
