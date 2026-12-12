@@ -1,0 +1,50 @@
+// server/connection.js — session registry: playerId ↔ socket binding.
+//
+// Sessions are keyed by the stable playerId the client keeps in sessionStorage,
+// so a reconnect resumes the same seat. The Map dedupes by playerId; grace
+// timers (armed by the handlers on disconnect) bound the registry.
+
+class Sessions {
+	constructor () {
+		this.byPlayer = new Map();
+	}
+
+	// bind (or rebind) a session to a live socket, replacing any previous binding
+	bind (playerId, name, socketId, tableName) {
+		let s = this.byPlayer.get(playerId) || { id: playerId, name: name, socketId: null, tableName: null, graceTimer: null };
+		s.name = name;
+		s.socketId = socketId;
+		s.tableName = tableName;
+		this.byPlayer.set(playerId, s);
+		return s;
+	}
+
+	get (playerId) {
+		return this.byPlayer.get(playerId);
+	}
+
+	bySocket (socketId) {
+		for(let s of this.byPlayer.values()) {
+			if(s.socketId === socketId) return s;
+		}
+		return undefined;
+	}
+
+	// detach the socket but keep the seat: a reconnect resumes it
+	disconnect (session) {
+		session.socketId = null;
+	}
+
+	// forget a session entirely (explicit leave); clears any grace timer
+	delete (playerId) {
+		let s = this.byPlayer.get(playerId);
+		if(s) {
+			clearTimeout(s.graceTimer);
+			s.graceTimer = null;
+			this.byPlayer.delete(playerId);
+		}
+		return s;
+	}
+}
+
+module.exports = { Sessions: Sessions };

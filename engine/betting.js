@@ -24,9 +24,9 @@ class Betting {
 		return this.table.players.findIndex(p => p.id === playerId);
 	}
 
-	// players still in the hand (not folded)
+	// players still in the hand (not folded, holding cards — a mid-hand joiner sits out)
 	liveIdxs () {
-		return this.table.players.reduce((acc, p, i) => (p.folded ? acc : acc.concat(i)), []);
+		return this.table.players.reduce((acc, p, i) => (p.folded || !p.hand.length ? acc : acc.concat(i)), []);
 	}
 
 	// players still able to take more chips
@@ -120,7 +120,7 @@ class Betting {
 		for(let step = 1; step <= len; step++) {
 			let idx = (this.current + step) % len;
 			let p = this.table.players[idx];
-			if(!p.folded && !p.allIn) {
+			if(!p.folded && !p.allIn && p.hand.length) {
 				this.current = idx;
 				return;
 			}

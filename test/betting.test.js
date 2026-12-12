@@ -8,6 +8,9 @@ console.log = () => {};
 function makeTable (names) {
 	let t = new poker.Table("betting");
 	names.forEach((n, i) => t.join(new poker.Player(i, n)));
+	// betting rounds only exist after the deal: give everyone a hand so the
+	// sitting-out filter (empty hand = not in the hand) keeps them eligible
+	t.players.forEach(p => p.hand = [ "2C", "3D" ]);
 	return t;
 }
 

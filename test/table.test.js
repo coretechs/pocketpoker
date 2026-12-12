@@ -283,3 +283,76 @@ test("payouts: folded player's dead money joins the pot below", () => {
 	assert.equal(t.players[1].chips, 900);
 	assert.equal(t.players[2].chips, 500);
 });
+
+test("stand: waiting-room stand just shifts seats and the button", () => {
+	let t = makeTable(["P0", "P1", "P2", "P3"]);
+	t.button = 3;
+	assert.equal(t.stand(1), true);
+	assert.equal(t.button, 2, "button still points at P3");
+	assert.equal(t.players[t.button].name, "P3");
+	assert.equal(t.stand(99), false, "unknown player");
+});
+
+test("stand: mid-hand — wagers become dead money, the turn passes on", () => {
+	let t = makeTable(["P0", "P1", "P2"]);
+	t.button = 0; // SB = P1, BB = P2, UTG = P0
+	t.startHand();
+	assert.equal(t.betting.current, 0);
+
+	// P1 (SB) stands before acting: the 10 chips stay live in the pot
+	assert.equal(t.stand(1), true);
+	assert.equal(t.players.length, 2);
+	assert.deepEqual(t.pot, [[0, 1, "P1", 10]]);
+	assert.equal(t.betting.current, 0, "turn did not move");
+	t.evaluateStreet();
+	assert.equal(t.handOver, false);
+
+	t.act(0, "fold"); // P0 folds to the BB
+	assert.ok(t.handOver, "fold-out completes the hand");
+	assert.equal(t.players[1].chips, 975 + 35, "P2 wins the blinds plus the dead money");
+	assert.equal(t.players.reduce((s, p) => s + p.chips, 0), 2010, "3000 buy-in minus P1's 990 cash-out");
+	assert.deepEqual(t.lastPayouts, [{ amount: 35, winners: [ "P2" ] }]);
+});
+
+test("stand: mid-hand — the actor standing hands the turn to the next seat", () => {
+	let t = makeTable(["P0", "P1", "P2"]);
+	t.button = 0;
+	t.startHand();
+	assert.equal(t.betting.current, 0, "P0 on lead");
+
+	t.stand(0);
+	assert.equal(t.betting.playerAt(t.betting.current).name, "P1", "P1 takes over the lead");
+	t.evaluateStreet();
+	assert.equal(t.handOver, false, "street continues with the repaired indices");
+});
+
+test("stand: mid-hand — the player to act standing ends the hand", () => {
+	let t = makeTable(["P0", "P1"]);
+	t.button = 0; // heads-up: P0 = SB on lead
+	t.startHand();
+	t.act(0, "raise", 200); // P0 raises; P1 to act
+	assert.equal(t.betting.current, 1);
+
+	t.stand(1); // P1 walks away: the 25 BB stays as dead money
+	t.evaluateStreet();
+	assert.ok(t.handOver, "hand ends with the stand");
+	assert.equal(t.players.length, 1);
+	assert.deepEqual(t.lastPayouts, [{ amount: 225, winners: [ "P0" ] }]);
+	assert.equal(t.players[0].chips, 800 + 225, "P0 wins its own raise plus the dead money");
+	assert.equal(t.players[0].chips + 975, 2000, "P1 cashes out 975; chips conserved");
+});
+
+test("sit out: a mid-hand joiner takes no part until the next hand", () => {
+	let t = makeTable(["P0", "P1", "P2"]);
+	t.button = 0;
+	t.startHand();
+	t.join(new Player(3, "P3"));
+
+	t.act(0, "call");
+	t.act(1, "call");
+	t.act(2, "check"); // preflop completes without the joiner
+
+	assert.equal(t.stage, 2, "board came");
+	assert.equal(t.players[3].hand.length, 0, "joiner still holds no cards");
+	assert.equal(t.betting.playerAt(t.betting.current).name, "P1", "postflop starts left of the button");
+});

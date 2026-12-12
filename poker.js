@@ -25,6 +25,7 @@ class Table {
 		this.cards = [];
 		this.best = [];
 		this.winner = [];
+		this.lastPayouts = [];
 		this.betting = null;
 		this.handOver = false;
 		this.deck = deck.shuffleDeck(cards);
@@ -130,6 +131,46 @@ class Table {
 		return this.players.find(p => p.id === playerId);
 	}
 
+	// server-driven stand, safe mid-hand: street wagers go to the pot as dead
+	// money, betting seat indices are repaired, the button follows the seats.
+	// (leave() by name stays for the engine's own short-stack eviction.)
+	stand (playerId) {
+		let i = this.players.findIndex(p => p.id === playerId);
+		if(i < 0) return false;
+
+		let midHand = this.betting && !this.handOver;
+		if(midHand) this.pot.push(this.players[i].bet(this.round, this.stage));
+
+		this.players.splice(i, 1);
+
+		if(midHand) {
+			let b = this.betting,
+				len = this.players.length;
+			b.hasActed.splice(i, 1);
+			if(b.startIdx > i) b.startIdx--;
+			if(b.current === i) {
+				// the leaver was on lead: hand the turn to the next player who can act
+				let next = -1;
+				for(let step = 0; step < len; step++) {
+					let idx = (i + step) % len,
+						p = this.players[idx];
+					if(!p.folded && !p.allIn && p.hand.length) { next = idx; break; }
+				}
+				b.current = next;
+			}
+			else if(b.current > i) b.current--;
+		}
+
+		if(this.players.length) {
+			if(this.button === i) this.button = i % this.players.length;
+			else if(i < this.button) this.button--;
+		}
+		else this.button = 0;
+
+		log("stand: player " + playerId + " left, index " + i + ", remaining: " + this.players.length);
+		return true;
+	}
+
 	switchSeats (playerId1, playerId2) {
 		let idx1 = this.players.findIndex(p => p.id === playerId1),
 			idx2 = this.players.findIndex(p => p.id === playerId2);
@@ -201,6 +242,7 @@ class Table {
 			len = this.players.length;
 
 		this.sidepots = sidePots;
+		this.lastPayouts = [];
 
 		//carried fractional chips sit in the pot but belong to no commitment: add to main pot
 		if(sidePots.length && potTotal !== committed) sidePots[0].amount += potTotal - committed;
@@ -215,6 +257,7 @@ class Table {
 			winnerIdxs.sort((a, b) => ((a - this.button - 1 + len) % len) - ((b - this.button - 1 + len) % len));
 
 			console.log("payout", pot.amount, "to", winnerIdxs.map(i => this.players[i].name).join(", "));
+			this.lastPayouts.push({ amount: pot.amount, winners: winnerIdxs.map(i => this.players[i].name) });
 
 			for(let j = 0; j < winnerIdxs.length; j++) {
 				this.players[winnerIdxs[j]].chips += split + (j < remainder ? 1 : 0);

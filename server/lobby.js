@@ -1,0 +1,454 @@
+// server/lobby.js — table registry + per-table room state machine.
+//
+// A room wraps an engine Table with the server-side lifecycle the protocol
+// needs: waiting → inhand → showdown → waiting, auto-start, per-turn action
+// timers, the event log, and sanitized per-viewer state snapshots.
+
+const poker = require("../poker.js");
+
+const DEFAULTS = {
+	turnMs: 30000,    // action timer: a timeout checks (if it can) or folds
+	startMs: 5000,    // grace period before a waiting table auto-starts
+	resultMs: 8000,   // how long results stay up before the next hand
+	graceMs: 120000,  // a disconnected seat is held this long, then stood
+	logKeep: 100,     // log lines kept per room
+	snapshotLog: 30   // log lines sent with each state snapshot
+};
+
+const STREET_NAMES = { 2: "Flop", 3: "Turn", 4: "River" };
+
+function err (code, message) {
+	return { ok: false, code: code, message: message };
+}
+
+function resultText (result) {
+	if(!result.winners.length) return "The hand ends with no contest";
+	let names = result.winners.join(" and "),
+		amount = result.pots.reduce((s, p) => s + p.amount, 0),
+		split = result.pots.some(p => p.winners.length > 1),
+		text = names + (split ? " split " : " wins ") + amount + " chips";
+	if(result.rank && result.rank !== "Fold" && result.rank !== "Sitting out") text += " — " + result.rank;
+	return text;
+}
+
+class TableRoom {
+	constructor (name, deps) {
+		this.name = name;
+		this.deps = deps;           // { io, sessions, options }
+		this.lobby = null;          // set by the Lobby
+		this.table = new poker.Table(name);
+		this.status = "waiting";    // waiting | inhand | showdown
+		this.log = [];
+		this.lastResult = null;
+		this.startsAt = null;
+		this.turnEndsAt = null;
+		this.startTimer = null;
+		this.turnTimer = null;
+		this.resultTimer = null;
+	}
+
+	get options () {
+		return this.deps.options;
+	}
+
+	roomName () {
+		return "table:" + this.name;
+	}
+
+	dealer () {
+		return this.table.players.length ? this.table.players[this.table.button] : null;
+	}
+
+	seatOf (playerId) {
+		return this.table.players.findIndex(p => p.id === playerId);
+	}
+
+	isConnected (playerId) {
+		let s = this.deps.sessions.get(playerId);
+		return !!s && !!s.socketId;
+	}
+
+	// seat a player: resume the existing seat by id, or take a new one.
+	// returns the player, or null when another seated player owns the name.
+	joinPlayer (playerId, name) {
+		let existing = this.table.getPlayer(playerId);
+		if(existing) {
+			existing.name = name;
+			return existing;
+		}
+		let p = new poker.Player(playerId, name);
+		return this.table.join(p) ? p : null;
+	}
+
+	clearTimers () {
+		clearTimeout(this.startTimer);
+		clearTimeout(this.turnTimer);
+		clearTimeout(this.resultTimer);
+		this.startTimer = null;
+		this.turnTimer = null;
+		this.resultTimer = null;
+	}
+
+	// ---- state plumbing ----
+
+	// push a fresh sanitized snapshot to every seated socket
+	sync () {
+		for(let p of this.table.players) {
+			let s = this.deps.sessions.get(p.id);
+			if(s && s.socketId) this.deps.io.to(s.socketId).emit("state", this.snapshot(p.id));
+		}
+	}
+
+	logLine (text, kind) {
+		let entry = { at: Date.now(), text: text, kind: kind || "info" };
+		this.log.push(entry);
+		if(this.log.length > this.options.logKeep) this.log.splice(0, this.log.length - this.options.logKeep);
+		this.deps.io.to(this.roomName()).emit("event", entry);
+	}
+
+	snapshot (viewerId) {
+		let t = this.table,
+			viewer = t.getPlayer(viewerId),
+			betting = t.betting,
+			turnId = null,
+			legal = null;
+
+		if(this.status === "inhand" && betting && betting.current >= 0) {
+			let actor = betting.playerAt(betting.current);
+			if(actor) turnId = actor.id;
+		}
+		if(viewer && turnId === viewer.id) legal = betting.legal(viewer.id);
+
+		let inPot = t.pot.reduce((s, e) => s + e[3], 0),
+			inFront = t.players.reduce((s, p) => s + p.wager, 0),
+			dealer = this.dealer();
+
+		return {
+			v: 1,
+			table: this.name,
+			status: this.status,
+			round: t.round + 1,
+			stage: t.stage,
+			sb: t.sb,
+			bb: t.bb,
+			button: t.button,
+			dealer: dealer ? dealer.name : null,
+			board: t.cards,
+			pot: { inPot: inPot, inFront: inFront, total: inPot + inFront },
+			players: t.players.map(p => ({
+				id: p.id,
+				name: p.name,
+				chips: p.chips,
+				wager: p.wager,
+				total: p.total,
+				folded: p.folded,
+				allIn: p.allIn,
+				connected: this.isConnected(p.id),
+				// hole cards: the owner always sees them; everyone at showdown
+				hand: (p.id === viewerId || this.status === "showdown") && p.hand.length ? p.hand : null
+			})),
+			turn: turnId,
+			turnEndsAt: this.turnEndsAt,
+			startsAt: this.startsAt,
+			log: this.log.slice(-this.options.snapshotLog),
+			result: this.lastResult,
+			you: viewer ? {
+				seat: this.seatOf(viewer.id),
+				hand: viewer.hand.length ? viewer.hand : null,
+				legal: legal
+			} : null
+		};
+	}
+
+	// ---- lifecycle ----
+
+	// dealer "start" intent and the auto-start timer both funnel here
+	beginHand () {
+		if(this.status !== "waiting" || this.table.players.length < 2) return false;
+
+		clearTimeout(this.startTimer);
+		this.startTimer = null;
+		this.startsAt = null;
+		this.lastResult = null;
+
+		let before = this.table.players.map(p => p.name);
+		this.table.startHand();
+
+		// blinds() may evict short stacks before the deal
+		for(let name of before) {
+			if(!this.table.players.find(p => p.name === name)) {
+				this.logLine(name + " is short-stacked and leaves", "leave");
+			}
+		}
+
+		this.status = "inhand";
+		this.logLine("Hand #" + (this.table.round + 1) + " — blinds " + this.table.sb + "/" + this.table.bb, "hand");
+		this.armTurn();
+		this.sync();
+		return true;
+	}
+
+	scheduleStart () {
+		if(this.status !== "waiting" || this.startTimer) return;
+		if(this.table.players.length < 2) {
+			this.startsAt = null;
+			return;
+		}
+		this.startsAt = Date.now() + this.options.startMs;
+		this.startTimer = setTimeout(() => {
+			this.startTimer = null;
+			this.startsAt = null;
+			this.beginHand();
+		}, this.options.startMs);
+		this.startTimer.unref();
+		this.sync();
+	}
+
+	onHandOver () {
+		if(this.status !== "inhand") return;
+		this.status = "showdown";
+		clearTimeout(this.turnTimer);
+		this.turnTimer = null;
+		this.turnEndsAt = null;
+
+		this.lastResult = this.buildResult();
+		this.logLine(resultText(this.lastResult), "result");
+		this.sync();
+
+		clearTimeout(this.resultTimer);
+		this.resultTimer = setTimeout(() => {
+			this.resultTimer = null;
+			this.nextHand();
+		}, this.options.resultMs);
+		this.resultTimer.unref();
+	}
+
+	buildResult () {
+		let t = this.table;
+		return {
+			round: t.round + 1,
+			board: t.cards,
+			rank: t.winner.length && t.winner[0] && t.winner[0][0] ? t.winner[0][0] : null,
+			pots: t.lastPayouts,
+			winners: [ ...new Set(t.lastPayouts.reduce((acc, p) => acc.concat(p.winners), [])) ]
+		};
+	}
+
+	nextHand () {
+		if(this.status === "inhand") return;
+		this.table.nextRound();
+
+		// stand anyone who cannot cover the big blind — no rebuy system yet
+		for(let p of [ ...this.table.players ]) {
+			if(p.chips < this.table.bb) {
+				let name = p.name;
+				this.table.stand(p.id);
+				this.logLine(name + (p.chips ? " is short of the big blind" : " is out of chips") + " and stands", "leave");
+			}
+		}
+
+		this.status = "waiting";
+
+		if(!this.table.players.length) {
+			this.clearTimers();
+			this.lobby.remove(this);
+			return;
+		}
+
+		let dealer = this.dealer();
+		this.logLine("The button moves to " + (dealer ? dealer.name : "nobody"), "hand");
+
+		if(this.table.players.length >= 2) this.scheduleStart();
+		else this.sync();
+	}
+
+	// ---- seating ----
+
+	// swap seats with the player at `seat` (between hands only, so the betting
+	// turn indices never need repair)
+	swapSeats (playerId, seat) {
+		if(this.status !== "waiting") return err("in-hand", "seats can only be swapped between hands");
+		let idx = this.seatOf(playerId);
+		if(idx < 0) return err("not-seated", "you are not seated");
+		if(!Number.isInteger(seat) || seat < 0 || seat >= this.table.players.length) return err("bad-seat", "no such seat");
+		if(seat === idx) return { ok: true };
+
+		let me = this.table.players[idx].name,
+			them = this.table.players[seat].name;
+
+		if(!this.table.switchSeats(playerId, this.table.players[seat].id)) return err("swap-failed", "the seat swap failed");
+		this.logLine(me + " and " + them + " swap seats", "info");
+		this.sync();
+		return { ok: true };
+	}
+
+	// ---- actions ----
+
+	// validate + apply one player action; returns { ok } or { ok, code, message }
+	applyAction (playerId, action, to, timedOut) {
+		let t = this.table;
+
+		if(this.status !== "inhand" || !t.betting || t.handOver) return err("no-hand", "no hand in progress");
+		if(!t.betting.canAct(playerId)) return err("not-your-turn", "it is not your turn");
+
+		let actor = t.betting.playerAt(t.betting.current),
+			legal = t.betting.legal(playerId),
+			name = actor.name,
+			stageBefore = t.stage,
+			text = null,
+			ok;
+
+		switch(action) {
+			case "fold":
+				ok = t.act(playerId, "fold");
+				text = name + " folds";
+				break;
+			case "check":
+				ok = t.act(playerId, "check");
+				text = name + " checks";
+				break;
+			case "call":
+				ok = t.act(playerId, "call");
+				text = name + " calls " + legal.callAmount;
+				break;
+			case "raise": {
+				// amount = total wager target; defaults to the minimum raise,
+				// clamped to the stack (anything short of a min raise that is
+				// not all-in is rejected by the engine)
+				let target = (typeof to === "number" && isFinite(to)) ? Math.min(to, legal.raiseMax) : legal.raiseTo;
+				ok = t.act(playerId, "raise", target);
+				text = name + " raises to " + target;
+				break;
+			}
+			case "allin": {
+				let target = legal.raiseMax;
+				if(target > t.betting.potMin) {
+					ok = t.act(playerId, "raise", target);
+					text = name + " raises to " + target;
+				}
+				else {
+					ok = t.act(playerId, "call");
+					text = name + " calls " + legal.callAmount;
+				}
+				break;
+			}
+			default:
+				return err("bad-action", "unknown action: " + action);
+		}
+
+		if(!ok) return err("rejected", "the action was rejected");
+
+		if(timedOut) text = name + " times out, " + text.slice(name.length + 1);
+		if(actor.allIn) text += " (all-in)";
+		this.logLine(text, "action");
+
+		if(t.handOver) this.onHandOver();
+		else {
+			if(t.stage !== stageBefore) this.logStreet(stageBefore, t.stage);
+			this.armTurn();
+			this.sync();
+		}
+		return { ok: true };
+	}
+
+	armTurn () {
+		clearTimeout(this.turnTimer);
+		this.turnTimer = null;
+		this.turnEndsAt = null;
+
+		if(this.status !== "inhand" || !this.table.betting || this.table.handOver) return;
+
+		let actor = this.table.betting.playerAt(this.table.betting.current);
+		if(!actor || actor.folded || actor.allIn || !actor.hand.length) return;
+
+		this.turnEndsAt = Date.now() + this.options.turnMs;
+		this.turnTimer = setTimeout(() => this.timeout(), this.options.turnMs);
+		this.turnTimer.unref();
+	}
+
+	timeout () {
+		this.turnTimer = null;
+		this.turnEndsAt = null;
+		if(this.status !== "inhand" || !this.table.betting || this.table.handOver) return;
+
+		let actor = this.table.betting.playerAt(this.table.betting.current);
+		if(!actor) return;
+
+		this.applyAction(actor.id, this.table.betting.legal(actor.id).check ? "check" : "fold", null, true);
+	}
+
+	logStreet (before, after) {
+		let cards = this.table.cards;
+		if(after - before === 1) this.logLine(STREET_NAMES[after] + ": " + cards.slice(after === 2 ? 0 : after).join(" "), "street");
+		else this.logLine("All-in runout — board: " + cards.join(" "), "street");
+	}
+
+	// ---- standing ----
+
+	// a player leaves the table: mid-hand their street wagers become dead money
+	standUp (playerId) {
+		let seat = this.seatOf(playerId),
+			name = seat >= 0 ? this.table.players[seat].name : null,
+			inHand = this.status === "inhand",
+			stageBefore = this.table.stage;
+
+		if(!this.table.stand(playerId)) return false;
+		this.logLine(name + " leaves the table" + (inHand ? " mid-hand" : ""), "leave");
+
+		if(!this.table.players.length && this.status !== "showdown") {
+			this.clearTimers();
+			this.lobby.remove(this);
+			return true;
+		}
+
+		if(inHand && !this.table.handOver) {
+			this.table.evaluateStreet();
+			if(this.table.handOver) this.onHandOver();
+			else {
+				if(this.table.stage !== stageBefore) this.logStreet(stageBefore, this.table.stage);
+				this.armTurn();
+				this.sync();
+			}
+		}
+		else if(this.table.handOver && inHand) this.onHandOver();
+		else if(!inHand) {
+			if(this.table.players.length >= 2 && this.status === "waiting") this.scheduleStart();
+			else this.sync();
+		}
+		else this.sync(); // showdown: the pending result timer moves things along
+
+		return true;
+	}
+}
+
+class Lobby {
+	constructor (deps) {
+		this.rooms = new Map();
+		this.deps = deps; // { io, sessions, options }
+	}
+
+	get (name) {
+		return this.rooms.get(name);
+	}
+
+	getOrCreate (name) {
+		let room = this.rooms.get(name);
+		if(!room) {
+			room = new TableRoom(name, this.deps);
+			room.lobby = this;
+			this.rooms.set(name, room);
+		}
+		return room;
+	}
+
+	remove (room) {
+		room.clearTimers();
+		this.rooms.delete(room.name);
+	}
+
+	list () {
+		return [ ...this.rooms.values() ].map(r => ({ name: r.name, players: r.table.players.length, status: r.status }));
+	}
+}
+
+module.exports = { Lobby: Lobby, TableRoom: TableRoom, DEFAULTS: DEFAULTS };

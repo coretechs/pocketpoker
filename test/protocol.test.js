@@ -1,0 +1,296 @@
+// test/protocol.test.js — server integration: real sockets, real rooms.
+//
+// Fake clients drive protocol v1 against a booted server: join/state sync,
+// authorization, auto-start, turn timers, reconnect, mid-hand leaves, seat
+// swaps, and the disconnect grace period.
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { io: connect } = require("socket.io-client");
+const { start } = require("../server/server.js");
+
+test.before(() => { console.log = () => {}; });
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function boot (options) {
+	return start({ port: 0, options: Object.assign({ turnMs: 2000, startMs: 60, resultMs: 120, graceMs: 30000 }, options) });
+}
+
+function makePlayer (srv, id, name) {
+	let socket = connect("http://localhost:" + srv.port, { transports: [ "websocket" ], forceNew: true }),
+		w = { socket: socket, id: id, name: name, states: [], events: [], errors: [], waiters: [] };
+
+	socket.on("state", s => {
+		w.states.push(s);
+		for(let fn of [ ...w.waiters ]) fn();
+	});
+	socket.on("event", e => w.events.push(e));
+	socket.on("error", e => w.errors.push(e));
+
+	w.latest = () => w.states[w.states.length - 1];
+
+	w.until = (pred, what, timeout = 3000) => new Promise((resolve, reject) => {
+		let finish = () => {
+			let s = w.latest();
+			if(s && pred(s)) {
+				clearTimeout(timer);
+				w.waiters = w.waiters.filter(x => x !== finish);
+				resolve(s);
+			}
+		};
+		let timer = setTimeout(() => {
+			w.waiters = w.waiters.filter(x => x !== finish);
+			reject(new Error("timeout waiting for " + what + "; latest: " +
+				(w.latest() ? w.latest().status : "none") + "; log: " + w.events.map(e => e.text).join(" | ")));
+		}, timeout);
+		w.waiters.push(finish);
+		finish();
+	});
+
+	w.emit = (msg, payload) => new Promise(resolve => {
+		w.socket.emit(msg, payload, ack => resolve(ack));
+	});
+
+	w.join = () => w.emit("join", { playerId: w.id, name: w.name });
+	w.seated = () => w.until(s => s.status === "waiting" && s.you && s.you.seat >= 0, name + " seated");
+
+	return w;
+}
+
+// join n players and wait until every one of them has a seated state
+async function joinAll (srv, count) {
+	let players = [];
+	for(let i = 0; i < count; i++) players.push(await makePlayer(srv, "p" + i, "Player" + i));
+	for(let p of players) {
+		let ack = await p.join();
+		assert.equal(ack.ok, true, p.name + " joins: " + JSON.stringify(ack));
+		await p.seated();
+	}
+	return players;
+}
+
+// the waiting-room state all seated players share
+function findPlayer (players, id) {
+	return players.find(p => p.id === id);
+}
+
+// all-call/check drive: steps the current actor through until the hand ends
+async function driveToHandOver (players, limit = 80) {
+	for(let i = 0; i < limit; i++) {
+		let s = players[0].latest();
+		if(!s || s.status !== "inhand") break;
+
+		let actor = findPlayer(players, s.turn);
+		if(!actor) break;
+
+		let as = await actor.until(st => st.status === "inhand" && st.turn === actor.id && st.you && st.you.legal,
+			"legal actions for " + actor.name).catch(() => null);
+		if(!as || as.status !== "inhand" || as.turn !== actor.id) continue;
+
+		let ack = await actor.emit("action", { type: as.you.legal.check ? "check" : "call" });
+		assert.equal(ack && ack.ok, true, actor.name + " acted: " + JSON.stringify(ack));
+	}
+	return players[0].until(s => s.status !== "inhand", "hand to end").catch(() => players[0].latest());
+}
+
+async function shutdown (srv, players) {
+	for(let p of players || []) p.socket.disconnect();
+	await srv.close();
+}
+// ---------------------------------------------------------------- tests
+
+test("join: seating, state sync, chat, and auto-start", async t => {
+	let srv = await boot({ startMs: 60 });
+	let [p0, p1] = await joinAll(srv, 2);
+	t.after(() => shutdown(srv, [p0, p1]));
+
+	let s = p0.latest();
+	assert.equal(s.table, "House Table");
+	assert.equal(s.status, "waiting");
+	assert.equal(s.players.length, 2);
+	assert.equal(s.dealer, "Player0", "first seat holds the button");
+	assert.equal(s.you.seat, 0);
+	assert.ok(p0.states.some(x => x.status === "waiting" && x.startsAt), "auto-start was scheduled");
+
+	let ack = await p0.emit("chat", { text: "gl hf" });
+	assert.equal(ack.ok, true);
+	let chat = null;
+	for(let i = 0; i < 50 && !chat; i++) {
+		chat = p1.events.find(e => e.kind === "chat");
+		if(!chat) await sleep(10);
+	}
+	assert.ok(chat && chat.text === "Player0: gl hf", "chat reaches the table");
+
+	// the grace period expires into a dealt hand
+	s = await p0.until(x => x.status === "inhand", "auto-start deals");
+	assert.equal(s.stage, 1);
+	assert.deepEqual(s.board, []);
+	assert.equal(s.you.hand.length, 2, "hole cards go to their owner");
+	assert.equal(s.players.find(p => p.id === "p1").hand, null, "others stay hidden");
+	assert.ok(p0.events.some(e => /Hand #1/.test(e.text)), "hand announced");
+});
+
+test("start: dealer-only, then a full hand plays out to the next round", async t => {
+	let srv = await boot({ startMs: 5000, turnMs: 5000 });
+	let [p0, p1, p2] = await joinAll(srv, 3);
+	t.after(() => shutdown(srv, [p0, p1, p2]));
+
+	let s = p0.latest();
+	let dealer = s.players[s.button];
+	assert.equal(dealer.id, "p0");
+
+	let ack = await p1.emit("start", {});
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "not-dealer");
+
+	ack = await p0.emit("start", {});
+	assert.equal(ack.ok, true);
+	s = await p0.until(x => x.status === "inhand", "dealer starts");
+	assert.equal(s.round, 1);
+
+	// hands stay hidden from the others while the hand is live
+	assert.equal(s.you.hand.length, 2);
+	assert.equal(s.players.find(p => p.id === "p2").hand, null);
+
+	s = await driveToHandOver([p0, p1, p2]);
+	assert.equal(s.status, "showdown");
+	assert.equal(s.board.length, 5, "all-call runs the board out");
+	assert.equal(s.players.reduce((sum, p) => sum + p.chips, 0), 3000, "chips conserved");
+	assert.ok(s.result.winners.length >= 1, "a winner is named");
+	assert.ok(s.result.pots.reduce((sum, p) => sum + p.amount, 0) > 0, "pots were paid");
+	assert.ok(s.players.every(p => p.hand === null || p.hand.length === 2), "hands revealed at showdown");
+	assert.ok(p0.events.some(e => e.kind === "result" && /wins|split/.test(e.text)), "result logged");
+
+	// back to the waiting room: button moved, round counted
+	s = await p0.until(x => x.status === "waiting", "next hand queued");
+	assert.equal(s.round, 2);
+	assert.equal(s.button, 1);
+});
+
+test("action: authorization and payload validation", async t => {
+	let srv = await boot({ startMs: 5000, turnMs: 5000 });
+	let [p0, p1] = await joinAll(srv, 2);
+	t.after(() => shutdown(srv, [p0, p1]));
+
+	await p0.emit("start", {});
+	let s = await p0.until(x => x.status === "inhand", "hand starts");
+	assert.equal(s.turn, "p0", "heads-up: the button acts first preflop");
+
+	// out of turn
+	let ack = await p1.emit("action", { type: "check" });
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "not-your-turn");
+	assert.ok(p1.errors.some(e => e.code === "not-your-turn"), "error event to the offender");
+
+	// bad payload
+	ack = await p0.emit("action", { type: "bet" });
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "bad-action");
+
+	// short of the min raise and not all-in: rejected by the engine
+	let raiseTo = s.you.legal.raiseTo;
+	ack = await p0.emit("action", { type: "raise", to: s.bb + 1 });
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "rejected");
+
+	// the legal minimum raise goes through
+	ack = await p0.emit("action", { type: "raise", to: raiseTo });
+	assert.equal(ack.ok, true);
+	s = await p0.until(x => x.turn === "p1", "turn passes to the BB");
+	assert.equal(s.players.find(p => p.id === "p0").wager, raiseTo, "the raise sits in front");
+});
+
+test("reconnect: the same playerId resumes the seat mid-hand", async t => {
+	let srv = await boot({ startMs: 60, turnMs: 5000 });
+	let [p0, p1] = await joinAll(srv, 2);
+	t.after(() => shutdown(srv, [p0, p1]));
+
+	await p0.until(x => x.status === "inhand", "hand starts");
+	let seat = p0.latest().you.seat,
+		hand = p0.latest().you.hand;
+
+	p0.socket.disconnect();
+	await p1.until(s => s.players.find(p => p.id === "p0").connected === false, "p0 shows disconnected");
+
+	let p0b = await makePlayer(srv, "p0", "Player0");
+	t.after(() => p0b.socket.disconnect());
+	let ack = await p0b.join();
+	assert.equal(ack.ok, true);
+
+	let s = await p0b.until(x => x.status === "inhand" && x.you && x.you.seat === seat, "seat resumed");
+	assert.deepEqual(s.you.hand, hand, "same hole cards");
+	assert.ok(p0b.events.some(e => /reconnects/.test(e.text)), "reconnect logged");
+	assert.equal(p1.latest().players.find(p => p.id === "p0").connected, true);
+});
+
+test("turn timer: an idle actor times out and the hand moves on", async t => {
+	let srv = await boot({ startMs: 60, turnMs: 150, resultMs: 200 });
+	let [p0, p1] = await joinAll(srv, 2);
+	t.after(() => shutdown(srv, [p0, p1]));
+
+	await p0.until(x => x.status === "inhand", "hand starts");
+	let s0 = p0.latest();
+	assert.ok(s0.turnEndsAt > Date.now(), "a deadline is advertised");
+
+	// nobody acts: heads-up, the button faces a call and times out folding
+	let s = await p0.until(x => x.status === "showdown", "timeout ends the hand", 3000);
+	assert.ok(p0.events.some(e => /times out/.test(e.text)), "timeout logged");
+	assert.deepEqual(s.result.winners, ["Player1"], "the live player takes the pot");
+	assert.equal(s.players.find(p => p.id === "p1").chips, 975 + 35, "SB dead money included");
+	assert.equal(s.players.reduce((sum, p) => sum + p.chips, 0), 2000, "chips conserved");
+});
+
+test("leave: standing mid-hand puts street wagers into the pot", async t => {
+	let srv = await boot({ startMs: 60, turnMs: 5000, resultMs: 120 });
+	let [p0, p1, p2] = await joinAll(srv, 3);
+	t.after(() => shutdown(srv, [p0, p1, p2]));
+
+	await p0.until(x => x.status === "inhand", "hand starts");
+	await p2.until(x => x.status === "inhand", "p2 sees the hand");
+	let cashed = p2.latest().players.find(p => p.id === "p2").chips;
+	assert.equal(cashed, 975, "p2 sits on the big blind");
+
+	let ack = await p2.emit("leave", {});
+	assert.equal(ack.ok, true);
+
+	let s = await driveToHandOver([p0, p1]);
+	assert.equal(s.status, "showdown", "the hand completes with the repaired turn order");
+	assert.equal(s.players.length, 2);
+	assert.equal(s.players.reduce((sum, p) => sum + p.chips, 0), 3000 - cashed,
+		"the leaver cashed out; the table side is conserved");
+	// p2 left the room before the log line, so check a seat that stayed
+	assert.ok(p0.events.some(e => /leaves the table mid-hand/.test(e.text)), "leave logged");
+});
+
+test("sit: seats swap between hands, not during one", async t => {
+	let srv = await boot({ startMs: 5000 });
+	let [p0, p1] = await joinAll(srv, 2);
+	t.after(() => shutdown(srv, [p0, p1]));
+
+	let ack = await p0.emit("sit", { seat: 1 });
+	assert.equal(ack.ok, true);
+	let s = await p0.until(x => x.players[0].id === "p1", "seats swapped");
+	assert.equal(s.button, 1, "the button follows its player");
+	assert.equal(s.dealer, "Player0", "still the dealer after the swap");
+
+	ack = await p0.emit("start", {});
+	assert.equal(ack.ok, true);
+	await p0.until(x => x.status === "inhand", "hand starts");
+
+	ack = await p0.emit("sit", { seat: 0 });
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "in-hand");
+});
+
+test("grace: a seat held through a disconnect is stood when it lapses", async t => {
+	let srv = await boot({ startMs: 5000, graceMs: 150 });
+	let [p0, p1] = await joinAll(srv, 2);
+	t.after(() => shutdown(srv, [p0, p1]));
+
+	p0.socket.disconnect();
+	await p1.until(s => s.players.find(p => p.id === "p0").connected === false, "seat shows disconnected");
+	let s = await p1.until(x => x.players.length === 1, "grace expires", 3000);
+	assert.equal(s.players[0].id, "p1");
+	assert.ok(p1.events.some(e => /Player0 leaves the table$/.test(e.text)), "grace stand logged");
+});

@@ -1,0 +1,164 @@
+// server/handlers.js — protocol v1: validated socket handlers.
+//
+// client → server: join, leave, sit, start, action, chat
+// server → client: state (sanitized snapshot), event (log line), error
+//
+// Every handler validates its payload and answers through the socket.io ack;
+// the room does the state work and syncs snapshots to all seated sockets.
+
+const ACTIONS = [ "fold", "check", "call", "raise", "allin" ];
+
+function str (value, max) {
+	return typeof value === "string" && value.trim().length > 0 && value.trim().length <= max ? value.trim() : null;
+}
+
+function fail (socket, ack, code, message) {
+	socket.emit("error", { code: code, message: message });
+	if(typeof ack === "function") ack({ ok: false, code: code, message: message });
+}
+
+function done (ack, data) {
+	if(typeof ack === "function") ack(data);
+}
+
+function wire (io, lobby, sessions, options) {
+	io.on("connection", socket => {
+
+		const me = () => sessions.bySocket(socket.id);
+
+		socket.on("join", (payload, ack) => {
+			let playerId = payload && str(payload.playerId, 64),
+				name = payload && str(payload.name, 24),
+				tableName = (payload && str(payload.tableName, 32)) || "House Table";
+
+			if(!playerId || !name) return fail(socket, ack, "bad-payload", "playerId and name are required");
+
+			let existing = sessions.get(playerId),
+				room = lobby.getOrCreate(tableName);
+
+			// moving tables: free the old seat first
+			if(existing && existing.tableName && existing.tableName !== tableName) {
+				let old = lobby.get(existing.tableName);
+				if(old) old.standUp(playerId);
+			}
+
+			let wasSeated = room.seatOf(playerId) >= 0,
+				reconnecting = wasSeated && !!existing;
+
+			if(!room.joinPlayer(playerId, name)) return fail(socket, ack, "name-taken", "another player already sits under that name");
+
+			let oldSocket = existing && existing.socketId && existing.socketId !== socket.id ? existing.socketId : null;
+			sessions.bind(playerId, name, socket.id, tableName);
+			socket.join(room.roomName());
+
+			if(oldSocket) {
+				io.to(oldSocket).emit("error", { code: "replaced", message: "the player reconnected from another connection" });
+				let prev = io.sockets.sockets.get(oldSocket);
+				if(prev) prev.leave(room.roomName());
+			}
+
+			clearTimeout(existing && existing.graceTimer);
+			if(existing && existing.graceTimer) existing.graceTimer = null;
+
+			room.logLine(name + (reconnecting ? " reconnects" : " joins") + (wasSeated ? "" : " and takes a seat"), reconnecting ? "join" : "join");
+			room.sync();
+			done(ack, { ok: true });
+
+			if(room.status === "waiting") room.scheduleStart();
+		});
+
+		socket.on("leave", (payload, ack) => {
+			let s = me();
+			if(!s) return fail(socket, ack, "not-seated", "you are not at a table");
+
+			let room = lobby.get(s.tableName);
+			sessions.delete(s.id);
+			socket.leave(room ? room.roomName() : "");
+
+			if(room) room.standUp(s.id);
+			done(ack, { ok: true });
+		});
+
+		socket.on("sit", (payload, ack) => {
+			let s = me(),
+				room = s && lobby.get(s.tableName);
+			if(!room) return fail(socket, ack, "not-seated", "you are not at a table");
+
+			let seat = payload && Number.isInteger(payload.seat) ? payload.seat : NaN;
+			let result = room.swapSeats(s.id, seat);
+			if(!result.ok) return fail(socket, ack, result.code, result.message);
+			done(ack, { ok: true });
+		});
+
+		socket.on("start", (payload, ack) => {
+			let s = me(),
+				room = s && lobby.get(s.tableName);
+			if(!room) return fail(socket, ack, "not-seated", "you are not at a table");
+
+			if(room.status !== "waiting") return fail(socket, ack, "in-hand", "a hand is already in progress");
+			if(room.table.players.length < 2) return fail(socket, ack, "too-few", "at least two players are needed");
+
+			let dealer = room.dealer();
+			if(!dealer || dealer.id !== s.id) return fail(socket, ack, "not-dealer", "only the dealer can start a hand");
+
+			room.beginHand();
+			done(ack, { ok: true });
+		});
+
+		socket.on("action", (payload, ack) => {
+			let s = me(),
+				room = s && lobby.get(s.tableName);
+			if(!room) return fail(socket, ack, "not-seated", "you are not at a table");
+
+			let type = payload && str(payload.type, 10),
+				to = payload && typeof payload.to === "number" ? payload.to : undefined;
+
+			if(!type || !ACTIONS.includes(type)) return fail(socket, ack, "bad-action", "unknown action: " + type);
+			if(to !== undefined && (!isFinite(to) || to < 0)) return fail(socket, ack, "bad-payload", "raise amount must be a positive number");
+
+			let result = room.applyAction(s.id, type, to);
+			if(!result.ok) return fail(socket, ack, result.code, result.message);
+			done(ack, { ok: true });
+		});
+
+		socket.on("chat", (payload, ack) => {
+			let s = me(),
+				room = s && lobby.get(s.tableName);
+			if(!room) return fail(socket, ack, "not-seated", "you are not at a table");
+
+			let text = payload && str(payload.text, 200);
+			if(!text) return fail(socket, ack, "bad-payload", "text is required");
+
+			room.logLine(s.name + ": " + text, "chat");
+			done(ack, { ok: true });
+		});
+
+		socket.on("disconnect", () => {
+			let s = me();
+			if(!s) return;
+
+			sessions.disconnect(s);
+			let room = lobby.get(s.tableName);
+			if(!room) return;
+
+			room.sync(); // show the seat as disconnected
+
+			// hold the seat for a grace period, then stand the player up
+			clearTimeout(s.graceTimer);
+			s.graceTimer = setTimeout(() => {
+				s.graceTimer = null;
+				if(s.socketId) return; // reconnected in the meantime
+				let live = lobby.get(s.tableName);
+				sessions.delete(s.id);
+				if(live) live.standUp(s.id);
+			}, options.graceMs);
+			s.graceTimer.unref();
+		});
+
+		socket.on("error", e => {
+			console.log("[server] socket error: " + socket.id + ": " + e);
+		});
+	});
+}
+
+module.exports = { wire: wire };

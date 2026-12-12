@@ -27,7 +27,21 @@ a real test suite.
   Player gained `total`/`folded`/`allIn`. 60 tests: betting + pots unit tests, table
   integration tests, and 300-round simulations (all-call, escalate, shove, fold-out,
   random, heads-up) asserting chip conservation after every action.
-- [ ] Phase 3 — Server state machine + protocol
+- [x] **Phase 3 — Server state machine + protocol** (2026-12-11): relay-only root
+  `server.js` replaced by `server/`: `lobby.js` (named-table registry + room
+  lifecycle waiting → inhand → showdown → waiting, auto-start grace, per-turn
+  action timer with timeout check/fold, bounded event log, per-viewer sanitized
+  `state` snapshots — hole cards to their owner only, legal actions to the actor
+  only), `connection.js` (playerId-keyed sessions: deduped, reconnect resumes
+  the seat, disconnect grace period), `handlers.js` (protocol v1 — in:
+  `join`/`leave`/`sit`/`start`/`action`/`chat`, out: `state`/`event`/`error`,
+  every payload validated and acked; dealer-only `start`, in-turn-only actions,
+  all-in sugar, raise clamping). Engine: `Table.stand()` (mid-hand-safe leave —
+  street wagers become dead money, betting indices repaired), `lastPayouts`
+  recording, and betting now ignores card-less mid-hand joiners (they sit out
+  until the next hand). 8 socket-level integration tests (`test/protocol.test.js`);
+  73 tests, lint clean. The bundled phase-0 client still speaks the old
+  protocol until phase 4 rebuilds it.
 - [ ] Phase 4 — Client rebuild
 - [ ] Phase 5 — Quality pass
 
@@ -251,8 +265,8 @@ Each phase ends green (`npm test`, `npm run lint`) and leaves the app runnable.
 
 - ~~**Payout remainder rule**~~ — decided: exact sidepots, odd chips to the first
   winner left of the button (implemented in Phase 2).
-- **Table model** — single shared table (today) vs. lobby of named tables (engine
-  already supports many `Table`s; server registry is trivial).
+- ~~**Table model**~~ — decided: lobby of named tables (phase 3): the server keeps
+  a registry, `join` takes a table name, default "House Table".
 - **Raise granularity** — fixed limits vs. pot-size presets vs. free slider (client
   complexity). Engine supports free `raise-to` amounts.
 - **Blinds structure** — fixed (10/25) vs. per-table config vs. escalating.
