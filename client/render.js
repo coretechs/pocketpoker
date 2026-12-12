@@ -156,7 +156,7 @@ function renderLobby () {
 			players = el("span", "lobbyPlayers", t.players + (t.players === 1 ? " player" : " players")),
 			blinds = el("span", "lobbyBlinds", "blinds " + t.sb + "/" + t.bb),
 			status = el("span", "lobbyStatus", full ? "full" : t.status === "inhand" ? "in hand" : t.status),
-			joinBtn = el("button", null, "Join");
+			joinBtn = el("button", "btnQuiet", "Join");
 
 		joinBtn.onclick = () => enterTableFromLobby(t.name);
 		joinBtn.disabled = full;
@@ -351,7 +351,7 @@ function buildSeat () {
 		foot = el("div", "seatFoot"),
 		status = el("span", "seatStatus"),
 		cards = el("span", "seatCards"),
-		swap = el("button", "seatSwap", "⇄");
+		swap = el("button", "seatSwap btnQuiet", "⇄");
 
 	flag.hidden = true;
 	flag.title = "Dealer button";

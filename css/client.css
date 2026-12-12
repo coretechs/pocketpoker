@@ -50,6 +50,21 @@ p {
   font-style: italic;
 }
 
+/* utility buttons — the page's second tier, quieter than the poker-button
+   action row: the lobby's Join and the seats' swap live here */
+.btnQuiet {
+  padding: 0.05rem 0.5rem;
+  border-radius: 4px;
+  border: 1px solid var(--card-edge);
+  background-color: rgba(255, 255, 255, 0.1);
+  color: #e0e0e0;
+  cursor: pointer;
+}
+
+.btnQuiet:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
 /* the clocks: turn countdowns and the auto-start tick */
 .countdown {
   color: var(--accent);
@@ -259,10 +274,10 @@ p {
   min-width: 8.5rem;
   max-width: 11rem;
   padding: 0.2rem 0.5rem;
-  background-color: rgba(12, 18, 14, 0.78);      /* semi-transparent dark */
-  border: 1px solid rgba(255, 255, 255, 0.28);   /* subtle border */
+  background-color: var(--card-face);
+  border: 1px solid var(--card-edge);
   border-radius: 6px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--card-shadow);
   white-space: nowrap;
   transform: translate(-50%, -50%);
   pointer-events: auto;          /* the ring lets clicks through; seats don't */
@@ -336,7 +351,6 @@ p {
 .seatSwap {
   margin-left: auto;
   min-height: 1.4rem;
-  cursor: pointer;
 }
 
 /* the dealer button: a small cream disc pinned beside the dealer's seat,
@@ -410,11 +424,15 @@ p {
 }
 
 #playerBox {
-  background-color: #999999;
   display: block;
-  border-radius: 4px;
   min-width: 150px;
   padding: 0.4rem;
+  /* the seat's dark-card language: the flat grey read like a different app
+     against the felt, the seats, and the gold plaque */
+  background-color: var(--card-face);
+  border: 1px solid var(--card-edge);
+  border-radius: 6px;
+  box-shadow: var(--card-shadow);
 }
 
 /* the hole cards: the box's own row, a notch shorter than the board's */
@@ -540,7 +558,7 @@ p {
 #messages {
   height: 25vh;
   width: 100%;
-  overflow: hidden;
+  overflow-y: auto;        /* the log runs longer than the box: scroll it */
   background-color: #333333;
   display: block;
   border-radius: 4px;
