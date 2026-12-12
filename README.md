@@ -21,8 +21,9 @@ configurable per table; buy-ins are 1000 chips.
 The identity (`playerId`, name, table) lives in the browser's `localStorage`,
 so settled stacks survive restarts and follow the player across tabs. Two
 windows of the same browser therefore share one identity — the second
-connection replaces the first — so playing several seats on one machine wants
-separate browsers, profiles, or an incognito window.
+connection replaces the first, and the stepped-aside window returns to the
+lobby — so playing several seats on one machine wants separate browsers,
+profiles, or an incognito window.
 
 `/admin` (linked in the header) is the password-protected back office: the
 live roster of every seated player — players stood for busting stay listed,
@@ -149,7 +150,7 @@ the socket.io ack.
 | `not-dealer` / `too-few` / `in-hand` | `start` refusals |
 | `not-your-turn` / `no-hand` / `rejected` | `action` refusals (engine rejected the wager) |
 | `swap-failed` | `sit` could not complete the swap |
-| `replaced` | *(error event)* the same playerId connected from another socket |
+| `replaced` | *(error event)* the same playerId connected from another socket; the stepped-aside window returns to the lobby |
 | `bad-password` / `locked` / `not-admin` | admin protocol: wrong password, a lockout after repeated wrong passwords, or a socket that never signed in |
 | `not-found` | admin `setChips`/`stand`/`startTable`/`closeTable`: no such player or table |
 | `not-empty` | admin `closeTable`: the table still holds players |

@@ -41,7 +41,7 @@ admin back office and the first two backlog items, 2026-12-12.)
   Fold/All-in rules — that re-emits `join`, the plain re-seat; short of the
   big blind it's a hint spelling out the gap instead. An admin top-up
   syncs the view live (`setChips` → `sync`).
-- **141 tests, lint clean.** `npm test` (node --test), `npm run lint`,
+- **143 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
 - **Seat boxes (2026-12-12)**: the ring seats went from one-line bars to
   compact three-row boxes — identity (disc/pill/name), money (stack, street
@@ -90,6 +90,13 @@ admin back office and the first two backlog items, 2026-12-12.)
   `maxFails` (default 5) locks an address out for `lockMs` (default 30s,
   doubling with every failed round) — the `locked` ack spells out the
   seconds left; `start({ adminThrottle: { maxFails, lockMs } })` overrides.
+- **Two-windows polish (2026-12-12)**: the shared-identity flip side got its
+  due after a live run — a window pushed `replaced` steps back to the lobby
+  (clearing only its own view, never the stored identity the live window
+  owns) instead of freezing on a ghost seat whose actions all fail
+  `not-seated`; and a stand now always converges the stacks file — `standUp`
+  saves even when the value never changed since the join wrote the buy-in to
+  memory (the repro: join, grace-stand, file still `{}`).
 
 ## Gotchas worth remembering
 
@@ -128,9 +135,11 @@ These cost debugging time; don't "simplify" them away:
    `localStorage`** (`client/main.js`): it survives tabs, windows, and
    restarts, so the persisted stack in `stacks.json` is picked up anywhere.
    The flip side: two windows of one browser share the `playerId` — the
-   second join replaces the first socket ("replaced"), so multi-seat testing
-   wants separate browsers, profiles, or an incognito window. The admin
-   page's `adminPassword` deliberately stays in `sessionStorage`.
+   second join replaces the first socket, which is pushed `replaced` and
+   steps back to the lobby (a frozen ghost view would fail every action
+   "not-seated"). Multi-seat testing wants separate browsers, profiles, or
+   an incognito window. The admin page's `adminPassword` deliberately stays
+   in `sessionStorage`.
 8. **Standing cashes the player out**: `standUp` persists the leaver's chips
    as they leave — mid-hand, that is the table stack minus the wagers just
    turned into dead money. Without it a rejoin resumed the older settled
