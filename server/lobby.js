@@ -650,6 +650,77 @@ class Lobby {
 		return err("not-found", "no such player at any table");
 	}
 
+	// admin stand: a seated player leaves the table on the admin's word —
+	// standUp cashes them out and repairs the seats, mid-hand or not — and
+	// joins the stood list, the same as a busted stander, so the sit-down
+	// view and the re-seat work. A disconnected seat's grace lapses right
+	// here; a session without a seat (a lapsed spectator, a stood socket)
+	// is simply dropped.
+	stand (playerId) {
+		if(typeof playerId !== "string" || !playerId.trim()) return err("bad-payload", "playerId is required");
+
+		let id = playerId.trim();
+		for(let room of this.rooms.values()) {
+			let seat = room.seatOf(id);
+			if(seat < 0) continue;
+
+			let p = room.table.players[seat],
+				session = this.deps.sessions.get(id);
+			room.logLine("The admin stands " + p.name, "info");
+			room.standUp(id);
+			room.stood.push({ id: id, name: p.name, chips: p.chips });
+			if(room.stood.length > STOOD_KEEP) room.stood.shift();
+			if(session && !session.socketId) this.deps.sessions.delete(id);
+			return { ok: true, stood: true, name: p.name };
+		}
+
+		let s = this.deps.sessions.get(id);
+		if(s) {
+			this.deps.sessions.delete(id);
+			return { ok: true, dropped: true, name: s.name };
+		}
+		return err("not-found", "no such player at any table");
+	}
+
+	// admin force-start: the dealer's start intent without the dealer gate —
+	// the room's own checks (waiting status, two-player count, short stacks)
+	// all still apply
+	startTable (name) {
+		if(typeof name !== "string" || !name.trim()) return err("bad-payload", "name is required");
+
+		let room = this.get(name.trim());
+		if(!room) return err("not-found", "no such table");
+		if(room.status !== "waiting") return err("in-hand", "a hand is already in progress");
+		if(!room.beginHand()) return err("too-few", "at least two players are needed");
+		return { ok: true };
+	}
+
+	// admin close: an empty table goes away — its timers die with it, and the
+	// sessions bound to it (spectators, stood sockets) are dropped
+	closeTable (name) {
+		if(typeof name !== "string" || !name.trim()) return err("bad-payload", "name is required");
+
+		let room = this.get(name.trim());
+		if(!room) return err("not-found", "no such table");
+		if(room.table.players.length) return err("not-empty", room.table.players.length + " player(s) still seated");
+
+		for(let s of this.deps.sessions.list()) {
+			if(s.tableName === room.name) this.deps.sessions.delete(s.id);
+		}
+		this.remove(room);
+		return { ok: true };
+	}
+
+	// admin announcement: one line into every table's log, pushed to whoever
+	// is connected — seated, spectating, or stood
+	broadcast (text) {
+		if(typeof text !== "string" || !text.trim()) return err("bad-payload", "text is required");
+
+		let line = text.trim();
+		for(let room of this.rooms.values()) room.logLine("The admin announces: " + line, "info");
+		return { ok: true };
+	}
+
 	// push the table registry to every socket watching the lobby; the admin
 	// back office (deps.adminSync, wired by server.js) rides along
 	broadcastTables () {

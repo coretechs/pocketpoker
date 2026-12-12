@@ -15,7 +15,7 @@ const compress = require("compression"),
 	{ Lobby, DEFAULTS } = require("./lobby.js"),
 	{ StackStore } = require("./stacks.js"),
 	{ wire } = require("./handlers.js"),
-	{ wireAdmin } = require("./admin.js");
+	{ wireAdmin, DEFAULT_PASSWORD } = require("./admin.js");
 
 const ROOT = path.join(__dirname, "..");
 
@@ -49,8 +49,11 @@ function start ({ port = process.env.PORT || 8442, options = {}, stacksPath = pa
 		stacks = new StackStore(stacksPath),
 		lobby = new Lobby({ io: io, sessions: sessions, stacks: stacks, options: Object.assign({}, DEFAULTS, options) });
 
+	let adminPw = adminPassword || process.env.ADMIN_PASSWORD;
+	if(!adminPw) console.warn('[admin] ADMIN_PASSWORD is not set — the default "' + DEFAULT_PASSWORD + '" is in effect; set it for anything beyond localhost');
+
 	wire(io, lobby, sessions, lobby.deps.options);
-	let admin = wireAdmin(io, lobby, adminPassword || process.env.ADMIN_PASSWORD);
+	let admin = wireAdmin(io, lobby, sessions, adminPw);
 	lobby.deps.adminSync = admin.push;
 
 	return new Promise(resolve => {

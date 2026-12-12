@@ -83,7 +83,10 @@ function wire (io, lobby, sessions, options) {
 			}
 
 			clearTimeout(existing && existing.graceTimer);
-			if(existing && existing.graceTimer) existing.graceTimer = null;
+			if(existing) {
+				existing.graceTimer = null;
+				existing.graceEndsAt = null;
+			}
 
 			room.logLine(
 				spectator
@@ -185,6 +188,7 @@ function wire (io, lobby, sessions, options) {
 				if(live) live.standUp(s.id);
 				lobby.broadcastTables();
 			}, options.graceMs);
+			s.graceEndsAt = Date.now() + options.graceMs;
 			s.graceTimer.unref();
 		});
 

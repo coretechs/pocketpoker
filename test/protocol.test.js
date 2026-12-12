@@ -733,3 +733,127 @@ test("admin: the gate, the live roster, and chip overrides", async t => {
 	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: -5 });
 	assert.equal(ack.code, "bad-payload");
 });
+
+test("admin: stands, tables, broadcasts, sessions, and sign-out", async t => {
+	let srv = await boot({ startMs: 5000, turnMs: 5000 }, undefined, "s3cret");
+	let p0 = await makePlayer(srv, "p0", "Player0"),
+		p1 = await makePlayer(srv, "p1", "Player1");
+
+	let ack = await p0.join();
+	assert.equal(ack.ok, true);
+	await p0.seated();
+	ack = await p1.join();
+	assert.equal(ack.ok, true);
+	await p1.seated();
+
+	// the admin page's socket: it never joins a table, it just signs in
+	let admin = await makePlayer(srv, "admin", "AdminSocket");
+	t.after(() => shutdown(srv, [ p0, p1, admin ]));
+
+	ack = await admin.emit("adminLogin", { password: "s3cret" });
+	assert.equal(ack.ok, true);
+
+	// the registry: the room, its player count, and its blinds
+	ack = await admin.emit("adminTables", {});
+	assert.equal(ack.ok, true);
+	let house = ack.tables.find(x => x.name === "House Table");
+	assert.ok(house, "the table is on offer");
+	assert.equal(house.players, 2);
+	assert.equal(house.sb + "/" + house.bb, "10/25");
+
+	// the sessions: the two game sockets, bound and live, holding no grace.
+	// The admin socket itself never joined, so it holds no session
+	ack = await admin.emit("adminSessions", {});
+	assert.equal(ack.ok, true);
+	assert.deepEqual(ack.sessions.map(s => s.id).sort(), [ "p0", "p1" ]);
+	assert.ok(ack.sessions.every(s => s.connected && s.graceLeftMs === null));
+
+	// the announcement reaches the seated table's log, trimmed
+	ack = await admin.emit("adminBroadcast", { text: "  five more minutes  " });
+	assert.equal(ack.ok, true);
+	await sleep(30);
+	assert.ok(p0.events.some(e => /The admin announces: five more minutes/.test(e.text)), "the announcement is logged");
+
+	// the force-start: a hand runs without the dealer's intent
+	ack = await admin.emit("adminStartTable", { name: "House Table" });
+	assert.equal(ack.ok, true);
+	await p0.until(s => s.status === "inhand", "the hand runs");
+
+	// the close refusal: a table holding players stays
+	ack = await admin.emit("adminCloseTable", { name: "House Table" });
+	assert.equal(ack.code, "not-empty");
+
+	// a spectator opens a room of their own; closing the empty table drops
+	// the room and the sessions bound to it
+	let cat = await makePlayer(srv, "cat", "Cat");
+	t.after(() => cat.socket.disconnect());
+	ack = await cat.emit("join", { playerId: "cat", name: "Cat", tableName: "Ghost Table", spectator: true });
+	assert.equal(ack.ok, true);
+	await cat.until(x => x.table === "Ghost Table", "the watcher settles");
+
+	ack = await admin.emit("adminCloseTable", { name: "Ghost Table" });
+	assert.equal(ack.ok, true);
+	ack = await admin.emit("adminTables", {});
+	assert.equal(ack.tables.some(x => x.name === "Ghost Table"), false, "the empty table is gone");
+	ack = await admin.emit("adminSessions", {});
+	assert.equal(ack.sessions.some(x => x.id === "cat"), false, "the spectator's session went with the room");
+
+	// the admin stands p1 mid-hand: the seat's wagers turn to dead money, the
+	// stack cashes out, and the stander keeps their socket — the sit-down view
+	// arrives once the hand resolves and the room waits again
+	ack = await admin.emit("adminStand", { playerId: "p1" });
+	assert.deepEqual(ack, { ok: true, stood: true, name: "Player1" });
+	assert.ok(p1.events.some(e => /The admin stands Player1/.test(e.text)), "the stand is attributed");
+	let s = await p1.until(x => x.stood, "p1's sit-down view");
+	assert.equal(s.you, null, "no seat");
+	assert.equal(s.stood.canSit, true, "the cashed-out stack covers the big blind");
+
+	// the roster carries the stood entry
+	ack = await admin.emit("adminRoster", {});
+	assert.equal(ack.players.find(p => p.id === "p1").status, "stood");
+
+	// standing a seatless session drops it: the stander's socket goes with it
+	ack = await admin.emit("adminStand", { playerId: "p1" });
+	assert.equal(ack.ok, true);
+	assert.equal(ack.dropped, true);
+	ack = await admin.emit("adminSessions", {});
+	assert.equal(ack.sessions.some(x => x.id === "p1"), false, "the dropped session is gone");
+	assert.equal(ack.sessions.some(x => x.id === "p0"), true);
+
+	// a disconnected seat shows its grace countdown — and stands on demand:
+	// p0's stand empties the table, and the room goes away with it
+	p0.socket.disconnect();
+	let held = null;
+	for(let i = 0; i < 20 && !held; i++) {
+		await sleep(20);
+		ack = await admin.emit("adminSessions", {});
+		held = ack.sessions.find(x => x.id === "p0");
+	}
+	assert.ok(held && held.connected === false, "the seat reads as disconnected");
+	assert.ok(held.graceLeftMs > 0 && held.graceLeftMs <= 30000, "the grace countdown runs: " + held.graceLeftMs);
+
+	ack = await admin.emit("adminStand", { playerId: "p0" });
+	assert.equal(ack.ok, true);
+	assert.equal(ack.stood, true);
+
+	ack = await admin.emit("adminTables", {});
+	assert.equal(ack.tables.some(x => x.name === "House Table"), false, "the emptied table is removed");
+	ack = await admin.emit("adminSessions", {});
+	assert.equal(ack.sessions.some(x => x.id === "p0"), false, "the stood seat's session is dropped, grace and all");
+
+	// refusals
+	ack = await admin.emit("adminStand", { playerId: "nobody" });
+	assert.equal(ack.code, "not-found");
+	ack = await admin.emit("adminBroadcast", { text: "   " });
+	assert.equal(ack.code, "bad-payload");
+	ack = await admin.emit("adminStartTable", { name: "Nowhere" });
+	assert.equal(ack.code, "not-found");
+	ack = await admin.emit("adminCloseTable", {});
+	assert.equal(ack.code, "bad-payload");
+
+	// sign-out: the socket loses the gate
+	ack = await admin.emit("adminLogout", {});
+	assert.equal(ack.ok, true);
+	ack = await admin.emit("adminRoster", {});
+	assert.equal(ack.code, "not-admin");
+});

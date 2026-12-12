@@ -1,13 +1,15 @@
-// client/admin.js — the admin back office: password gate, live roster, chip
-// overrides.
+// client/admin.js — the admin back office: password gate, live roster with
+// chip overrides and stands, table management, the session view, and
+// announcements.
 //
 // A standalone page beside the game client: it signs one socket in with the
-// admin password, renders every seated player as a keyed row, and lets the
-// admin override a stack. The roster refreshes on server pushes, after every
-// override, and on a two-second poll — rows update in place so a number
-// input never loses focus or the admin's typed value.
+// admin password, then renders three keyed tables — players, tables,
+// sessions — and lets the admin override a stack, stand or drop a session,
+// start or close a table, and announce to every table. The views refresh on
+// server pushes, after every action, and on a two-second poll — rows update
+// in place so a number input never loses focus or the admin's typed value.
 
-// how often the roster re-polls while signed in, between server pushes. The
+// how often the views re-poll while signed in, between server pushes. The
 // export is also load-bearing: with no module syntax at all, Node parses a
 // .js in this typeless package as CommonJS, and the ?v= cache-bust the jsdom
 // tests re-import with would keep hitting one cached evaluation.
@@ -18,16 +20,23 @@ const DOM = {
 	login: document.getElementById("adminLogin"),
 	gateMsg: document.getElementById("gateMsg"),
 	gate: document.getElementById("gate"),
-	roster: document.getElementById("roster"),
-	body: document.getElementById("rosterBody"),
-	msg: document.getElementById("rosterMsg")
+	panel: document.getElementById("panel"),
+	adminMsg: document.getElementById("adminMsg"),
+	broadcastInput: document.getElementById("broadcastInput"),
+	broadcastSend: document.getElementById("broadcastSend"),
+	signOut: document.getElementById("signOut"),
+	rosterBody: document.getElementById("rosterBody"),
+	tablesBody: document.getElementById("tablesBody"),
+	sessionsBody: document.getElementById("sessionsBody")
 };
 
 const STATUS_TEXT = { waiting: "waiting", inhand: "in hand", showdown: "showdown", stood: "stood" };
 
 const socket = io(window.location.origin, { autoConnect: true });
 
-const rows = new Map(); // player id → row element refs
+const rows = new Map();          // roster: player id → row element refs
+const tableRows = new Map();     // tables: name → row element refs
+const sessionRows = new Map();   // sessions: id → row element refs
 
 socket.on("connect", () => {
 	// a stored password re-signs the fresh socket automatically
@@ -37,10 +46,11 @@ socket.on("connect", () => {
 
 socket.on("disconnect", () => {
 	// the server forgot this socket on the way out; the next connect re-signs
-	DOM.msg.textContent = "⚠ disconnected";
+	DOM.adminMsg.textContent = "⚠ disconnected";
 });
 
 socket.on("adminRoster", players => renderRoster(players));
+socket.on("adminTables", tables => renderTables(tables));
 
 socket.on("error", e => fail(e && e.message));
 
@@ -50,8 +60,19 @@ function emit (msg, payload) {
 
 function fail (message) {
 	// errors land wherever the reader is: the gate while signing in, the
-	// roster once signed in
-	(DOM.roster.hidden ? DOM.gateMsg : DOM.msg).textContent = "⚠ " + message;
+	// panel once signed in
+	(DOM.panel.hidden ? DOM.gateMsg : DOM.adminMsg).textContent = "⚠ " + message;
+}
+
+// an action's ack: ok → message, not-admin → the gate, anything else → a line
+function report (ack, okText) {
+	if(ack && ack.ok) {
+		DOM.adminMsg.textContent = okText;
+		return true;
+	}
+	if(ack && ack.code === "not-admin") showGate();
+	else fail(ack && ack.message);
+	return false;
 }
 
 async function signIn (pw) {
@@ -59,9 +80,11 @@ async function signIn (pw) {
 	if(ack && ack.ok) {
 		sessionStorage.setItem("adminPassword", pw);
 		DOM.gate.hidden = true;
-		DOM.roster.hidden = false;
+		DOM.panel.hidden = false;
 		DOM.gateMsg.textContent = "";
+		DOM.adminMsg.textContent = "";
 		renderRoster(ack.players || []);
+		refresh();
 	}
 	else {
 		sessionStorage.removeItem("adminPassword");
@@ -69,26 +92,73 @@ async function signIn (pw) {
 	}
 }
 
+// every view re-polls: pushes cover the roster and the registry, but the
+// sessions and the game's own chip movements land within a poll
 async function refresh () {
-	let ack = await emit("adminRoster", {});
-	if(ack && ack.ok) renderRoster(ack.players || []);
-	else if(ack && ack.code === "not-admin") showGate();
+	let [ roster, tables, sessions ] = await Promise.all([
+		emit("adminRoster", {}),
+		emit("adminTables", {}),
+		emit("adminSessions", {})
+	]);
+	// render only what came back: a missing field is no news, not an empty view
+	if(roster && roster.ok && roster.players) renderRoster(roster.players);
+	if(tables && tables.ok && tables.tables) renderTables(tables.tables);
+	if(sessions && sessions.ok && sessions.sessions) renderSessions(sessions.sessions);
+	if([ roster, tables, sessions ].some(a => a && a.code === "not-admin")) showGate();
 }
 
 function showGate () {
 	DOM.gate.hidden = false;
-	DOM.roster.hidden = true;
+	DOM.panel.hidden = true;
 	DOM.gateMsg.textContent = "⚠ session lost — sign in again";
 }
+
+function clearViews () {
+	rows.clear();
+	tableRows.clear();
+	sessionRows.clear();
+	DOM.rosterBody.innerHTML = "";
+	DOM.tablesBody.innerHTML = "";
+	DOM.sessionsBody.innerHTML = "";
+	DOM.adminMsg.innerHTML = "&nbsp;";
+	DOM.broadcastInput.value = "";
+}
+
+function signOut () {
+	emit("adminLogout", {}).then(ack => {
+		if(ack && ack.ok) {
+			sessionStorage.removeItem("adminPassword");
+			clearViews();
+			DOM.gate.hidden = false;
+			DOM.panel.hidden = true;
+			DOM.gateMsg.textContent = "";
+		}
+		else if(ack && ack.code === "not-admin") showGate();
+	});
+}
+
+// ---- the roster: players, chip overrides, stands ----
 
 function setChips (id, value) {
 	emit("adminSetChips", { playerId: id, chips: value }).then(ack => {
 		if(ack && ack.ok) {
 			let row = rows.get(id);
-			DOM.msg.textContent = (row ? row.name.textContent : id) + " set to " + ack.chips + " chips";
+			DOM.adminMsg.textContent = (row ? row.name.textContent : id) + " set to " + ack.chips + " chips";
 			refresh();
 		}
 		else if(ack && ack.code === "not-admin") showGate();
+		else fail(ack && ack.message);
+	});
+}
+
+function standUp (id) {
+	emit("adminStand", { playerId: id }).then(ack => {
+		if(ack && ack.ok) {
+			DOM.adminMsg.textContent = ack.stood ? ack.name + " stands" : ack.name + "'s session dropped";
+			refresh();
+		}
+		else if(ack && ack.code === "not-admin") showGate();
+		else fail(ack && ack.message);
 	});
 }
 
@@ -109,24 +179,31 @@ function buildRow () {
 	input.step = "1";
 	input.title = "New chip count (whole chips, 0 or more)";
 
-	let button = document.createElement("button");
-	button.textContent = "Set";
-	button.onclick = () => {
+	let set = document.createElement("button");
+	set.textContent = "Set";
+	set.onclick = () => {
 		let value = Number(input.value);
 		if(input.value === "" || !Number.isInteger(value) || value < 0) {
-			DOM.msg.textContent = "⚠ enter a whole number of chips, 0 or more";
+			DOM.adminMsg.textContent = "⚠ enter a whole number of chips, 0 or more";
 			return;
 		}
 		setChips(tr.dataset.playerId, value);
 		input.value = "";
 	};
-	input.onkeydown = e => { if(e.key === "Enter") button.click(); };
 
+	let stand = document.createElement("button");
+	stand.textContent = "Stand";
+	stand.title = "Stand the player up: the stack cashes out, mid-hand wagers become dead money";
+	stand.onclick = () => standUp(tr.dataset.playerId);
+
+	input.onkeydown = e => { if(e.key === "Enter") set.click(); };
+
+	buttonCell.classList.add("actions");
+	buttonCell.append(set, stand);
 	inputCell.append(input);
-	buttonCell.append(button);
 	tr.append(dot, name, table, status, chips, bet, inputCell, buttonCell);
 
-	return { tr: tr, dot: dot, name: name, table: table, status: status, chips: chips, bet: bet, input: input };
+	return { tr: tr, dot: dot, name: name, table: table, status: status, chips: chips, bet: bet, input: input, stand: stand };
 }
 
 function renderRoster (players) {
@@ -140,7 +217,7 @@ function renderRoster (players) {
 			row = buildRow();
 			row.tr.dataset.playerId = p.id;
 			rows.set(p.id, row);
-			DOM.body.append(row.tr);
+			DOM.rosterBody.append(row.tr);
 		}
 
 		// update in place: the number inputs keep focus and their typed values
@@ -153,6 +230,8 @@ function renderRoster (players) {
 		row.status.textContent = STATUS_TEXT[p.status] || p.status;
 		row.chips.textContent = p.chips;
 		row.bet.textContent = p.wager ? "bet " + p.wager : "";
+		// a stood player holds no seat to stand up
+		row.stand.hidden = p.status === "stood";
 	}
 
 	for(let [ id, row ] of rows) {
@@ -161,11 +240,150 @@ function renderRoster (players) {
 			rows.delete(id);
 		}
 	}
-
-	// the status line is event-driven: it waits until the next override,
-	// error, or empty table replaces it
-	if(!players.length) DOM.msg.textContent = "No players seated.";
 }
+
+// ---- the tables: registry, force-start, close ----
+
+function buildTableRow () {
+	let tr = document.createElement("tr"),
+		name = document.createElement("td"),
+		status = document.createElement("td"),
+		players = document.createElement("td"),
+		blinds = document.createElement("td"),
+		buttonCell = document.createElement("td");
+
+	let start = document.createElement("button");
+	start.textContent = "Start";
+	start.title = "Start a hand now — no dealer needed";
+	start.onclick = () => doTableAction("adminStartTable", tr.dataset.name, "Starting " + tr.dataset.name);
+
+	let close = document.createElement("button");
+	close.textContent = "Close";
+	close.title = "Close the table — it must hold no players";
+	close.onclick = () => doTableAction("adminCloseTable", tr.dataset.name, "Closed " + tr.dataset.name);
+
+	buttonCell.classList.add("actions");
+	buttonCell.append(start, close);
+	tr.append(name, status, players, blinds, buttonCell);
+
+	return { tr: tr, name: name, status: status, players: players, blinds: blinds, start: start, close: close };
+}
+
+function doTableAction (msg, name, okText) {
+	emit(msg, { name: name }).then(ack => {
+		if(report(ack, okText)) refresh();
+	});
+}
+
+function renderTables (tables) {
+	let seen = new Set();
+
+	for(let t of tables) {
+		seen.add(t.name);
+
+		let row = tableRows.get(t.name);
+		if(!row) {
+			row = buildTableRow();
+			row.tr.dataset.name = t.name;
+			tableRows.set(t.name, row);
+			DOM.tablesBody.append(row.tr);
+		}
+
+		row.name.textContent = t.name;
+		row.status.textContent = STATUS_TEXT[t.status] || t.status;
+		row.players.textContent = t.players;
+		row.blinds.textContent = t.sb + "/" + t.bb;
+		// the server re-validates; these are the same gates it applies
+		row.start.disabled = !(t.status === "waiting" && t.players >= 2);
+		row.close.disabled = t.players !== 0;
+	}
+
+	for(let [ name, row ] of tableRows) {
+		if(!seen.has(name)) {
+			row.tr.remove();
+			tableRows.delete(name);
+		}
+	}
+}
+
+// ---- the sessions: who is bound where, and the grace countdown ----
+
+// the held column: m:ss, rounded up to the second
+function formatHeld (ms) {
+	let total = Math.ceil(ms / 1000);
+	return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
+}
+
+function buildSessionRow () {
+	let tr = document.createElement("tr"),
+		dot = document.createElement("td"),
+		name = document.createElement("td"),
+		type = document.createElement("td"),
+		table = document.createElement("td"),
+		held = document.createElement("td"),
+		buttonCell = document.createElement("td");
+
+	let standNow = document.createElement("button");
+	standNow.textContent = "Stand now";
+	standNow.title = "End the session now — a seated player stands up, the grace lapses";
+	standNow.onclick = () => standUp(tr.dataset.sessionId);
+
+	buttonCell.classList.add("actions");
+	buttonCell.append(standNow);
+	tr.append(dot, name, type, table, held, buttonCell);
+
+	return { tr: tr, dot: dot, name: name, type: type, table: table, held: held, standNow: standNow };
+}
+
+function renderSessions (sessions) {
+	let seen = new Set();
+
+	for(let s of sessions) {
+		seen.add(s.id);
+
+		let row = sessionRows.get(s.id);
+		if(!row) {
+			row = buildSessionRow();
+			row.tr.dataset.sessionId = s.id;
+			sessionRows.set(s.id, row);
+			DOM.sessionsBody.append(row.tr);
+		}
+
+		row.dot.textContent = s.connected ? "●" : "○";
+		row.dot.className = s.connected ? "on" : "off";
+		row.dot.title = s.connected ? "connected" : "disconnected";
+		row.name.textContent = s.name;
+		row.type.textContent = s.type;
+		row.table.textContent = s.table;
+		row.held.textContent = s.graceLeftMs === null ? "—" : formatHeld(s.graceLeftMs);
+		// the button earns its place on a held seat: a player stands up, a
+		// lapsed spectator's session drops. A live socket is the roster's job.
+		row.standNow.hidden = s.connected || s.graceLeftMs === null;
+	}
+
+	for(let [ id, row ] of sessionRows) {
+		if(!seen.has(id)) {
+			row.tr.remove();
+			sessionRows.delete(id);
+		}
+	}
+}
+
+// ---- the toolbar: announcement, sign-out ----
+
+DOM.broadcastSend.onclick = () => {
+	let text = DOM.broadcastInput.value.trim();
+	if(!text) {
+		DOM.adminMsg.textContent = "⚠ nothing to announce";
+		return;
+	}
+	emit("adminBroadcast", { text: text }).then(ack => {
+		if(report(ack, "Announced: " + text)) DOM.broadcastInput.value = "";
+	});
+};
+DOM.broadcastInput.onkeydown = e => { if(e.key === "Enter") DOM.broadcastSend.click(); };
+
+DOM.signOut.onclick = () => signOut();
 
 DOM.login.onclick = () => {
 	let pw = DOM.password.value;
@@ -174,7 +392,7 @@ DOM.login.onclick = () => {
 };
 DOM.password.onkeydown = e => { if(e.key === "Enter") DOM.login.click(); };
 
-// keep the roster live between pushes: joins, leaves, and the game's own
+// keep the views live between pushes: joins, leaves, and the game's own
 // chip movements all land within a poll
 let poll = setInterval(refresh, POLL_MS);
 if(poll && poll.unref) poll.unref(); // jsdom tests: don't hold the loop open

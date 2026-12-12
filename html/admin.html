@@ -2,7 +2,7 @@
 <html>
 <head>
 <title>Pocket Poker — Admin</title>
-<meta name="description" content="Admin back office for Pocket Poker: the live player roster and chip overrides.">
+<meta name="description" content="Admin back office for Pocket Poker: the live player roster, chip overrides, table and session management.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="content-type" content="text/html; charset=UTF-8">
 <link href="/css/admin.css" rel="stylesheet">
@@ -23,14 +23,43 @@
 		<span id="gateMsg" class="msg"></span>
 	</div>
 </div>
-<div id="roster" hidden>
-	<table>
-		<thead>
-			<tr><th></th><th>Player</th><th>Table</th><th>Status</th><th>Chips</th><th>Bet</th><th>New chips</th><th></th></tr>
-		</thead>
-		<tbody id="rosterBody"></tbody>
-	</table>
-	<p id="rosterMsg" class="msg"></p>
+<div id="panel" hidden>
+	<div id="toolbar">
+		<input type="text" id="broadcastInput" maxlength="200" placeholder="Announce to every table…" />
+		<button id="broadcastSend">Announce</button>
+		<button id="signOut">Sign out</button>
+	</div>
+	<p id="adminMsg" class="msg">&nbsp;</p>
+
+	<section id="roster">
+		<h2>Players</h2>
+		<table>
+			<thead>
+				<tr><th></th><th>Player</th><th>Table</th><th>Status</th><th>Chips</th><th>Bet</th><th>New chips</th><th></th></tr>
+			</thead>
+			<tbody id="rosterBody"></tbody>
+		</table>
+	</section>
+
+	<section id="tables">
+		<h2>Tables</h2>
+		<table>
+			<thead>
+				<tr><th>Table</th><th>Status</th><th>Players</th><th>Blinds</th><th></th></tr>
+			</thead>
+			<tbody id="tablesBody"></tbody>
+		</table>
+	</section>
+
+	<section id="sessions">
+		<h2>Sessions</h2>
+		<table>
+			<thead>
+				<tr><th></th><th>Session</th><th>Type</th><th>Table</th><th>Held</th><th></th></tr>
+			</thead>
+			<tbody id="sessionsBody"></tbody>
+		</table>
+	</section>
 </div>
 </body>
 </html>

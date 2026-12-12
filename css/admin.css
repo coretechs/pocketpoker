@@ -80,13 +80,52 @@ td.off { color: #777777; }
 /* a stood player: the seat is gone until they re-seat, so the row dims */
 tr.stood td { opacity: 0.55; }
 
-td:nth-child(5) {                    /* chips */
+#rosterBody td:nth-child(5) {        /* chips */
   color: #99ff99;
   font-weight: bold;
 }
 
-td:nth-child(6) {                    /* street wager */
+#rosterBody td:nth-child(6) {        /* street wager */
   color: #ffdd44;
+}
+
+/* the held column of the sessions view: the grace countdown, in gold */
+#sessionsBody td:nth-child(5) {
+  color: #ffdd44;
+}
+
+/* the signed-in panel: toolbar, message line, and the three sections */
+#toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+#broadcastInput {
+  width: 22rem;
+}
+
+#adminMsg {
+  margin: 0.5rem 0;
+  min-height: 1.2em;
+}
+
+#panel h2 {
+  color: #aaaaaa;
+  font-size: 0.95rem;
+  font-weight: normal;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 1.1rem 0 0.3rem;
+}
+
+.actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+button:disabled {
+  opacity: 0.35;
 }
 
 .msg {
