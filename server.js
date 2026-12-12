@@ -2,18 +2,15 @@
 
 const 	compress = require("compression"),
 		socketio = require("socket.io"),
-		uglifyES = require("uglify-es"),
 		express = require("express"),
 		favicon = require("serve-favicon"),
 		poker = require("./poker"),
-		http = require("http"),
 		cors = require("cors"),
+		http = require("http"),
 		fs = require("fs"),
 		app = express();
 
-const   VERSION = JSON.parse(fs.readFileSync("package.json")).version,
-		INSTANCE = VERSION + "_" + Date.now(),
-		TABLES = {},
+const   TABLES = {},
 		SESSIONS = [];
 
 const 	server = http.createServer(app);
@@ -32,7 +29,6 @@ app.use(compress());
 
 app.locals.clientcss = fs.readFileSync(__dirname + "/css/client.css", "utf8");
 app.locals.clientjs = fs.readFileSync(__dirname + "/client/client.js", "utf8");
-//app.locals.clientjs = process.env.NODE_ENV !== "DEV" ? uglifyES.minify(app.locals.clientjs).code : app.locals.clientjs;
 
 app.get("/", (req, res) => {
 	res.sendFile(__dirname + "/html/index.html");
@@ -143,10 +139,6 @@ io.on("connection", socket => {
 
 	socket.on("error", error => {
 		console.log("socket error: " + socket.id + ": " + error);
-	});
-
-	socket.onAny((event, ...args) => {
-		console.log(event, args);
 	});
 });
 

@@ -256,7 +256,7 @@ socket.on("hand", hand => {
 });
 
 socket.on("cards", cards => {
-	APP.table.cards.concat(cards);
+	APP.table.cards = APP.table.cards.concat(cards);
 	renderCards(cards);
 });
 
@@ -270,10 +270,6 @@ socket.on("end hand", dealerName => {
 
 socket.on("disconnect", () => {
 	reset();
-});
-
-socket.onAny((event, ...args) => {
- 	//console.log(event, args);
 });
 
 init();
