@@ -11,11 +11,9 @@
   --status-grey: #aaaaaa;   /* de-emphasised status text */
   --felt: radial-gradient(ellipse at 50% 40%, #3a8f3f 0%, #256d2b 60%, #1a5320 100%);
   --gold-plate: linear-gradient(180deg, #ffe28a 0%, #f2b632 55%, #cf8f1e 100%);
-  --gold-rim: #4a3505;      /* the pot plaque's border; the Raise button's edge */
-  --gold-text: #3a2c08;     /* dark text on the gold face */
-  --green-face: linear-gradient(180deg, #67c96b 0%, #33993c 55%, #1f7028 100%);
-  --green-rim: #14501c;     /* Check and Sit down */
-  --green-text: #eeffee;
+  --gold-rim: #4a3505;      /* the pot plaque's border */
+  --gold-text: #3a2c08;     /* dark text on gold: the plaque, the Raise button */
+  --green-text: #eeffee;    /* Check and Sit down */
   /* the dark card language: seat boxes and the player box share it */
   --card-face: rgba(12, 18, 14, 0.78);
   --card-edge: rgba(255, 255, 255, 0.28);
