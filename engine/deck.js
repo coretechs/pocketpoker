@@ -1,5 +1,5 @@
 // engine/deck.js — pure deck utilities (no I/O, no state)
-const crypto = require("crypto");
+const crypto = require("node:crypto");
 
 const cards = [
 	"2H", "3H", "4H", "5H", "6H", "7H", "8H", "9H", "TH", "JH", "QH", "KH", "AH",
@@ -14,8 +14,7 @@ function shuffleDeck (deck, rng) {
 	let unshuffled = [...deck],
 		shuffled = [];
 
-	for(let i = unshuffled.length; i > 0; i--)
-	{
+	for(let i = unshuffled.length; i > 0; i--) {
 		let rand = rng ? rng.nextInt(i) : crypto.randomInt(i);
 		shuffled.push(unshuffled.splice(rand, 1)[0]);
 	}

@@ -1,3 +1,5 @@
+// test/table.test.js — table flow: blinds, deals, payouts, stands, seat swaps.
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const poker = require("../poker.js");

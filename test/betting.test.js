@@ -1,3 +1,5 @@
+// test/betting.test.js — the betting engine: turn order, min-raises, reopens.
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const poker = require("../poker.js");

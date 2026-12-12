@@ -1,6 +1,6 @@
 // engine/rng.js — RNG sources for shuffles, injectable for deterministic replays.
 // An RNG is a plain object exposing nextInt(max) -> integer in [0, max).
-const crypto = require("crypto");
+const crypto = require("node:crypto");
 
 // production default: node's crypto CSPRNG (unchanged behaviour)
 const cryptoRng = {

@@ -4,11 +4,7 @@
 // the lobby records settled stacks (between hands) and flushes them with a
 // synchronous write. A missing or corrupted file just starts empty.
 
-"use strict";
-
 const fs = require("node:fs");
-
-const START_CHIPS = 1000;
 
 function validStack (value) {
 	return typeof value === "number" && isFinite(value) && value >= 0;
@@ -31,7 +27,7 @@ class StackStore {
 		try {
 			raw = fs.readFileSync(this.filePath, "utf8");
 		}
-		catch(e) {
+		catch {
 			return; // no file yet: everyone starts fresh
 		}
 
@@ -39,7 +35,7 @@ class StackStore {
 		try {
 			data = JSON.parse(raw);
 		}
-		catch(e) {
+		catch {
 			return; // corrupted file: start empty, the next save rewrites it
 		}
 		if(!data || typeof data !== "object" || Array.isArray(data)) return;
@@ -73,4 +69,4 @@ class StackStore {
 	}
 }
 
-module.exports = { StackStore: StackStore, START_CHIPS: START_CHIPS };
+module.exports = { StackStore: StackStore };

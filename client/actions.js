@@ -66,10 +66,6 @@ export function backToLobby () {
 	});
 }
 
-export function listTables () {
-	return intent("listTables", {});
-}
-
 export function sit (seat) {
 	return intent("sit", { seat: seat });
 }

@@ -5,15 +5,13 @@
 // connection.js, and the protocol v1 handlers in handlers.js. Run directly to
 // serve, or `start()` from tests.
 
-"use strict";
-
 const compress = require("compression"),
 	socketio = require("socket.io"),
 	express = require("express"),
 	favicon = require("serve-favicon"),
 	cors = require("cors"),
-	http = require("http"),
-	path = require("path"),
+	http = require("node:http"),
+	path = require("node:path"),
 	{ Sessions } = require("./connection.js"),
 	{ Lobby, DEFAULTS } = require("./lobby.js"),
 	{ StackStore } = require("./stacks.js"),

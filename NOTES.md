@@ -1,14 +1,13 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-UI overhaul Phase 4a commit, `4c18dfb`, 2026-12-12.)
+codebase audit, 2026-12-12.)
 
 ## Where things stand
 
-- **All five refactoring phases are done** — see the status block in
-  `REFACTORING_PLAN.md`. Engine → betting/sidepots → server state machine +
-  protocol v1 → client rebuild → quality pass.
-- **Every Phase 5 extra and every open plan §7 decision has shipped** since
+- **All five refactoring phases are done**: engine → betting/sidepots →
+  server state machine + protocol v1 → client rebuild → quality pass.
+- **Every Phase 5 extra and every open design decision has shipped** since
   the quality pass: chip-stack persistence (`server/stacks.js`, a JSON file
   of settled stacks), spectator mode (`join` with `spectator: true`), the
   multi-table lobby UI, pot-fraction raise presets (½/¾ pot plus the free
@@ -22,6 +21,16 @@ UI overhaul Phase 4a commit, `4c18dfb`, 2026-12-12.)
   All-in) with hover/active/disabled states. Pure CSS; HTML/JS unchanged.
 - **120 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
+- **Dependency refresh + codebase audit (2026-12-12)**: eslint 8 → 10 with
+  the flat config (`eslint.config.mjs`, unused globals trimmed) and express
+  4 → 5, both green. Dead code swept: `Player.unsetWager`, the write-only
+  `Player.action` field, unused re-exports (`poker.js`'s `createRng`,
+  evaluator's `pointMap`/`straights`), `stacks.js`'s `START_CHIPS` (the
+  buy-in lives in `Player`'s constructor), the client's unused `listTables`
+  export, unused CSS (`.hover`, empty `#header`/`@media` rules, vendor-
+  prefixed keyframes), and legacy `.gitignore` entries. Style normalized:
+  `node:`-prefixed builtin requires everywhere, no stray `"use strict"`,
+  file-header comment on every source and test file.
 
 ## Gotchas worth remembering
 
@@ -65,24 +74,21 @@ These cost debugging time; don't "simplify" them away:
 
 ## Next-time candidates
 
-- **Replays / hand history**: the seeded RNG is the deterministic foundation
-  the plan always wanted, but nothing server-side uses it yet — rooms always
+- **Replays / hand history**: the seeded RNG is the deterministic foundation,
+  but nothing server-side uses it yet — rooms always
   deal from the crypto default, and there's no way to record or replay a
   hand. `Table { seed }` + a per-room seed would unlock it.
-- **Escalating blinds**: the last un-taken option from plan §7 — per-table
+- **Escalating blinds**: the last un-taken blinds option — per-table
   config shipped; escalating per round/level has not.
 - **Cross-tab identity**: moving `playerId`/`playerName` from
   `sessionStorage` to `localStorage` would make the persisted stacks work
   across tabs and browser restarts (see gotcha 7).
-- **Plan bookkeeping**: `REFACTORING_PLAN.md` status block stops at Phase 5
-  (85 tests) — all open §7 decisions are now closed. The status block itself
-  is worth a final refresh when convenient.
 - Housekeeping: `package.json` version bumped to 1.0.0 (all refactoring phases
   and UI overhaul Phases 1a–4a shipped). `serve-favicon` is a dep solely for one
   static file (fine, but could go if it ever bothers).
 - **UI overhaul Phase 5**: polish and responsiveness — mobile-friendly layout,
   color scheme refinement, animations for dealing/betting, accessibility.
-- **Outdated packages** (per `npm outdated`): eslint 8.57.1 → 10.17.0 (major,
-  config-breaking); express 4.22.3 → 5.3.0 (major, API changes). Neither is
-  urgent — both work fine at current versions — but worth noting before any
-  dependency refresh.
+- ~~**Outdated packages**~~ — done: eslint 10 (flat config) and express 5
+  are in `package.json`, tests and lint green. Watch express 5's API
+  changes (path-to-regexp v8: `*` routes need a name, e.g. `/*splat`) if
+  new routes are ever added.

@@ -1,3 +1,5 @@
+// test/evaluator.test.js — hand ranking units: rankHand, bestRank, getCombos.
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { rankHand, bestRank, getCombos, handRanks } = require("../poker.js");

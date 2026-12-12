@@ -34,11 +34,13 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   ├── deck.js            shuffle, draw
 │   ├── evaluator.js       7-choose-5 hand ranker
 │   ├── pots.js            side-pot builder from commitment totals
-│   └── betting.js         one street's betting round (turn order, actions)
+│   ├── betting.js         one street's betting round (turn order, actions)
+│   └── rng.js             RNG sources: crypto default, seeded mulberry32
 ├── server/
 │   ├── server.js          express + socket.io bootstrap, static serving
 │   ├── lobby.js           table registry, room lifecycle, timers, snapshots
 │   ├── connection.js      socket ↔ player sessions, reconnect, grace period
+│   ├── stacks.js          chip-stack persistence (flat JSON of settled stacks)
 │   └── handlers.js        protocol v1: validated handlers, one per message
 ├── client/
 │   ├── main.js            entry: identity, subscriptions, timer tick
@@ -49,8 +51,11 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   ├── evaluator.test.js  hand ranking units
 │   ├── betting.test.js    turn order, min-raises, short shoves units
 │   ├── pots.test.js       side-pot construction units
+│   ├── rng.test.js        seeded RNG determinism, deck shuffle
 │   ├── table.test.js      table flow, payouts, stands, seat swaps
 │   ├── lobby.test.js      lobby registry, per-room blinds, snapshots
+│   ├── stacks.test.js     chip-stack store edge cases
+│   ├── persistence.test.js stacks surviving server restarts, over sockets
 │   ├── simulation.test.js 300-round property sims (chip conservation, valid pots)
 │   ├── protocol.test.js   socket-level integration against a booted server
 │   └── client.test.js     client modules under jsdom
@@ -126,7 +131,8 @@ the socket.io ack.
 
 ## Room options
 
-`server/server.js` `DEFAULTS` (overridable via `start({ options })`):
-`turnMs` 30000, `startMs` 5000, `resultMs` 8000, `graceMs` 120000,
-`logKeep` 100, `snapshotLog` 30, `smallBlind` 10, `bigBlind` 25.
-Blinds can also be set per table: `lobby.getOrCreate(name, { smallBlind, bigBlind })`.
+`server/lobby.js` `DEFAULTS` (re-exported by `server/server.js`, overridable
+via `start({ options })`): `turnMs` 30000, `startMs` 5000, `resultMs` 8000,
+`graceMs` 120000, `logKeep` 100, `snapshotLog` 30, `smallBlind` 10,
+`bigBlind` 25. Blinds can also be set per table:
+`lobby.getOrCreate(name, { smallBlind, bigBlind })`.

@@ -1,3 +1,5 @@
+// poker.js — the game state machine: Table, Player, streets, blinds, payouts.
+
 const deck = require("./engine/deck.js"),
 	evaluator = require("./engine/evaluator.js"),
 	pots = require("./engine/pots.js"),
@@ -56,7 +58,6 @@ class Table {
 			this.players[i].hand = [];
 			this.players[i].folded = false;
 			this.players[i].allIn = false;
-			this.players[i].action = "";
 		}
 	}
 
@@ -357,8 +358,6 @@ class Player {
 		this.total = 0;		// chips committed this hand (all streets)
 		this.folded = false;
 		this.allIn = false;
-		this.action = "";
-		//actions: check, fold, call, raise, allin
 	}
 
 	setWager (amount) {
@@ -374,21 +373,8 @@ class Player {
 		if(this.chips === 0) {
 			log("ALL IN BABY!");
 			this.allIn = true;
-			this.action = "allin";
 		}
 		return true;
-	}
-
-	unsetWager () {
-		if(this.wager) {
-			log(this.name, " pulls back his wager of: ", this.wager);
-			this.chips += this.wager;
-			this.wager = 0;
-			if(this.chips > 0) {
-				this.allIn = false;
-				this.action = "";
-			}
-		}
 	}
 
 	bet (round, stage) {
@@ -415,6 +401,5 @@ module.exports = {
 	getCombos: evaluator.getCombos,
 	handRanks: evaluator.handRanks,
 	shuffleDeck: deck.shuffleDeck,
-	drawHand: deck.drawHand,
-	createRng: rng.createRng
+	drawHand: deck.drawHand
 };

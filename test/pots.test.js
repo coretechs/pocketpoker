@@ -1,3 +1,5 @@
+// test/pots.test.js — side-pot construction units.
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { buildPots } = require("../engine/pots.js");

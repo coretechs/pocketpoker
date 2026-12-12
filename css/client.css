@@ -34,9 +34,6 @@ button {
   min-height: 2rem;
 }
 
-#header {
-}
-
 #main {
   background: radial-gradient(ellipse at 50% 40%, #3a8f3f 0%, #256d2b 60%, #1a5320 100%);
   display: flex;
@@ -160,46 +157,13 @@ img[src$="b1fv.png"] {
   height: 100%;
 }
 
-.hover { 
-  cursor: pointer;
-  color: skyblue; 
-  font-weight: bold; 
-}
-
 /* Fade-in animation for images */
 .fade-in-image {
   animation: fadeIn 0.5s;
-  -webkit-animation: fadeIn 0.5s;
-  -moz-animation: fadeIn 0.5s;
-  -o-animation: fadeIn 0.5s;
-  -ms-animation: fadeIn 0.5s;
 }
 @keyframes fadeIn {
   0% {opacity:0;}
   100% {opacity:1;}
-}
-
-@-moz-keyframes fadeIn {
-  0% {opacity:0;}
-  100% {opacity:1;}
-}
-
-@-webkit-keyframes fadeIn {
-  0% {opacity:0;}
-  100% {opacity:1;}
-}
-
-@-o-keyframes fadeIn {
-  0% {opacity:0;}
-  100% {opacity:1;}
-}
-
-@-ms-keyframes fadeIn {
-  0% {opacity:0;}
-  100% {opacity:1;}
-}
-
-@media only screen and (max-width: 640px) {
 }
 
 /* --- rebuilt client (phase 4) --- */

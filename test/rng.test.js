@@ -1,3 +1,5 @@
+// test/rng.test.js — seeded RNG determinism and deck shuffle behaviour.
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const poker = require("../poker.js");

@@ -182,10 +182,8 @@ function getCombos (arr) {
 }
 
 module.exports = {
-	handRanks: handRanks,
-	pointMap: pointMap,
-	straights: straights,
 	rankHand: rankHand,
 	bestRank: bestRank,
-	getCombos: getCombos
+	getCombos: getCombos,
+	handRanks: handRanks
 };

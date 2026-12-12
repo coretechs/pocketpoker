@@ -1,6 +1,8 @@
+// test/simulation.test.js — 300-round property sims: chip conservation, valid pots.
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const crypto = require("crypto");
+const crypto = require("node:crypto");
 const poker = require("../poker.js");
 const { Table, Player } = poker;
 
