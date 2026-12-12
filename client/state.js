@@ -49,6 +49,19 @@ export function applyEvent (e) {
 }
 
 export function applyError (e) {
+	// the replaced push: another window of this browser — the stored
+	// identity is shared — took the seat. This window's view is a ghost:
+	// step back to the lobby so it cannot act on a seat it no longer holds.
+	// The stored identity stays untouched: the live window owns it now.
+	if(e && e.code === "replaced") {
+		applyEvent({ at: Date.now(), text: "⚠ another window took over this player — this window steps back to the lobby", kind: "error" });
+		STATE.snapshot = null;
+		STATE.tableName = "";
+		STATE.peek = false;
+		STATE.spectator = false;
+		notify();
+		return;
+	}
 	applyEvent({ at: Date.now(), text: "⚠ " + e.message, kind: "error" });
 }
 

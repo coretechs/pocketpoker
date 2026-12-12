@@ -118,6 +118,22 @@ test("state: snapshots, event dedupe, cap, errors, me(), clearSeat", async () =>
 	assert.equal(h.local.getItem("playerName"), null);
 });
 
+test("state: a replaced window steps back to the lobby", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.local.setItem("playerName", "You");
+	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
+
+	// the replaced push from the server: the ghost view clears…
+	h.applyError({ code: "replaced", message: "the player reconnected from another connection" });
+	assert.equal(h.S.snapshot, null);
+	assert.equal(h.S.tableName, "");
+	assert.match(h.S.log[h.S.log.length - 1].text, /steps back to the lobby/);
+
+	// …without touching the stored identity the live window owns
+	assert.equal(h.local.getItem("playerName"), "You");
+});
+
 test("header: join controls, join intent, chat, leave, reconnect hint", async () => {
 	let h = await harness();
 	reset(h.S);
