@@ -529,6 +529,7 @@ test("cards: opponent backs, showdown reveals, board, pot, own hand peek", async
 	let rows = [ ...h.$("playerList").children ];
 	assert.equal(rows[1].querySelectorAll(".seatCards img").length, 2);
 	assert.equal(rows[1].querySelector(".seatCards img").src.endsWith("images/b1fv.png"), true);
+	assert.ok(rows[1].querySelector(".seatCards img").className.includes("cardBack"), "the back carries its class");
 	assert.equal(rows[2].querySelectorAll(".seatCards img").length, 0);
 
 	// my cards start face-down and peek on click
@@ -554,6 +555,7 @@ test("cards: opponent backs, showdown reveals, board, pot, own hand peek", async
 	let shown = i => [ ...h.$("playerList").children[i].querySelectorAll(".seatCards img") ].map(x => x.src.split("/").pop());
 	assert.deepEqual(shown(0), [ "As.png", "Kd.png" ]);
 	assert.deepEqual(shown(1), [ "Ah.png", "Qh.png" ]);
+	assert.ok(!h.$("playerList").children[0].querySelector(".seatCards img").className.includes("cardBack"), "a revealed card is not a back");
 	assert.deepEqual(mine(), [ "As.png", "Kd.png" ], "my hand face-up at showdown");
 
 	// an empty pot hides
