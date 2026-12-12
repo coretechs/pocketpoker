@@ -151,9 +151,10 @@ SVG card swap, 2026-12-12.)
   notpeter/Vector-Playing-Cards (public domain / WTFPL), its `10X` files
   renamed `TX` to match the engine's card codes; the back is "Card back 01"
   by David Bellot (LGPL, via Wikimedia Commons) from the same classic
-  vector-playing-cards lineage — red field, white frame and lattice, and its
-  167.08:242.67 viewBox matches the faces', so backs and faces fill the same
-  boxes (its red was recolored `#fb0f0c` → `#df0000` to match the faces).
+  vector-playing-cards lineage — white frame and lattice over a dark-blue
+  field (its red recolored to `#1a3a80`, the app's own card-back blue), and
+  its 167.08:242.67 viewBox matches the faces', so backs and faces fill the
+  same boxes.
   `cardImg()` serves `.svg`, and the fixed-height card boxes were retuned to
   the new ratio: board cards 92 → 90px wide, hole cards 142 → 132px, the tiny-card
   heights up a few px (the old "Bigger hole cards" 142px entry above is
