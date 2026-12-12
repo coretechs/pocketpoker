@@ -42,6 +42,10 @@ button {
   width: 100%;
   margin-top: 0.1rem;
   padding: 4rem 8rem;
+  position: relative;            /* anchor for the corner-parked pot plaque */
+  /* border-box so the 8rem side padding sits inside width:100% — content-box
+     pushed the felt ~15rem past the viewport, hiding its right corner */
+  box-sizing: border-box;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55),
     inset 0 2px 12px rgba(255, 255, 255, 0.08);
 }
@@ -178,8 +182,16 @@ img[src$="b1fv.png"] {
 }
 
 /* the pot: a chip-like plaque — gold/amber gradient, dark border and a
-   pill shape, so it reads as the stack of chips in the middle of the felt */
+   pill shape, so it reads as the stack of chips. Parked in the lower-right
+   corner of the table area (out of the card row's way): absolute against
+   #main, clear of the board cards, the seat ring slots and the player box.
+   The height override undoes .column's height:100%, which would otherwise
+   resolve against the absolutely-positioned containing block. */
 #pot {
+  position: absolute;
+  right: 1rem;
+  bottom: 0.5rem;
+  height: auto;
   padding: 0.15rem 0.8rem;
   border-radius: 1rem;
   font-size: 0.9rem;
