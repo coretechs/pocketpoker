@@ -1,0 +1,252 @@
+# Pocket Poker — Refactoring Plan
+
+Goal: turn the partially-built prototype into a **high-quality, server-authoritative,
+multiplayer Texas Hold'em game** over WebSockets, with real betting, real pots, and
+a real test suite.
+
+## Status
+
+- [x] **Phase 0 — Baseline & guardrails** (2026-12-11): `npm test` runs `node --test test/`
+  (38 tests), `npm run lint` wired (eslint, 0 errors/warnings), dead deps removed
+  (`request`, `config`, `uglify-es`), `cors` declared, `VERSION`/`INSTANCE`/`onAny`
+  logging removed, `test.js` scratch script deleted (superseded by `test/simulation.test.js`).
+- [x] **Phase 1 — Engine fixes** (2026-12-11): pure modules extracted to
+  `engine/deck.js` + `engine/evaluator.js` (re-exported from `poker.js` for
+  compatibility). Bugs #1–#7, #10 fixed with regression tests; chip-conservation
+  property tests over 300-round simulations (all-call, 3x-escalation, pre-flop
+  fold-outs, random bot, all-ins, heads-up). `bets()` now accepts an injectable
+  `wagerFn` (random bot retained as default until Phase 2 replaces it). Remaining
+  from Phase 1 list: exact sidepots + remainder rule → decided: exact sidepots via
+  `engine/pots.js` in Phase 2; odd chip to first winner left of the button.
+- [ ] Phase 2 — Betting engine
+- [ ] Phase 3 — Server state machine + protocol
+- [ ] Phase 4 — Client rebuild
+- [ ] Phase 5 — Quality pass
+
+---
+
+## 1. Current State
+
+| File | Lines | Role | Health |
+|---|---|---|---|
+| `poker.js` | 614 | Game engine: `Table`, `Player`, deck, hand evaluator | Partially built; several confirmed bugs; some dead code |
+| `server.js` | 211 | Socket.io relay: forwards dealer-driven events between sockets | Mostly relaying; almost no game logic, validation, or state |
+| `client/client.js` | 280 | Imperative DOM UI, nested-callback dealer buttons | Works for the happy path only; Fold is the only action |
+| `html/index.html` | 59 | Static page | Pot display commented out; no seat/board layout |
+| `test.js` | 182 | Ad-hoc simulation script (10k random rounds), mostly commented-out probes | Not a test suite; no assertions; not wired to `npm test` |
+| `package.json` | — | Deps + broken `test` script | Dead deps; `cors` required but not declared |
+
+### How the game works today
+- One socket becomes "dealer" client-side and emits `deal` / `flop` / `turn` / `river` /
+  `result` / `end hand`. **Any** connected socket can emit these — there is no
+  authorization; the server blindly applies them to whatever table that connection last
+  joined (per-connection closure vars `p` and `t`).
+- `Table.blinds()`, `Table.bets()`, `Table.payouts()`, and `Table.checkEnd()` are
+  **never called by the server at all**. Only `test.js` exercises them.
+- The only player action wired end-to-end is **Fold**. There is no check / call / raise /
+  all-in anywhere: `validActions()` is dead, `createPlayerButtons()` builds a single Fold
+  button, and the server's only action handler is `socket.on("fold")`.
+- Because `bets()`/`payouts()` never run server-side, **chips and pots are decorative** —
+  a player's chips never change during a real session.
+
+---
+
+## 2. Confirmed Bugs (from analysis, reproduced 2026-12-11)
+
+### Engine (`poker.js`)
+1. **Crash: hand ends before the flop.** If everyone folds pre-flop, the surviving
+   player has 2 hole cards and `this.cards` is empty. `getCombos` returns `[]`,
+   `bestRank` yields `undefined`, and `result()` throws
+   (`TypeError: Cannot read properties of undefined`) at `bestRank` line ~562.
+   This is the *most common* hand ending in real poker.
+2. **Winner-index misalignment.** `result()` skips players with empty hands when
+   building `this.best`, but `payouts()` and the winner-name lookup index
+   `this.players[this.winner[1][j]]`. Any skipped player shifts every index — wrong
+   winner gets the chips (and the name).
+3. **`blinds()` posts to the wrong players.** `(button + len - 2) % len` places
+   SB at button−2 and BB at button−1. Correct is button+1 / button+2 (mod len).
+   Only coincidentally right for 2–3 player tables.
+4. **`validActions()`** sets the *strings* `"false"` instead of booleans, and disables
+   `check` when `wager === potMin` (`<=` should be `<` — a matched player can check).
+5. **`leave()` doesn't shift the button.** When a non-dealer *before* the button
+   leaves, `this.button` keeps its stale index and points at the wrong player.
+6. **`switchSeats()` with an unknown id** (`findIndex` → −1) writes `players[-1]`,
+   silently dropping a real player from the array.
+7. **`payouts()` only pays when `stage === 4`.** If a round ended earlier, the pot is
+   never awarded and the next `reset()` discards it (chips destroyed).
+8. **Sidepots are fake.** `this.sidepot` is written but never read; `payouts()` splits
+   the entire pot among winners, so an all-in for less than the pot can win chips
+   they never contributed.
+9. **`bets()` is bot/testing code living in the engine**: `crypto.randomInt(0, 3)`
+   makes players fold for free ~⅓ of the time (marked "TESTING" but live).
+10. Minor: `nextRound()` → `% 0` = `NaN` button when the table empties; `blinds()`
+    calls `leave()` for short-stacked players and then continues with **no blinds
+    posted**; typo `"forefeited"`; `rankHand` kicker comparison is sum-based
+    (approximate tiebreakers).
+
+### Server (`server.js`)
+11. **No authorization**: any socket can drive `deal`/`flop`/`result`/`end hand` for
+    any table; `fold` is applied to whichever player last joined that connection.
+12. **`SESSIONS` grows without bound** — duplicates on reconnect, entries removed only
+    on explicit leave; `switch seat` does `SESSIONS.find(...).id` unguarded (crashes
+    on unknown name).
+13. **`updatePlayerList` emits globally** (`io.emit`) — every table sees every other
+    table's roster.
+14. `socket.onAny` logs every event at info level (noise); `require("cors")` is not in
+    `package.json`; dead deps: `request`, `config`, `uglify-es`, `serve-favicon`.
+
+### Client (`client.js`)
+15. `socket.on("cards")`: `APP.table.cards.concat(cards)` — result discarded (bug).
+16. Message rendering uses `innerHTML` — player names are an **XSS vector**.
+17. Dealer buttons are a nested-callback pyramid; state lives in the DOM, not a model.
+18. No pot display, no per-seat chip/bet display, no action UI beyond Fold.
+19. `e.keyCode` (deprecated), `window.msCrypto` fallback, commented-out cookie code.
+
+---
+
+## 3. Dead / Garbage Code Inventory
+
+Delete or rebuild (verify each against git history before removing):
+
+- `poker.js`: `validActions`, `Player.check`, `Player.action` state machine (only
+  `"allin"` ever set), `this.sidepot`, `this.chips` fractional carry-over + the
+  `"forefeited"` pot entry, `checkEnd`, the `bets()` random-wager block,
+  `handRanks` "Fold" entry duplication, large commented-out `console.log` blocks.
+- `server.js`: commented `init` timer, commented `NODE_ENV` minify line, `onAny` logger,
+  duplicate `leave`/`disconnect` bodies.
+- `client.js`: `showCards` peek toggle (no cost/meaning), cookie helpers, `onAny`,
+  `pad`/timestamp helpers fold into a logger module.
+- `html/index.html`: commented-out `#pot` div.
+- `test.js`: ~130 lines of commented-out probes → becomes real tests.
+- `package.json`: `request`, `config`, `uglify-es`, `serve-favicon` (unused or
+  replaceable); declare `cors`; add `devDependencies` for test/lint tooling.
+
+---
+
+## 4. Target Architecture
+
+```
+├── engine/                 # pure, zero-dependency, fully tested
+│   ├── deck.js             #   shuffle, draw, burn
+│   ├── evaluator.js        #   7-choose-5 ranker (pure fns, exported)
+│   ├── pots.js             #   side-pot builder from wager ladder
+│   ├── betting.js          #   betting round state machine (turn order, actions)
+│   └── table.js            #   game state machine + chip conservation invariant
+├── server/
+│   ├── server.js           #   express + socket.io bootstrap, static serving
+│   ├── lobby.js            #   table registry, create/join/leave
+│   ├── connection.js       #   socket ↔ player binding, auth, reconnection
+│   └── handlers.js         #   validated event handlers (one per protocol msg)
+├── client/
+│   ├── state.js            #   single mutable state snapshot from server events
+│   ├── render.js           #   render(state) — pure DOM diffing, no logic
+│   └── actions.js          #   user intents → socket.emit
+└── test/
+    ├── evaluator.test.js
+    ├── betting.test.js
+    ├── table.test.js       #   incl. chip-conservation property tests
+    └── protocol.test.js    #   server integration via socket.io-client
+```
+
+Design rules:
+- **Server-authoritative.** The engine owns all state; clients render snapshots and
+  emit *intents* (`action`, `sit`, `stand`). No client ever advances the game directly.
+- **One event bus per table**, full-state sync: after every transition the server emits
+  a sanitized `state` payload (each player's hole cards revealed only to its owner).
+  Clients stop incrementally patching (`"cards"`, `"hand"`, `"winner"` events merge away).
+- **Engine is pure JS, no I/O** — deterministic given a seeded RNG, so every bug above
+  is unit-testable and every hand replayable.
+
+---
+
+## 5. Phased Plan
+
+### Phase 0 — Baseline & guardrails (½ day)
+- Add `npm test` (node:test), `npm run lint` (eslint), wire into a tiny CI script.
+- Characterization tests: pin *current* engine behavior (including the bugs) so the
+  refactor is provably behavior-preserving where intended.
+- Fix packaging: declare `cors`, drop dead deps, replace `test.js` script.
+
+### Phase 1 — Fix the engine (1–2 days)
+- Extract pure modules (`deck`, `evaluator`) from `poker.js`; export
+  `rankHand` / `bestRank` / `getCombos` for testing.
+- Fix bugs #1–#10 above, each with a regression test:
+  - pre-flop fold-out showdown path,
+  - winner indices → store player *references* (or ids) in `best`/`winner`, never
+    positional indices,
+  - blind positions, `validActions` types + check logic, button shift on `leave`,
+    `switchSeats` guards,
+  - delete `bets()` random-bot code (moved to Phase 2 betting engine),
+  - chip-conservation **invariant test**: `Σ player.chips + Σ pot + carried === Σ buy-ins`
+    after every transition, over thousands of seeded random rounds.
+- Decide payout model: exact sidepots (recommended) and the fractional-chip remainder
+  rule (e.g. odd chip to first winner left of button).
+
+### Phase 2 — Betting engine (2–3 days)
+- Real betting state machine in `engine/betting.js`:
+  - turn order (preflop starts left of BB, postflop left of BB... standard rules,
+    heads-up rules included),
+  - actions: `fold | check | call | raise-to | all-in`, with legal-action generation
+    (replacing `validActions`),
+  - min-raise rules, acted-once-around detection, break when
+    `playersRemaining ≤ 1` or all remaining are all-in and matched,
+  - side-pot construction from the wager ladder (`engine/pots.js`),
+  - showdown: award each pot independently; folded players excluded.
+- Street advancement (`deal → flop → turn → river → showdown → payout`) driven by
+  the engine, not by dealer clicks.
+
+### Phase 3 — Server: state machine + protocol (2–3 days)
+- Table lifecycle: `waiting (≥2 seated) → hand in progress → payout → waiting`.
+  Auto-start when enough players seated; auto-advance streets after all acted.
+- Session model: stable `playerId` (already in client `sessionStorage`), reconnect
+  resumes seat; `SESSIONS` deduped and bounded; per-table rooms (fix global emit).
+- Authorization: only the dealer (or timeout fallback) may start/end hands; only the
+  in-turn player's actions apply; every handler validates payload.
+- Protocol v1 (JSON, versioned):
+  - client→server: `join`, `leave`, `sit`, `action`, `chat?`
+  - server→client: `state` (sanitized snapshot), `event` (log lines: wins, shows),
+    `error`
+- Action timer (e.g. 30s → check/fold) so disconnected players don't stall tables.
+- Replace `test.js` simulation with seeded engine replays + a socket.io-client
+  integration test (two fake clients play a full hand).
+
+### Phase 4 — Client rebuild (2–3 days)
+- `state.js` holds the latest snapshot; `render(state)` redraws seats, board, pot,
+  chips, and the acting player's legal action buttons (fold/check/call/raise slider).
+- Remove dealer-button pyramid: the dealer gets a "start hand" control only while
+  waiting; everything else is server-driven.
+- Fix XSS (`textContent`), show pots per seat, reveal hole cards on showdown,
+  message log with severities.
+- Keep vanilla JS + socket.io (no framework) unless scope grows; CSS stays.
+
+### Phase 5 — Quality pass (1 day)
+- Property/fuzz test: N seeded rounds × random actions, assert chip conservation,
+  no crashes, valid winner in every pot.
+- Docs: `README.md` (architecture, protocol table, how to run/test).
+- Lint clean, dead-code sweep against §3, remove `onAny` logging or gate behind
+  `DEBUG` env var.
+- Optional: persistence (chip stacks across reconnects), spectator mode, multiple
+  tables in the lobby UI.
+
+---
+
+## 6. Suggested Order of Attack (single-developer quick track)
+
+1. Phase 0 + Phase 1 together (tests first, then fixes) — the engine becomes trustworthy.
+2. Phase 2 betting engine with unit tests per rule (turn order, sidepots, showdown).
+3. Phase 3 protocol + state machine; delete relay-only server code as handlers replace it.
+4. Phase 4 client; Phase 5 polish.
+
+Each phase ends green (`npm test`, `npm run lint`) and leaves the app runnable.
+
+## 7. Open Decisions
+
+- **Payout remainder rule** — odd chip to first winner left of the button (standard) vs.
+  keep current accumulate-in-`this.chips` carry-over.
+- **Table model** — single shared table (today) vs. lobby of named tables (engine
+  already supports many `Table`s; server registry is trivial).
+- **Raise granularity** — fixed limits vs. pot-size presets vs. free slider (client
+  complexity).
+- **Blinds structure** — fixed (10/25) vs. per-table config vs. escalating.
+- **Heads-up specifics** — the current `blinds()` special-case suggests heads-up was
+  planned; confirm it's in scope for Phase 2.
