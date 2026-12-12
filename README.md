@@ -102,7 +102,7 @@ the socket.io ack.
 | `joinLobby` | `{}`                           | asks for the table registry; aliased by `listTables` |
 | `listTables` | `{}`                          | same registry request: `{ ok, tables }` |
 | `join`    | `{ playerId, name, tableName?, spectator? }` | seats (or resumes) the player; `spectator: true` joins as a watcher with no seat; default table "House Table"; joining an unknown table name opens it |
-| `leave`   | `{}`                             | stands the player; mid-hand wagers become dead money |
+| `leave`   | `{}`                             | stands the player and records their cash-out stack; mid-hand wagers become dead money |
 | `sit`     | `{ seat }`                       | swaps seats with another player, between hands only |
 | `start`   | `{}`                             | dealer-only; starts the hand now |
 | `action`  | `{ type, to? }`                  | `type`: fold/check/call/raise/allin; `to`: raise target (total wager) |

@@ -49,7 +49,15 @@ function wire (io, lobby, sessions, options) {
 			let existing = sessions.get(playerId),
 				room = lobby.getOrCreate(tableName);
 
-			// moving tables: free the old seat first (a no-op for spectators)
+			// a name clash at the new table refuses the join before anything
+			// is freed: the old seat must survive a failed join
+			if(!spectator && room.table.players.some(p => p.id !== playerId && p.name === name)) {
+				return fail(socket, ack, "name-taken", "another player already sits under that name");
+			}
+
+			// moving tables: free the old seat first (a no-op for spectators).
+			// This also persists the cash-out stack, so the seat at the new
+			// table picks the leaver's real chips up from the store
 			if(existing && existing.tableName && existing.tableName !== tableName) {
 				let old = lobby.get(existing.tableName);
 				if(old) old.standUp(playerId);
@@ -124,7 +132,8 @@ function wire (io, lobby, sessions, options) {
 			let dealer = room.dealer();
 			if(!dealer || dealer.id !== s.id) return fail(socket, ack, "not-dealer", "only the dealer can start a hand");
 
-			room.beginHand();
+			// beginHand also stands short stacks; the hand may still be too small
+			if(!room.beginHand()) return fail(socket, ack, "too-few", "at least two players are needed");
 			done(ack, { ok: true });
 		});
 

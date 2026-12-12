@@ -165,3 +165,83 @@ test("lobby: sync delivers snapshots to spectator sockets", () => {
 	assert.equal(sent.has("sock-a"), true);
 	assert.equal(sent.has("sock-b"), true);
 });
+
+test("lobby: a busted rejoiner is stood instead of dealing a one-player hand", () => {
+	let stacks = new Map([ [ "a", 0 ], [ "b", 1000 ] ]);
+	let lobby = new Lobby({
+		io: fakeIo(),
+		sessions: new Sessions(),
+		stacks: { get: id => stacks.get(id), set: ( id, v ) => stacks.set( id, v ), save: () => {} },
+		options: Object.assign({}, DEFAULTS)
+	});
+
+	// the leave → rejoin scenario: the last stand-up empties and removes the
+	// room, and the rejoin rebuilds it from the persisted stacks — one busted
+	let room = lobby.getOrCreate("House Table");
+	room.joinPlayer("a", "Ann");
+	room.joinPlayer("b", "Bob");
+	room.standUp("a");
+	room.standUp("b");
+	assert.equal(lobby.get("House Table"), undefined, "the emptied room is removed");
+
+	room = lobby.getOrCreate("House Table");
+	room.joinPlayer("a", "Ann");
+	room.joinPlayer("b", "Bob");
+
+	// beginHand stands the short stack before the two-player check instead of
+	// letting blinds() evict mid-start and deal Bob a hand of one
+	assert.equal(room.beginHand(), false, "one solvent player is not a hand");
+	assert.equal(room.status, "waiting");
+	assert.equal(room.table.players.length, 1);
+	assert.equal(room.table.players[0].id, "b");
+	assert.equal(room.table.betting, null, "nothing was dealt");
+	assert.ok(room.log.some(l => /Ann is out of chips and stands/.test(l.text)), "the stand is logged");
+
+	// a real second player still gets a hand
+	room.joinPlayer("c", "Cy");
+	assert.equal(room.beginHand(), true);
+	assert.equal(room.status, "inhand");
+	assert.equal(room.table.players.length, 2);
+});
+
+test("lobby: a mid-hand leaver's cash-out stack is what the rejoin resumes", () => {
+	let saved = new Map();
+	let stacks = {
+		get: id => saved.get(id),
+		set: ( id, v ) => { saved.set( id, v ); return true; },
+		save: () => {}
+	};
+	let lobby = new Lobby({ io: fakeIo(), sessions: new Sessions(), stacks: stacks, options: Object.assign({}, DEFAULTS) });
+
+	let room = lobby.getOrCreate("House Table");
+	room.joinPlayer("p", "P");       // the 1000 buy-in persists at the seat
+	room.joinPlayer("q", "Q");
+	room.beginHand();                // heads-up: p (the button) posts the SB
+	room.applyAction("p", "call");   // p completes to the BB: 25 committed
+
+	// p leaves mid-hand: the 25 wagers turn into dead money, the hand ends
+	room.standUp("p");
+	assert.equal(room.status, "showdown");
+	assert.equal(room.table.getPlayer("p"), undefined, "p is off the table");
+	assert.equal(saved.get("p"), 975, "the cash-out stack is recorded, not the stale 1000");
+
+	// q takes the pot including the dead money: the table conserves its chips
+	assert.equal(room.table.getPlayer("q").chips, 1025);
+	assert.equal(saved.get("p") + saved.get("q"), 2000, "chips conserved");
+
+	// the rejoin resumes the cashed-out chips — nothing is minted
+	room.joinPlayer("p", "P");
+	assert.equal(room.table.getPlayer("p").chips, 975, "the rejoin resumes the cash-out stack");
+});
+
+test("lobby: a seated player cannot rename onto another name", () => {
+	let room = fakeLobby().getOrCreate("House Table");
+	room.joinPlayer("a", "Ann");
+	room.joinPlayer("b", "Bob");
+
+	assert.equal(room.joinPlayer("a", "Bob"), null, "the clash is refused");
+	assert.equal(room.table.getPlayer("a").name, "Ann", "the seat keeps its name");
+
+	assert.ok(room.joinPlayer("a", "Alice"), "a free name renames fine");
+	assert.equal(room.table.getPlayer("a").name, "Alice");
+});

@@ -20,10 +20,10 @@ const stacksDir = fs.mkdtempSync(path.join(os.tmpdir(), "pokerpoker-protocol-"))
 let bootCount = 0;
 test.after(() => fs.rmSync(stacksDir, { recursive: true, force: true }));
 
-async function boot (options) {
+async function boot (options, stacksPath) {
 	return start({
 		port: 0,
-		stacksPath: path.join(stacksDir, "stacks-" + (++bootCount) + ".json"),
+		stacksPath: stacksPath || path.join(stacksDir, "stacks-" + (++bootCount) + ".json"),
 		options: Object.assign({ turnMs: 2000, startMs: 60, resultMs: 120, graceMs: 30000 }, options)
 	});
 }
@@ -327,6 +327,74 @@ test("leave: standing mid-hand puts street wagers into the pot", async t => {
 		"the leaver cashed out; the table side is conserved");
 	// p2 left the room before the log line, so check a seat that stayed
 	assert.ok(p0.events.some(e => /leaves the table mid-hand/.test(e.text)), "leave logged");
+
+	// the cash-out stack follows the player: a rejoin resumes the 975 they
+	// left with, not the stale 1000 buy-in from the stacks file
+	ack = await p2.join();
+	assert.equal(ack.ok, true);
+	s = p2.latest();
+	assert.equal(s.players.find(p => p.id === "p2").chips, 975, "the rejoin resumes the cashed-out stack");
+});
+
+test("move: a mid-hand table move carries the cash-out stack", async t => {
+	let srv = await boot({ startMs: 5000, turnMs: 5000 });
+	let p0 = await makePlayer(srv, "p0", "Player0"),
+		p1 = await makePlayer(srv, "p1", "Player1");
+	t.after(() => shutdown(srv, [p0, p1]));
+
+	let ack = await p0.join();
+	assert.equal(ack.ok, true);
+	await p0.seated();
+	ack = await p1.join();
+	assert.equal(ack.ok, true);
+	await p1.seated();
+
+	// a hand runs at the House Table: p1 posts the big blind (975 on the table)
+	ack = await p0.emit("start", {});
+	assert.equal(ack.ok, true);
+	await p0.until(x => x.status === "inhand", "hand starts");
+
+	// p1 moves to a fresh table mid-hand: the old seat frees (the wagers go to
+	// the pot as dead money) and the new one picks the cash-out stack up
+	ack = await p1.joinTable("High Table");
+	assert.equal(ack.ok, true);
+	let s = await p1.until(x => x.table === "High Table" && x.you && x.you.seat >= 0, "the move lands");
+	assert.equal(s.players.find(p => p.id === "p1").chips, 975, "the cashed-out stack moved with the player");
+	assert.ok(p0.events.some(e => /Player1 leaves the table mid-hand/.test(e.text)), "the old-table stand is logged");
+});
+
+test("join: a name clash at the new table keeps the old seat", async t => {
+	let srv = await boot({ startMs: 5000, turnMs: 5000 });
+	let p0 = await makePlayer(srv, "p0", "Player0"),
+		p1 = await makePlayer(srv, "p1", "Player1"),
+		p2 = await makePlayer(srv, "p2", "Player0");
+	t.after(() => shutdown(srv, [p0, p1, p2]));
+
+	let ack = await p0.join();
+	assert.equal(ack.ok, true);
+	await p0.seated();
+	ack = await p1.join();
+	assert.equal(ack.ok, true);
+	await p1.seated();
+	// the same name is fine across tables
+	ack = await p2.joinTable("High Table");
+	assert.equal(ack.ok, true);
+	await p2.seated();
+
+	// p1 tries to move to the High Table under the name p2 already holds
+	ack = await p1.emit("join", { playerId: "p1", name: "Player0", tableName: "High Table" });
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "name-taken");
+
+	// the refusal cost nothing: p1 still sits at the House Table under their name
+	let s = await p1.until(x => x.table === "House Table" && x.you && x.you.seat >= 0, "p1 never left");
+	assert.equal(s.players.find(p => p.id === "p1").name, "Player1", "the seat kept its name");
+
+	// a move under a free name works as before
+	ack = await p1.emit("join", { playerId: "p1", name: "Al", tableName: "High Table" });
+	assert.equal(ack.ok, true);
+	s = await p1.until(x => x.table === "High Table" && x.you && x.you.seat >= 0, "the move lands");
+	assert.equal(s.players.length, 2, "the High Table holds p2 and the renamed p1");
 });
 
 test("sit: seats swap between hands, not during one", async t => {
@@ -490,4 +558,47 @@ test("lobby: a running hand is reflected in the registry", async t => {
 	// the idle hand times out and the table waits again
 	list = await p0.tablesUntil(l => l[0].status === "waiting", "the table waits again");
 	assert.equal(list[0].players, 2);
+});
+
+test("bust: leave and rejoin cannot start a hand with one player", async t => {
+	// p0's persisted stack is busted to zero
+	let stacksPath = path.join(stacksDir, "stacks-bust.json");
+	fs.writeFileSync(stacksPath, JSON.stringify({ p0: 0 }));
+
+	// a long startMs keeps the auto-start out of the way: the hand only
+	// begins when the dealer presses start
+	let srv = await boot({ startMs: 5000, turnMs: 5000 }, stacksPath);
+	let p0 = await makePlayer(srv, "p0", "Player0"),
+		p1 = await makePlayer(srv, "p1", "Player1");
+	t.after(() => shutdown(srv, [p0, p1]));
+
+	let ack = await p0.join();
+	assert.equal(ack.ok, true);
+	await p0.seated();
+	ack = await p1.join();
+	assert.equal(ack.ok, true);
+	await p1.seated();
+
+	// the reported scenario: both players leave, then rejoin — the empty room
+	// is rebuilt from the stacks file, busted p0 and all
+	await p0.emit("leave", {});
+	await p1.emit("leave", {});
+	ack = await p0.join();
+	assert.equal(ack.ok, true);
+	await p0.seated();
+	ack = await p1.join();
+	assert.equal(ack.ok, true);
+	await p1.seated();
+
+	// the dealer presses start: p0 cannot cover the big blind, so the hand
+	// refuses instead of dealing a one-player hand
+	ack = await p0.emit("start", {});
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "too-few");
+
+	// p0 stands at the table, and the table waits for a real second player
+	let s = await p1.until(x => x.status === "waiting" && x.players.length === 1, "the busted seat clears");
+	assert.equal(s.players[0].id, "p1");
+	assert.ok(p1.events.some(e => /Player0 is out of chips and stands/.test(e.text)), "the stand is logged");
+	assert.ok(p1.states.every(x => x.status === "waiting"), "no one-player hand was ever dealt");
 });

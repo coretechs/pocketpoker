@@ -80,6 +80,10 @@ class TableRoom {
 	joinPlayer (playerId, name) {
 		let existing = this.table.getPlayer(playerId);
 		if(existing) {
+			// a rename onto another seat's name would put two players under
+			// one name — the engine's name-keyed paths (blinds eviction, the
+			// short-stack log) would then act on the wrong player
+			if(existing.name !== name && this.table.players.some(p => p !== existing && p.name === name)) return null;
 			existing.name = name;
 			return existing;
 		}
@@ -91,8 +95,10 @@ class TableRoom {
 		return p;
 	}
 
-	// record the settled stacks: only called between hands (after payouts), so
-	// mid-hand wagers and dead money never reach the file
+	// record the settled stacks: called between hands (after payouts), so
+	// mid-hand wagers and dead money of the seated never reach the file.
+	// standUp is the exception: a leaver's cash-out stack is settled by
+	// definition and persists with them
 	persistStacks () {
 		if(!this.deps.stacks) return;
 		for(let p of this.table.players) this.deps.stacks.set(p.id, p.chips);
@@ -192,19 +198,50 @@ class TableRoom {
 
 	// ---- lifecycle ----
 
+	// stand anyone who cannot cover the big blind — no rebuy system yet.
+	// nextHand runs this between hands; beginHand runs it again before the
+	// two-player check, because a busted player can re-seat from the
+	// persisted stacks (leave + rejoin rebuilds the room from scratch)
+	evictShortStacks () {
+		for(let p of [ ...this.table.players ]) {
+			if(p.chips < this.table.bb) {
+				let name = p.name;
+				this.table.stand(p.id);
+				this.logLine(name + (p.chips ? " is short of the big blind" : " is out of chips") + " and stands", "leave");
+			}
+		}
+	}
+
 	// dealer "start" intent and the auto-start timer both funnel here
 	beginHand () {
-		if(this.status !== "waiting" || this.table.players.length < 2) return false;
+		if(this.status !== "waiting") return false;
+
+		// short stacks stand before the count: blinds() would evict them
+		// mid-start and deal a lone player a hand
+		this.evictShortStacks();
+
+		if(!this.table.players.length) {
+			this.clearTimers();
+			if(this.lobby) this.lobby.remove(this);
+			return false;
+		}
 
 		clearTimeout(this.startTimer);
 		this.startTimer = null;
 		this.startsAt = null;
+
+		if(this.table.players.length < 2) {
+			this.sync();
+			if(this.lobby) this.lobby.broadcastTables();
+			return false;
+		}
+
 		this.lastResult = null;
 
 		let before = this.table.players.map(p => p.name);
 		this.table.startHand();
 
-		// blinds() may evict short stacks before the deal
+		// blinds() may still evict short stacks before the deal
 		for(let name of before) {
 			if(!this.table.players.find(p => p.name === name)) {
 				this.logLine(name + " is short-stacked and leaves", "leave");
@@ -271,14 +308,7 @@ class TableRoom {
 		if(this.status === "inhand") return;
 		this.table.nextRound();
 
-		// stand anyone who cannot cover the big blind — no rebuy system yet
-		for(let p of [ ...this.table.players ]) {
-			if(p.chips < this.table.bb) {
-				let name = p.name;
-				this.table.stand(p.id);
-				this.logLine(name + (p.chips ? " is short of the big blind" : " is out of chips") + " and stands", "leave");
-			}
-		}
+		this.evictShortStacks();
 
 		this.status = "waiting";
 
@@ -422,11 +452,21 @@ class TableRoom {
 	// a player leaves the table: mid-hand their street wagers become dead money
 	standUp (playerId) {
 		let seat = this.seatOf(playerId),
-			name = seat >= 0 ? this.table.players[seat].name : null,
+			leaver = seat >= 0 ? this.table.players[seat] : null,
+			name = leaver ? leaver.name : null,
 			inHand = this.status === "inhand",
 			stageBefore = this.table.stage;
 
 		if(!this.table.stand(playerId)) return false;
+
+		// the leaver cashes out: record the stack they leave with. Mid-hand
+		// that is the table chips minus the wagers just turned into dead
+		// money; without this, a rejoin would resume the older settled value
+		// and mint the difference — the same chips also reach the pot
+		if(this.deps.stacks && leaver && this.deps.stacks.set(leaver.id, leaver.chips)) {
+			this.deps.stacks.save();
+		}
+
 		this.logLine(name + " leaves the table" + (inHand ? " mid-hand" : ""), "leave");
 
 		if(!this.table.players.length && this.status !== "showdown") {

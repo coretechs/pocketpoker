@@ -1,8 +1,9 @@
 // server/stacks.js — chip-stack persistence across server restarts.
 //
 // A flat { playerId: chips } JSON map on disk. The store loads once at boot;
-// the lobby records settled stacks (between hands) and flushes them with a
-// synchronous write. A missing or corrupted file just starts empty.
+// the lobby records settled stacks (between hands) and a leaver's cash-out
+// stack (when they stand), flushing with a synchronous write. A missing or
+// corrupted file just starts empty.
 
 const fs = require("node:fs");
 
