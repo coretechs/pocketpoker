@@ -9,7 +9,6 @@ const compress = require("compression"),
 	socketio = require("socket.io"),
 	express = require("express"),
 	favicon = require("serve-favicon"),
-	cors = require("cors"),
 	http = require("node:http"),
 	path = require("node:path"),
 	{ Sessions } = require("./connection.js"),
@@ -23,7 +22,6 @@ const ROOT = path.join(__dirname, "..");
 function buildApp () {
 	let app = express();
 
-	app.use(cors());
 	app.use(favicon(path.join(ROOT, "images/favicon.ico")));
 	app.use("/css", express.static(path.join(ROOT, "css")));
 	app.use("/images", express.static(path.join(ROOT, "images")));
