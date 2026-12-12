@@ -1,18 +1,21 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-spectator-mode commit, 2026-12-11.)
+multi-table lobby commit, `5f454c4`, 2026-12-11.)
 
 ## Where things stand
 
 - **All five refactoring phases are done** — see the status block in
   `REFACTORING_PLAN.md`. Engine → betting/sidepots → server state machine +
-  protocol v1 → client rebuild → quality pass. Chip-stack persistence and
-  spectator mode have shipped since.
-- **105 tests, lint clean.** `npm test` (node --test), `npm run lint`,
+  protocol v1 → client rebuild → quality pass.
+- **Every Phase 5 extra and every open plan §7 decision has shipped** since
+  the quality pass: chip-stack persistence (`server/stacks.js`, a JSON file
+  of settled stacks), spectator mode (`join` with `spectator: true`), the
+  multi-table lobby UI, pot-fraction raise presets (½/¾ pot plus the free
+  slider), per-table blinds config, and seeded RNG (`engine/rng.js`,
+  `Table { seed }`).
+- **120 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
-- The plan's *optional* Phase 5 extras are unbuilt (below), as are the two
-  open decisions in §7 of the plan.
 
 ## Gotchas worth remembering
 
@@ -47,20 +50,26 @@ These cost debugging time; don't "simplify" them away:
 6. **Chip conservation invariant**: Σ chips + Σ street wagers + Σ pot entries
    is constant through a hand, asserted after *every* action in the sims. Any
    engine change that breaks it will show up there first.
+7. **Stacks are keyed by `playerId`, and the client's identity lives in
+   `sessionStorage`** (`client/main.js`). A fresh tab or a reopened browser
+   gets a new `playerId`, so the persisted stack in `stacks.json` is *not*
+   picked up — the player looks brand-new with the default buy-in. That's
+   per-tab by design today; see the candidates below if cross-tab identity
+   ever matters.
 
 ## Next-time candidates
 
-- **Optional Phase 5 items** left: a multi-table lobby UI (the registry
-  already supports named tables; the client only shows one at a time).
-  Persistence and spectator mode are done: `join` with `spectator: true`
-  gives a seat-less watch whose snapshots carry no hole cards — not even
-  the showdown reveal.
-- **Open decisions (plan §7)**: raise granularity (currently a free slider —
-  presets like ½/¾ pot or fixed limits would be a client+protocol tweak) and
-  blinds structure (fixed 10/25 in `Table`; per-table config would flow from
-  `Lobby` options into the engine).
-- **Seeded RNG**: the engine shuffles with `crypto`; the plan's design notes
-  mention "deterministic given a seeded RNG" for replays. `engine/deck.js`
-  is the single place to inject an RNG.
+- **Replays / hand history**: the seeded RNG is the deterministic foundation
+  the plan always wanted, but nothing server-side uses it yet — rooms always
+  deal from the crypto default, and there's no way to record or replay a
+  hand. `Table { seed }` + a per-room seed would unlock it.
+- **Escalating blinds**: the last un-taken option from plan §7 — per-table
+  config shipped; escalating per round/level has not.
+- **Cross-tab identity**: moving `playerId`/`playerName` from
+  `sessionStorage` to `localStorage` would make the persisted stacks work
+  across tabs and browser restarts (see gotcha 7).
+- **Plan bookkeeping**: `REFACTORING_PLAN.md` is stale — its status block
+  stops at Phase 5 (85 tests) and §7 still lists raise granularity and blinds
+  as open. Worth closing out when convenient.
 - Housekeeping: `package.json` version is still 0.0.1; `serve-favicon` is a
   dep solely for one static file (fine, but could go if it ever bothers).
