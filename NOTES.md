@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-SVG card swap, 2026-12-12.)
+flat-button restyle and the 228px player box, 2026-12-12.)
 
 ## Where things stand
 
@@ -41,7 +41,7 @@ SVG card swap, 2026-12-12.)
   Fold/All-in rules — that re-emits `join`, the plain re-seat; short of the
   big blind it's a hint spelling out the gap instead. An admin top-up
   syncs the view live (`setChips` → `sync`).
-- **145 tests, lint clean.** `npm test` (node --test), `npm run lint`,
+- **159 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
 - **Seat boxes (2026-12-12)**: the ring seats went from one-line bars to
   compact three-row boxes — identity (disc/pill/name), money (stack, street
@@ -142,7 +142,9 @@ SVG card swap, 2026-12-12.)
 - **Bigger hole cards (2026-12-12)**: `#playerCards img` is 142px wide —
   twice the cards' natural 71×96 — in a 192px-tall column. On phones the
   options column narrows accordingly; a media-query step down is an easy
-  follow-up if it squeezes.
+  follow-up if it squeezes. *(Superseded twice over: the SVG deck's
+  167:243 ratio took it to 132px, and the action column's 228px growth
+  below took it to 156px.)*
 - **Player box side-by-side (2026-12-12)**: `#playerBox` is a flex row —
   the hole cards hold the lower-left in a fixed 96px column
   (`#playerCards`), the action options (`#playerButtons`, `flex: 1`, wrapping)
@@ -162,12 +164,44 @@ SVG card swap, 2026-12-12.)
   heights up a few px (the old "Bigger hole cards" 142px entry above is
   superseded).
 - **Action column (2026-12-12)**: the player's actions left the wrapping row
-  for a column one card wide and as tall as the hole cards (132×192), stacked
-  top to bottom: Check *or* Call, Raise, the slider with its "Raise to N"
-  caption above it, the ½/¾/Pot presets, All in, and Fold closing the column.
-  The buttons slim to fit (tighter padding; the presets run at 0.68rem across
-  equal thirds of the column); renderActions() groups the slider and the
-  presets in `.btnRow` rows, and a short stack simply drops the middle rows.
+  for a column one card wide and as tall as the hole cards (132×192; since
+  rescaled with the box to 156×228, see "The player box grows" below),
+  stacked top to bottom: Check *or* Call, Raise, the slider with its
+  "Raise to N" caption above it, the ½/¾/Pot presets, All in, and Fold
+  closing the column. The buttons slim to fit (tighter padding; the presets
+  run at 0.68rem across equal thirds of the column); renderActions() groups
+  the slider and the presets in `.btnRow` rows, and a short stack simply
+  drops the middle rows.
+- **Flat action buttons (2026-12-12)**: the column's buttons trade the 3D
+  casino chrome for the header's plain flat look — pill shape, gradient
+  faces, coloured rims, bevels, drop shadows, hover-brighten and press-sink
+  all come off, and each button is one flat role colour instead (Fold red,
+  Call blue, Check/Sit down green, presets slate, Raise gold, All in dark);
+  the disabled state falls to plain half-opacity. `--green-face` and
+  `--green-rim` leave `base.css` with their last references. The winner flag
+  runs roomier at the same time — wider padding, bigger type, a taller line.
+- **Split-pot results name every winner's take (2026-12-12)**: `payouts()`
+  records each winner's share alongside the pot's winners (odd chips first,
+  in seat order), and `resultText` sums the shares across pots — a shared
+  pot now reads "Ann and Bob split 300 chips (Ann: 150, Bob: 150) — Flush"
+  instead of one total over "and"-joined names, and a side pot that went to
+  a *different* winner — which the many-winners split test had missed, so it
+  read "Ann and Bob wins 700 chips" — reads as a split too. The tie machinery
+  itself was audited along the way (every 2,598,960 five-card hand against an
+  independent reference evaluator, bestRank tie sets fuzzed) and found sound;
+  the regression tests pin it: non-adjacent tie sets, kickers breaking equal
+  pairs, full-house and quads components, equal straights and flushes
+  splitting on the suits-never-break rule, and at the table the three-way
+  high-card tie, the odd chip left of the button, the folded man's side pot
+  riding along, the tied side pot, and both result texts through the room's
+  own path.
+- **The player box grows to the buttons it actually has (2026-12-12)**: the
+  action column was pinned at the cards' old 192px, but the full stack —
+  five 2rem buttons, the slider row with its caption, the gaps — measures
+  ≈224px, so rows spilled past the box top and bottom. Cards and column
+  both scale to 228px, the card faces with them at the same 167:243 ratio
+  (156px wide), and the raise caption pins its line-height so the fit holds
+  across font stacks.
 
 ## Gotchas worth remembering
 
@@ -251,6 +285,12 @@ These cost debugging time; don't "simplify" them away:
     only when its slot is wrong (`insertBefore` at the index); rows in
     place are untouched. Keep it that way: "just appendChild to keep the
     order" looks equivalent and isn't.
+13. **`pot.shares` is index-aligned with `pot.winners`**: `payouts()` pushes
+    one share per winner (odd chips first, in seat order), and `resultText`
+    sums `shares[i]` into `winners[i]`'s total across pots to spell the
+    split. Reorder either list in `payouts()` and the result text silently
+    misattributes who took what — the room-path result-text tests are the
+    only thing that would catch it.
 
 ## Next-time candidates
 
