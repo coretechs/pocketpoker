@@ -176,3 +176,100 @@ button {
 
 @media only screen and (max-width: 640px) {
 }
+
+/* --- rebuilt client (phase 4) --- */
+
+/* the hidden attribute stays authoritative over display classes */
+[hidden] {
+  display: none !important;
+}
+
+#playerName, #tableName {
+  margin-left: 0.3rem;
+}
+
+#pot {
+  padding: 0 0.4rem;
+  border-radius: 4px;
+  font-size: 0.9rem;
+}
+
+#playerList {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.seat {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.15rem 0.3rem;
+  border-radius: 3px;
+}
+
+.seat .seatName {
+  min-width: 9rem;
+}
+
+.seat .seatChips {
+  color: #99ff99;
+  min-width: 5rem;
+  text-align: right;
+}
+
+.seat .seatWager {
+  color: #ffdd44;
+  min-width: 5rem;
+}
+
+.seat .seatStatus {
+  color: #aaaaaa;
+  min-width: 5rem;
+}
+
+.seat .seatCards img {
+  margin-right: 2px;
+}
+
+.seat.turn {
+  background-color: #114444;
+  outline: 1px solid skyblue;
+}
+
+.seat.you .seatName {
+  color: skyblue;
+}
+
+.seat.folded {
+  opacity: 0.45;
+}
+
+.seat.allin .seatStatus {
+  color: orangered;
+  font-weight: bold;
+}
+
+.seat.offline {
+  opacity: 0.6;
+  font-style: italic;
+}
+
+.countdown {
+  color: skyblue;
+}
+
+.logError { color: #ff6666; }
+.logResult { color: gold; }
+.logChat { color: #ccffcc; }
+.logAction, .logStreet { color: #bbbbbb; }
+.logHand, .logJoin, .logLeave { color: #888888; }
+
+#chatRow {
+  align-items: center;
+}
+
+#chatRow input {
+  flex: 1;
+  margin-right: 0.2rem;
+}

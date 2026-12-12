@@ -5,16 +5,16 @@
 <meta name="description" content="Pocket Poker is a Texas Hold'em poker game that uses javascript and websockets.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="content-type" content="text/html; charset=UTF-8">
-<link href="/client.css" rel="stylesheet">
+<link href="/css/client.css" rel="stylesheet">
 <script src="/socket.io/socket.io.js"></script>
-<script src="/client.js" defer></script>
+<script type="module" src="/client/main.js"></script>
 </head>
 <body>
 <div id="header">
 	<div class="row">
 		<div id="info" class="column">
-			<div class="row"><label for="playerInput">Name:</label><input type="text" id="playerInput" /><span id="playerName"></span></div>
-			<div class="row"><span id="tableName"></span></div>
+			<div class="row"><label for="playerInput">Name:</label><input type="text" id="playerInput" maxlength="24" /><span id="playerName"></span></div>
+			<div class="row"><label for="tableInput">Table:</label><input type="text" id="tableInput" maxlength="32" placeholder="House Table" /><span id="tableName"></span></div>
 		</div>
 		<div class="column">
 			<button id="join">
@@ -35,6 +35,7 @@
 	</div>
 	<div id="table" class="row">
 		<div id="gameCards" class="column"></div>
+		<div id="pot" class="column"></div>
 	</div>
 </div>
 <div id="player">
@@ -42,16 +43,18 @@
 		<div id="playerBox" class="column">
 			<div id="playerCards" class="row"></div>
 			<div class="row">
-				<div id="playerButtons" class="column"></div>		
+				<div id="playerButtons" class="column"></div>
 			</div>
 		</div>
-		<!--div id="pot" class="column">
-		</div-->
 		<div id="playerList" class="column">
 		</div>
 	</div>
 </div>
 <div id="footer">
+	<div id="chatRow" class="row" hidden>
+		<input type="text" id="chatInput" maxlength="200" placeholder="Say something…" />
+		<button id="chatSend">Say</button>
+	</div>
 	<div class="row">
 		<div id="messages" class="column"></div>
 	</div>

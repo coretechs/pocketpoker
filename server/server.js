@@ -12,7 +12,6 @@ const compress = require("compression"),
 	favicon = require("serve-favicon"),
 	cors = require("cors"),
 	http = require("http"),
-	fs = require("fs"),
 	path = require("path"),
 	{ Sessions } = require("./connection.js"),
 	{ Lobby, DEFAULTS } = require("./lobby.js"),
@@ -28,25 +27,11 @@ function buildApp () {
 	app.use(favicon(path.join(ROOT, "images/favicon.ico")));
 	app.use("/css", express.static(path.join(ROOT, "css")));
 	app.use("/images", express.static(path.join(ROOT, "images")));
+	app.use("/client", express.static(path.join(ROOT, "client")));
 	app.use(compress());
-
-	app.locals.clientcss = fs.readFileSync(path.join(ROOT, "css/client.css"), "utf8");
-	app.locals.clientjs = fs.readFileSync(path.join(ROOT, "client/client.js"), "utf8");
 
 	app.get("/", (req, res) => {
 		res.sendFile(path.join(ROOT, "html/index.html"));
-	});
-
-	app.get("/client.css", (req, res, next) => {
-		res.type("text/css");
-		res.send(app.locals.clientcss);
-		next();
-	});
-
-	app.get("/client.js", (req, res, next) => {
-		res.type("application/javascript");
-		res.send(app.locals.clientjs);
-		next();
 	});
 
 	return app;

@@ -10,7 +10,8 @@
 		{
 			"files": ["client/**/*.js"],
 			"env": { "browser": true },
-			"globals": { "io": "readonly" }
+			"globals": { "io": "readonly" },
+			"parserOptions": { "sourceType": "module" }
 		}
 	]
 }
