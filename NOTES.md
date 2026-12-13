@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-mobile compact-table backlog's first three shipped, 2026-12-13.)
+mobile compact-table backlog shipped — all six items, 2026-12-13.)
 
 ## Where things stand
 
@@ -43,18 +43,25 @@ mobile compact-table backlog's first three shipped, 2026-12-13.)
   syncs the view live (`setChips` → `sync`).
 - **172 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
-- **The phone's compact table (2026-12-13)**: the first three items of the
-  compact-table backlog shipped — the seat list changes homes across the
-  600px line (`placeSeatList` in render.js's `initDom` stands it in the
-  player box beside the hole cards on the phone, back on the felt's ring on
-  the desktop), the phone box is one wrapped row (cards left, list right,
-  action grid beneath), the seat rows fold to two compact lines in a
-  height-capped, self-scrolling list, and the felt shrinks to a band barely
-  taller than the board cards — river-height reserved so the streets never
-  shift the controls, the pot on its own line, the dealer's empty
-  reservation collapsed. 390×844 now fits between hands with no scroll; the
-  actor's turn spills ≈80px, which is the open item D's to reclaim. The
-  backlog section at the bottom carries the rest (D–F).
+- **The phone's compact table (2026-12-13)**: the compact-table backlog
+  shipped in full — the seat list changes homes across the 600px line
+  (`placeSeatList` in render.js's `initDom` stands it in the player box
+  beside the hole cards on the phone, back on the felt's ring on the
+  desktop), the seat rows fold to two compact lines in a height-capped,
+  self-scrolling list, the felt shrinks to a band barely taller than the
+  board cards, and the interface rides up: the section margins halve, the
+  seated header folds its identity onto one line, the raise grid folds from
+  four rows to three (`:has(.btnRaise)` — Check/Call, Raise and All in
+  share the first; the slider with its caption beside the track and Fold
+  the second; the presets the third), and the log becomes the stack's shock
+  absorber — `max(3rem, min(25vh, 100dvh − 590px))`, a peek on the SE that
+  grows back to the full log on roomier phones. 390×844 and 360×800 now fit
+  mid-hand exactly (scrollHeight = the viewport, the 25vh log intact);
+  320×568's action row and chat sit above the fold with the fold landing in
+  the log. Every portrait tap target is thumb-sized (the fields joined the
+  2.75rem set); overflowX is 0 across the sweep. Desktop is pixel-identical
+  and the landscape query's undos hold. The backlog section at the bottom
+  carries the itemized writeups.
 - **Seat boxes (2026-12-12)**: the ring seats went from one-line bars to
   compact three-row boxes — identity (disc/pill/name), money (stack, street
   wager, hand total once it differs), status & cards. Long names ellipsize
@@ -442,6 +449,21 @@ These cost debugging time; don't "simplify" them away:
     evicts each swept socket out of the dead room with its session —
     stay-subscribed, a ghost collects a re-created table's log lines under
     the same name. Don't "simplify" either gate away.
+15. **The phone's folded grid hangs on `:has`, and its specificity travels**:
+     `#playerButtons:has(.btnRaise)` is what turns the two-column action grid
+     into the three-row fold (Check/Call, Raise, All in · slider, Fold ·
+     presets), and `#header:has(#playerInput[hidden])` is the seated hook
+     that folds the identity onto one line — CSS can't see the render
+     state, so the state's own DOM is the hook. The trap: `:has()` counts
+     its argument's specificity, so those selectors outrank plain
+     `#playerButtons .sliderRow`-class rules — the landscape query's
+     caption undo has to match the `:has` selector to win. Likewise the
+     seated header's rows carry `width: auto` *and* `min-width: 0`: without
+     the zero, the flex row's automatic minimum is its text's full width
+     and a long table name shoves the header past the viewport instead of
+     ellipsizing. The log's `100dvh − 590px` is the compressed stack's
+     measured budget, not a round number — retune it with the probe when
+     the stack above the log changes shape.
 
 ## Next-time candidates
 
@@ -492,12 +514,13 @@ These cost debugging time; don't "simplify" them away:
   are in `package.json`, tests and lint green. Watch express 5's API
   changes (path-to-regexp v8: `*` routes need a name, e.g. `/*splat`) if
   new routes are ever added.
-- **Mobile compact-table rework**: A–C shipped (2026-12-13) — the hole
-  cards hold the phone's left with the compact player list (the seat
-  boxes, reparented) to their right, and the felt is a band barely taller
-  than the board cards; D–F (the interface riding up, the landscape and
-  desktop re-checks, the full probe sweep) remain. The concrete items are
-  the section at the bottom of this file.
+- ~~**Mobile compact-table rework**~~ — done (2026-12-13): all six items
+  shipped — the hole cards hold the phone's left with the compact player
+  list (the seat boxes, reparented) to their right, the felt is a band
+  barely taller than the board cards, the interface rides up until the fold
+  lands in the log at every portrait size, and the probe sweep verifies the
+  lot (landscape and desktop stay). The concrete items are the section at
+  the bottom of this file.
 
 ### ~~Mobile backlog (from the 2026-12-12 phone audit)~~ — all nine shipped (2026-12-12)
 
@@ -753,7 +776,7 @@ client); a stood player whose entry ages out of the `STOOD_KEEP` cap renders
 as "spectating" (`stoodView` null); Sit-down at a full table fails
 `table-full` where the lobby's Join button is pre-disabled.
 
-### Mobile compact-table backlog (2026-12-13)
+### ~~Mobile compact-table backlog (2026-12-13)~~ — all six shipped (2026-12-13)
 
 The phone stack today runs header → felt (band + the seat list under the
 board) → columned player box → 25vh log, and mid-hand the fold lands
@@ -808,24 +831,49 @@ otherwise. Items, in dependency order:
   unwrapped, and the river reserve zeroed (a `min-height` beats a
   `height`, and the short felt would otherwise carry a river's empty
   room) — 568×320's band measures 131px again.
-- **D. The rest of the interface rides up.** With the ring out of the
-  flow and the felt a band, tighten the stack below the header — the
-  inter-section margins and the log's 25vh (the log becomes a small peek
-  like the landscape query's, scrolling inside itself) — until header,
-  band, cards + list, actions, status, and chat all sit above the fold
-  mid-hand. The hard case is 320×568; 390×844 and 360×800 should fit
-  with room to spare. The goal is no page scroll on the action row — the
-  fold lands in the log, never above it (the landscape query's rule).
-  Measured after A–C shipped: 390×844 fits exactly between hands
-  (`scrollHeight` = the viewport), but the actor's turn spills ≈80px —
-  the action grid's 214px and the 25vh log are the heavy halves — and
-  320×568 spills ≈110px. The log is where the room is.
-- **E. Landscape and desktop stay.** The landscape query (landscape at
-  ≤550px of height) trails the 600px one and undoes its column box back
-  to side-by-side — re-check it against the new phone row rather than
-  assuming, and keep ≥601px (ring + 228px column) exactly as shipped.
-- **F. Verify with the geometry probe.** The playwright harness in
-  `/tmp/opencode/ppshots` sweeps 390×844, 360×800, 320×568 portrait and
-  844×390 landscape, mid-hand and between hands: `scrollHeight` within
-  the viewport, `overflowX` 0, no tap target under 44px, all nine rows
-  reachable, the swap clickable, and the desktop probe pixel-identical.
+- ~~**D. The rest of the interface rides up.**~~ — done (2026-12-13): the
+  section margins halve (`#main`/`#player`/`#footer` to 0.25rem), the band's
+  padding tightens to 0.3rem and the pot plaque a step down, and the header
+  compacts twice over — 0.2rem padding with the wrapped-row gap at 0.25rem,
+  and seated (the `#header:has(#playerInput[hidden])` hook is the seated
+  state itself) the name and table spans fold onto one line, the rows
+  carrying `min-width: 0` so the table's ellipsizes as it must. The raise
+  grid folds from four rows to three under its own `:has(.btnRaise)` hook:
+  Check/Call, Raise and All in share the first row; the slider spans the
+  second's left two columns with its caption riding beside the track (the
+  landscape query matches the `:has` specificity to undo it back above);
+  Fold takes the second's right cell; the presets close the third. Without
+  a Raise button the two-column auto-placement stands. The grid's buttons
+  step to 0.9rem and hold one line (the cells run ≈97px at 320, where a
+  "Call 1234" at full size would wrap and grow its row), the hole cards
+  cap at 22vw with the overlap at −38px (the list, not the cards, sets the
+  box's first row at 320), and the list's card backs run 17×25. The log
+  becomes the shock absorber: `max(3rem, min(25vh, 100dvh − 590px))` — the
+  590px is the compressed stack's own budget, measured; the SE gets its 3rem
+  peek and the roomier phones climb back to the full 25vh. The fields join
+  the phone's 2.75rem tap-target set (the chat row is button-tall already,
+  so its input grows into the row, not past it). Measured mid-hand on the
+  actor's turn: 390×844 and 360×800 fit exactly (scrollHeight = the
+  viewport, pageScroll 0), and 320×568's chat row lands at y554 with the
+  fold in the log — the page scroll is the log below the fold, which is
+  where it belongs.
+- ~~**E. Landscape and desktop stay.**~~ — re-checked (2026-12-13), not
+  assumed: the desktop probe is pixel-identical (the sweep's only diff is
+  the stamp digits in the header's table name — same heights, same boxes),
+  and the landscape query's undos hold against the new phone row — the list
+  re-homes to `#main` (the probe reads `listHome: main` at 844×390), the
+  box returns side-by-side, the caption rides above the track again, and
+  mid-hand the controls and the chat sit above the fold. One pre-existing
+  wrinkle surfaced on the way: a long table name wraps the header's
+  identity line at ≥601px (the ellipsis is the phone query's), and the
+  sweep's stamped names eat an extra 19px that way in landscape between
+  hands — shipped behavior on both sides of the line, left as is.
+- ~~**F. Verify with the geometry probe.**~~ — done (2026-12-13): the sweep
+  ran the full set after the ride-up — 390×844, 360×800 and 320×568 all FIT
+  mid-hand and between (chat above the fold, overflowX 0, the fold in the
+  log at 320, every tap target ≥44px portrait), 844×390 unchanged from
+  shipped, the nine-player table at 320 keeps its rows reachable (603px of
+  content in the 160px cap, scrolling inside itself, the swap clickable,
+  waiting and mid-hand alike), and the desktop probe is pixel-identical but
+  for the stamp digits. The sweep's verdict is the backlog's own: the fold
+  lands in the log, never above it.

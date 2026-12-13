@@ -698,10 +698,16 @@ p {
    the absolute scheme and becomes a plain vertical seat list under the
    board, the seats stacking full-width instead of fighting over the rim. */
 @media (max-width: 600px) {
+  /* the stack rides up: the section margins halve, so the header, band,
+     box, and chat climb toward the fold together */
+  #main, #player, #footer {
+    margin-top: 0.25rem;
+  }
+
   /* the felt shrinks to a band: its 4rem/2rem padding collapses so the
      green is only slightly taller than the board cards it carries */
   #main {
-    padding: 0.6rem 1rem;
+    padding: 0.3rem 1rem;
     /* the flattened radius follows the band's new proportions */
     border-radius: 50% / 2.5rem;
   }
@@ -728,22 +734,42 @@ p {
 
   /* the pot plaque leaves its absolute corner for the flow: the board row
      takes the band's full width, so the plaque always rides its own
-     centred line under the board */
+     centred line under the board — a step smaller, the band's room being
+     what the fold is made of */
   #table {
     flex-wrap: wrap;
   }
 
   #pot {
     position: static;
-    margin: 0.25rem auto 0;
+    margin: 0.15rem auto 0;
+    font-size: 0.8rem;
   }
 
   /* the header's three columns stop fitting side by side: the links wrap
      onto their own line rather than pushing past the viewport. The direct-
      child combinator matters — the inner rows inside #info must stay
-     nowrap, or a shrunk field wraps under its label instead of shrinking. */
+     nowrap, or a shrunk field wraps under its label instead of shrinking.
+     The wrap gap tightens with the rest of the stack. */
   #header > .row {
     flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+  }
+
+  /* seated, the inputs hide and the name and table spans remain — the
+     header's tallest block. They fold onto one line instead of two (the
+     :has hook is the seated state itself: the name input hidden). */
+  #header:has(#playerInput[hidden]) #info {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.8rem;
+  }
+
+  #header:has(#playerInput[hidden]) #info .row {
+    width: auto;
+    height: auto;
+    min-width: 0;               /* the row may shrink below its text's
+                                   width — the span inside ellipsizes */
   }
 
   /* the header compacts for the phone: the label column narrows to the
@@ -752,7 +778,17 @@ p {
      keeps a basis wide enough that the buttons and the links fold onto
      the line below it rather than sharing the row and squeezing the
      fields to a slit — and the seated header stops being taller than
-     the lobby's */
+     the lobby's. The padding follows the band's tightening (the shorthand
+     would squash the safe-area longhands, so the verticals carry their
+     own — the landscape query's trick). */
+  #header {
+    padding: 0.2rem 0.5rem;
+    padding-top: calc(0.2rem + env(safe-area-inset-top));
+    padding-bottom: 0.2rem;
+    padding-left: max(0.5rem, env(safe-area-inset-left));
+    padding-right: max(0.5rem, env(safe-area-inset-right));
+  }
+
   label {
     width: 3.7rem;
   }
@@ -820,14 +856,15 @@ p {
     flex-wrap: wrap;
     align-items: center;
     gap: 0.05rem 0.35rem;
+    padding: 0.15rem 0.4rem;
     font-size: 0.8rem;
   }
 
   /* the list's card backs run a step smaller still — the row's second
      line, not the ring's */
   .seat .tinyCard {
-    width: 20px;
-    height: 29px;
+    width: 17px;
+    height: 25px;
   }
 
   .seatHead {
@@ -878,15 +915,17 @@ p {
   /* the two hole cards at their desktop 156px are 312px — plus the action
      column's 156px and the gaps, ≈495px, wider than any phone (the audit
      measured the whole page at a 497px layout viewport mid-hand). The pair
-     caps at 26vw and the second card overlaps the first, poker-hand fashion,
+     caps at 22vw and the second card overlaps the first, poker-hand fashion,
      so the box's two children fit the narrowest phone (320px) beside the
-     column; above 600px the cards keep their full width and their gap. */
+     column; above 600px the cards keep their full width and their gap. At
+     22vw the pair rides under the seat list's height anyway — the list,
+     not the cards, sets the row. */
   #playerCards img {
-    width: min(156px, 26vw);
+    width: min(156px, 22vw);
   }
 
   #playerCards img + img {
-    margin-left: -48px;
+    margin-left: -38px;
   }
 
   /* the player box is one wrapped row on the phone: the overlapped hole
@@ -895,7 +934,8 @@ p {
   #playerBox {
     flex-direction: row;
     flex-wrap: wrap;
-    gap: 0.5rem;
+    gap: 0.4rem;
+    padding: 0.3rem;
     flex: 1 1 auto;   /* .row packs its items to the left; the box takes the
                          full width so the action grid spans the viewport */
   }
@@ -910,7 +950,15 @@ p {
     grid-template-columns: repeat(2, 1fr);
     width: 100%;
     height: auto;
-    gap: 0.4rem;
+    gap: 0.3rem;
+  }
+
+  /* the cells run ≈97px at 320 — a "Call 1234" at the full size would
+     wrap and grow its row, so the grid's buttons step down a touch and
+     hold one line */
+  #playerButtons button {
+    font-size: 0.9rem;
+    white-space: nowrap;
   }
 
   /* the slider and preset rows span both columns; the Sit down button and
@@ -919,6 +967,53 @@ p {
   #playerButtons .sitDown,
   #playerButtons .hint {
     grid-column: 1 / -1;
+  }
+
+  /* the full raise stack folds from four rows to three: Check/Call, Raise
+     and All in share the first; the slider spans the second's left two
+     columns with Fold at its right; the presets close the third. The
+     :has hook is the raise stack itself — without a Raise button (no
+     range, or the stood view) the two-column auto-placement above stands.
+     Every cell keeps its 2.75rem tap height; at 320 the columns run ≈97px. */
+  #playerButtons:has(.btnRaise) {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  #playerButtons:has(.btnRaise) > :first-child {
+    grid-area: 1 / 1;             /* the Check *or* Call opens the row */
+  }
+
+  #playerButtons:has(.btnRaise) .btnRaise {
+    grid-area: 1 / 2;
+  }
+
+  #playerButtons:has(.btnRaise) .btnAllin {
+    grid-area: 1 / 3;
+  }
+
+  #playerButtons:has(.btnRaise) .sliderRow {
+    grid-area: 2 / 1 / 3 / 3;
+    flex-direction: row;          /* the caption rides beside the track,
+                                     not above it — one 2.75rem row */
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  #playerButtons:has(.btnRaise) .raiseLabel {
+    flex: 0 0 auto;
+  }
+
+  #playerButtons:has(.btnRaise) .raiseSlider {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  #playerButtons:has(.btnRaise) .btnFold {
+    grid-area: 2 / 3;
+  }
+
+  #playerButtons:has(.btnRaise) .btnRow:not(.sliderRow) {
+    grid-area: 3 / 1 / 4 / -1;    /* the preset trio */
   }
 
   /* the presets run full-width thirds now — the 0.68rem micro-type was for
@@ -930,8 +1025,12 @@ p {
   /* tap targets: everything thumb-sized — the audit measured the action
      buttons 156×32, the presets 49×32, the slider 29px tall, the chat
      "Say" 39×32, the seat swap 29×24 and the header buttons 128×35. The
-     id/class rules that set smaller minimums get their own override. */
+     id/class rules that set smaller minimums get their own override. The
+     fields join the set (the base's 1.8rem floor was the zoom guard's,
+     not a thumb's) — the chat row is button-tall already, so its input
+     grows into the row, not past it. */
   button,
+  input,
   .seatSwap,
   .lobbyTable button,
   #header button {
@@ -979,6 +1078,17 @@ p {
     border: none;
     border-radius: 50%;
     background: var(--accent);
+  }
+
+  /* the log becomes the stack's shock absorber: a small peek like the
+     landscape query's, scrolling inside itself, and it grows with the
+     viewport — the fold lands in the log, never above it. The 590px is
+     the compressed stack's own budget (the probe measures the chat row's
+     bottom at ≈548 on a 320×568): below it the peek sits at its 3rem
+     floor, above it the log climbs back toward its 25vh desktop height. */
+  #messages {
+    height: max(3rem, min(25vh, 100vh - 590px));
+    height: max(3rem, min(25vh, 100dvh - 590px));
   }
 }
 
@@ -1101,6 +1211,15 @@ p {
   /* the slider's row takes the slack, its track full-width within it */
   #playerButtons .sliderRow {
     flex: 1 1 9rem;
+  }
+
+  /* the caption rides beside the track on the portrait phone's folded
+     grid — the landscape row undoes it back above, gap included (the
+     :has selector's specificity has to be matched to win) */
+  #playerButtons:has(.btnRaise) .sliderRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.1rem;
   }
 
   /* the log shrinks to a peek; the fold lands in it, never above it */
