@@ -877,7 +877,9 @@ p {
   margin: 0.1rem 0;
 }
 
-/* the top row: the chat's input, alone on its level above the feeds */
+/* the top row: the chat's input, alone on its level above the feeds, the
+   whole row its own — the input runs edge to edge with the Say button
+   tucked at the row's end */
 #topRow {
   display: flex;
   align-items: center;
@@ -899,9 +901,9 @@ p {
   min-width: 0;
 }
 
-/* the two feeds side by side: the game log on the left, the chat on the
+/* the two feeds side by side: the chat on the left, the game log on the
    right, each in its own scrolling window sharing the same band. The
-   phone query stacks them — the game log above the chat. */
+   phone query stacks them — the chat above the game log. */
 #feeds {
   display: flex;
   gap: 0.5rem;
@@ -1227,9 +1229,9 @@ p {
     background: var(--accent);
   }
 
-  /* the feeds stack: the game log above, the chat below — the input rides
-     its own row above both, the status line having moved up to the felt
-     above the board. The stack's shock absorbers, scrolling inside
+  /* the feeds stack: the chat above, the game log below — the input rides
+     its own full-width row above both, the status line having moved up to
+     the felt above the board. The stack's shock absorbers, scrolling inside
      themselves and growing with the viewport, so the fold lands in a feed,
      never above it. The budget is the compressed stack's own (the probe
      measured the old single feed's chat row bottom at ≈548 on a
