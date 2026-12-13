@@ -564,7 +564,7 @@ test("seats: rows, flags, classes, status, swap, reorder, removal", async () => 
 	assert.equal(blindOf(rows()[1]).textContent, "BB");
 	assert.equal(blindOf(rows()[1]).hidden, false);
 
-	// the acting player's row carries the turn clock
+	// the acting player's row carries the turn clock, to the right of the name
 	h.applyState(snap({
 		status: "inhand", turn: "you", turnEndsAt: Date.now() + 4000,
 		players: [ seat("you", "You"), seat("ada", "Ada") ],
@@ -574,7 +574,9 @@ test("seats: rows, flags, classes, status, swap, reorder, removal", async () => 
 	assert.ok(rows()[0].className.includes("turn"));
 	let cd = rows()[0].querySelector(".countdown");
 	assert.ok(cd, "turn countdown rendered");
+	assert.ok(cd.closest(".seatHead"), "the clock rides the head row, beside the name");
 	assert.ok(Number(cd.dataset.countdown) > Date.now());
+	assert.equal(rows()[1].querySelector(".seatTimer").hidden, true, "the quiet seats hide their clock");
 });
 
 test("seats: the winner's box lights bold green until the round resets", async () => {
@@ -613,7 +615,7 @@ test("seats: the winner's box lights bold green until the round resets", async (
 	assert.ok(rows()[0].className.includes("winner") && rows()[1].className.includes("winner"), "a split pot lights both winners");
 });
 
-test("seats: the ring is not re-appended when nothing moves", async () => {
+test("seats: the list is not re-appended when nothing moves", async () => {
 	let h = await harness();
 	reset(h.S);
 	h.initDom();
@@ -627,7 +629,7 @@ test("seats: the ring is not re-appended when nothing moves", async () => {
 	h.render();
 	assert.equal(list.querySelectorAll(".seatCards img").length, 2, "Ada's backs are up");
 
-	// count every DOM move renderSeats could make on the ring
+	// count every DOM move renderSeats could make on the list
 	let moves = 0,
 		rawInsert = list.insertBefore.bind(list),
 		rawAppend = list.appendChild.bind(list);
@@ -635,7 +637,7 @@ test("seats: the ring is not re-appended when nothing moves", async () => {
 	list.appendChild = n => { moves++; return rawAppend(n); };
 
 	// clicking the big cards toggles the peek, which re-renders the whole
-	// page: the ring must come through untouched, or its small cards replay
+	// page: the list must come through untouched, or its small cards replay
 	// their fade-in and flicker for a toggle they have no part in
 	h.$("playerCards").click();
 	assert.equal(h.S.peek, true, "the big cards toggled face-up");
@@ -752,26 +754,28 @@ test("cards: opponent backs, showdown reveals, board, pot, own hand peek", async
 	assert.equal(h.$("pot").hidden, true);
 });
 
-test("seat list: one element, two homes — the felt ring and the phone's box", async () => {
+test("seat list: one element, two homes — the box's right and the phone's middle", async () => {
 	let h = await harness();
 	reset(h.S);
 	h.initDom();
 
-	// the stub never matches: the ring rides the felt, as shipped
-	assert.equal(h.$("playerList").parentElement.id, "main");
+	// the desktop side of the 600px line: the list stands in the player box,
+	// to the right of the hole cards and the action column
+	assert.deepEqual([ ...h.$("playerBox").children ].map(e => e.id),
+		[ "playerCards", "playerButtons", "playerList" ]);
 
-	// the phone side of the 600px line: the list stands inside the player
-	// box, between the hole cards and the action buttons
+	// the phone side of the line: the list slides in between the hole cards
+	// and the action buttons
 	h.mql.matches = true;
 	h.initDom();
 	assert.deepEqual([ ...h.$("playerBox").children ].map(e => e.id),
 		[ "playerCards", "playerList", "playerButtons" ]);
 
-	// and back across the line: the ring returns to #main, last as before
+	// and back across the line: the list returns to the right of the controls
 	h.mql.matches = false;
 	h.initDom();
-	assert.equal(h.$("playerList").parentElement.id, "main");
-	assert.equal(h.$("main").lastElementChild.id, "playerList");
+	assert.deepEqual([ ...h.$("playerBox").children ].map(e => e.id),
+		[ "playerCards", "playerButtons", "playerList" ]);
 });
 
 test("spectator: the spectate intent, and the watch view without seat or cards", async () => {

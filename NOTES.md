@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-mobile compact-table backlog shipped — all six items, 2026-12-13.)
+seat list moved beside the controls and the ring retired — 2026-12-13.)
 
 ## Where things stand
 
@@ -43,6 +43,24 @@ mobile compact-table backlog shipped — all six items, 2026-12-13.)
   syncs the view live (`setChips` → `sync`).
 - **172 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
+- **The seat list beside the controls (2026-12-13)**: the felt ring retires.
+  On the full-screen layout the seat list stands in the player box to the
+  right of the hole cards and the action column — a scrollable column capped
+  at the cards' height (228px) — while the phone keeps it between the cards
+  and the buttons; `placeSeatList` now parks it in `#playerBox` on both sides
+  of the 600px line, and the ring's absolute rim geometry (the twelve
+  `nth-child` slots, the pointer-events pass-through, the 768px tightening
+  query that only existed for rim-pinned seats) is gone. The turn clock moves
+  to the right of the player's name: a dedicated `role="timer"` span in the
+  seat's head row, ticked in place by `renderTimers` and hidden for every
+  seat but the actor, out of the foot row's status. The table cards grow:
+  the board's cards from `min(90px, 17vw)` to `min(110px, 17vw)` (the
+  reserved river height follows, 8.2rem → 10.3rem desktop, the phone's
+  min-height reserve to `min(160px, 24.7vw)`), and the seat cards lose their
+  30×44 ring override to the full 36×52 `tinyCard` (the phone's list backs
+  step up 17×25 → 24×35, the landscape query caps the list at the shrunken
+  cards' height). `#playerBox` wraps, so a narrow desktop window drops the
+  list below the cards and controls rather than squeezing them.
 - **The phone's compact table (2026-12-13)**: the compact-table backlog
   shipped in full — the seat list changes homes across the 600px line
   (`placeSeatList` in render.js's `initDom` stands it in the player box

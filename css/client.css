@@ -1,5 +1,5 @@
 /* client.css — the game page. Sections, in page order:
-   shell & layout · header · lobby · felt & cards · seat ring ·
+   shell & layout · header · lobby · felt & cards · seat list ·
    player box & action buttons · log & chat · responsive.
    base.css (linked first) carries the shared shell: the monospace-on-black
    body, the input and button minimums, the design tokens, and [hidden]. */
@@ -208,7 +208,7 @@ p {
 /* the pot: a chip-like plaque — gold/amber gradient, dark border and a
    pill shape, so it reads as the stack of chips. Parked in the lower-right
    corner of the table area (out of the card row's way): absolute against
-   #main, clear of the board cards, the seat ring slots and the player box.
+   #main, clear of the board cards and the player box.
    The height override undoes .column's height:100%, which would otherwise
    resolve against the absolutely-positioned containing block. */
 #pot {
@@ -229,14 +229,14 @@ p {
 
 /* board cards: taller than the seat cards so the community cards stand out */
 #gameCards {
-  height: 8.2rem;           /* room for the enlarged board cards */
+  height: 10.3rem;          /* room for the enlarged board cards */
   margin: 0.1rem;
 }
 
 #gameCards img {
-  /* natural ratio 167:243 kept via height:auto; full size down to ~529px,
+  /* natural ratio 167:243 kept via height:auto; full size down to ~647px,
      then shrinking so the five-card river row stays inside the felt */
-  width: min(90px, 17vw);
+  width: min(110px, 17vw);
   height: auto;
   margin: 0 0.15rem;
   border-radius: 4px;
@@ -258,30 +258,28 @@ p {
   box-sizing: border-box; /* the border must not grow the card's footprint */
 }
 
-/* --- seat ring --- */
+/* --- seat list --- */
 
-/* the seat ring: the felt's own footprint — absolutely positioned inside
-   #main, inset by the side seats' overhang (they are centred on the ring's
-   left/right rim points and would otherwise poke past the viewport). Seats
-   pinned to the ring's perimeter sit on the table's edge whatever height the
-   felt turns out to be; the transparent ring itself passes clicks through to
-   the felt beneath, only the seat boxes catch the pointer. Below 600px the
-   list changes homes — render.js's placeSeatList stands it in the player
-   box beside the hole cards, and the phone query restyles it from there. */
+/* the seat list stands in the player box (render.js's placeSeatList parks
+   it there on both sides of the 600px line), a scrollable column of seat
+   boxes to the right of the hole cards and the action column, capped at
+   the hole cards' height. Below 600px the phone query restyles it — the
+   list slides between the cards and the buttons, the seats compact. */
 #playerList {
-  position: absolute;
-  inset: 0 1.5rem;
-  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-height: 228px;         /* the hole cards' height */
+  overflow-y: auto;
 }
 
-/* seats: absolute boxes pinned to the ring's perimeter (positions below),
-   centred on their rim point via translate. Each box stacks three compact
-   rows — identity, money, cards & status — so a seat reads at a glance
-   without the wide single-line bar reserving empty columns. The cards lead
-   the foot row: they never shift, and the status (folded, the turn clock)
-   flows to their right */
+/* seats: compact boxes stacking three rows — identity, money, cards &
+   status — so a seat reads at a glance without the wide single-line bar
+   reserving empty columns. The cards lead the foot row: they never shift,
+   and the status (folded, all in, offline) flows to their right */
 .seat {
-  position: absolute;
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
@@ -293,9 +291,6 @@ p {
   border-radius: 6px;
   box-shadow: var(--card-shadow);
   white-space: nowrap;
-  transform: translate(-50%, -50%);
-  pointer-events: auto;          /* the ring lets clicks through; seats don't */
-  z-index: 1;
 }
 
 .seatHead, .seatMoney, .seatFoot {
@@ -311,21 +306,10 @@ p {
   gap: 0.5rem;
 }
 
-/* ring positions: one seat per rim point, cycling clockwise
-   top → right → bottom → left, three slots per side (n = child number).
-   Side seats are nudged inwards so they stay inside the viewport. */
-.seat:nth-child(4n + 1) { top: 0;    left: 50%; }  /* top: centre */
-.seat:nth-child(4n + 2) { top: 30%;  left: 100%; transform: translate(-88%, -50%); }
-.seat:nth-child(4n + 3) { top: 100%; left: 50%; }  /* bottom: centre */
-.seat:nth-child(4n)     { top: 70%;  left: 0;    transform: translate(-12%, -50%); }
-.seat:nth-child(12n + 5)  { top: 0;    left: 25%; }
-.seat:nth-child(12n + 6)  { top: 50%;  left: 100%; transform: translate(-88%, -50%); }
-.seat:nth-child(12n + 7)  { top: 100%; left: 75%; }
-.seat:nth-child(12n + 8)  { top: 30%;  left: 0;    transform: translate(-12%, -50%); }
-.seat:nth-child(12n + 9)  { top: 0;    left: 75%; }
-.seat:nth-child(12n + 10) { top: 70%;  left: 100%; transform: translate(-88%, -50%); }
-.seat:nth-child(12n + 11) { top: 100%; left: 25%; }
-.seat:nth-child(12n + 12) { top: 50%;  left: 0;    transform: translate(-12%, -50%); }
+/* the turn clock rides the head row, to the right of the name */
+.seatTimer {
+  flex: 0 0 auto;
+}
 
 .seat .seatName {
   max-width: 7.5rem;             /* long names ellipsize; the title has them */
@@ -353,13 +337,6 @@ p {
 
 .seat .seatCards img {
   margin-right: 2px;
-}
-
-/* the seat's hole cards run a notch smaller than the log's tiny cards, so
-   the box stays compact on the ring */
-.seat .tinyCard {
-  width: 30px;
-  height: 44px;
 }
 
 .seatSwap {
@@ -465,12 +442,15 @@ p {
   margin-top: 0.5rem;
 }
 
-/* the player box is a side-by-side row: the hole cards hold the lower-left
-   of the box, the action column stands to their right — one card wide and as
-   tall — in the same box */
+/* the player box is a side-by-side row: the hole cards hold the left, the
+   action column stands to their right — one card wide and as tall — and the
+   seat list rides along to the right of both, a scrollable column of the
+   table's players. The row wraps when the window narrows: the list drops
+   below the cards and controls rather than squeezing them. */
 #playerBox {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 0.8rem;
   min-width: 150px;
   padding: 0.4rem;
@@ -660,43 +640,10 @@ p {
 
 /* --- responsive --- */
 
-/* The seat boxes are nowrap and pinned to the ring's rim points; below
-   ~750px the ring's 75%-slot seats can poke past the viewport's right
-   edge, so the boxes tighten up (smaller type, narrower name column and
-   smaller card backs). */
-@media (max-width: 768px) {
-  .seat {
-    gap: 0.05rem;
-    padding: 0.15rem 0.4rem;
-    font-size: 0.85rem;
-    min-width: 7rem;
-    max-width: 9rem;
-  }
-
-  .seat .seatName {
-    max-width: 5.5rem;
-  }
-
-  .seatMoney {
-    gap: 0.35rem;
-  }
-
-  .seat .tinyCard {
-    width: 24px;
-    height: 35px;
-  }
-
-  .tinyCard {
-    width: 28px;
-    height: 41px;
-  }
-}
-
-/* Below ~600px the ring no longer fits beside the player box and the
-   felt's 8rem side padding squeezes the board row: the felt's side padding
-   shrinks, and the ring's rim geometry stops holding — the ring drops out of
-   the absolute scheme and becomes a plain vertical seat list under the
-   board, the seats stacking full-width instead of fighting over the rim. */
+/* Below ~600px the seat list no longer fits to the right of the hole cards
+   and the action column, and the felt's 8rem side padding squeezes the
+   board row: the felt's side padding shrinks, and the list slides in
+   between the cards and the buttons, the seats compacting to fit. */
 @media (max-width: 600px) {
   /* the stack rides up: the section margins halve, so the header, band,
      box, and chat climb toward the fold together */
@@ -712,15 +659,15 @@ p {
     border-radius: 50% / 2.5rem;
   }
 
-  /* the board row sizes itself to the cards — the desktop's 8.2rem
+  /* the board row sizes itself to the cards — the desktop's 10.3rem
      reserved room for cards the phone draws smaller — but reserves the
-     river row's height (min(90px, 17vw) at the cards' 167:243 ratio), so
+     river row's height (min(110px, 17vw) at the cards' 167:243 ratio), so
      the band, and everything below it, stops jumping as the streets land.
      It takes the band's full width (cards centred inside) so the pot
      always rides its own line under the board, never squeezing beside it */
   #gameCards {
     height: auto;
-    min-height: min(131px, 24.7vw);
+    min-height: min(160px, 24.7vw);
     flex: 1 1 100%;
     justify-content: center;
   }
@@ -822,13 +769,10 @@ p {
     font-size: 0.85rem;
   }
 
-  /* the seat list: reparented into the player box beside the hole cards
-     (render.js's placeSeatList moves it across this same breakpoint), a
-     compact column capped near the cards' height — nine players scroll
-     inside it. The ring's pointer-events: none lifts so the list itself
-     is scrollable. */
+  /* the seat list: render.js's placeSeatList slides it between the hole
+     cards and the action buttons across this same breakpoint — a compact
+     column capped near the cards' height, nine players scrolling inside */
   #playerList {
-    position: static;
     flex: 1 1 8rem;
     min-width: 0;
     display: flex;
@@ -836,22 +780,15 @@ p {
     gap: 0.25rem;
     max-height: 10rem;
     overflow-y: auto;
-    pointer-events: auto;
   }
 
-  /* same specificity as the rim-slot rules above, and later in the file:
-     the seats unpin and stack */
-  .seat:nth-child(n) {
-    position: static;
-    transform: none;
+  /* the seats shed the desktop's fixed box widths and fold their three
+     stacked lines into two — identity and money share the first (the name
+     ellipsizes as the money grows), the cards, status and swap take the
+     second full-width */
+  .seat {
     min-width: 0;
     max-width: none;
-  }
-
-  /* the compact row: the three stacked lines fold into two — identity and
-     money share the first (the name ellipsizes as the money grows), the
-     cards, status and swap take the second full-width */
-  .seat {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
@@ -860,11 +797,11 @@ p {
     font-size: 0.8rem;
   }
 
-  /* the list's card backs run a step smaller still — the row's second
-     line, not the ring's */
+  /* the list's card backs run a step smaller than the desktop's — the
+     row's second line, not the box's */
   .seat .tinyCard {
-    width: 17px;
-    height: 25px;
+    width: 24px;
+    height: 35px;
   }
 
   .seatHead {
@@ -1093,7 +1030,7 @@ p {
 }
 
 /* The landscape phone: a viewport barely 390px tall, the vertical stack —
-   header, felt with its ring, the 228px-tall box, the 25vh log — parks the
+   header, felt, the 228px-tall box, the 25vh log — parks the
    player box below the fold (the audit measured it at y≈379 on a 775px
    page: every turn a scroll away from the controls it needs). Compress the
    whole stack instead — a shorter felt, tighter seats, shrunken cards with
@@ -1149,14 +1086,18 @@ p {
     min-height: 2rem;
   }
 
-  /* the seats tighten with the compressed felt — the ring is absolute, so
-     the boxes overhang the rim and only the rim matters */
+  /* the seats tighten with the compressed stack */
   .seat {
     gap: 0.05rem;
     padding: 0.1rem 0.35rem;
     font-size: 0.75rem;
     min-width: 6rem;
     max-width: 8.5rem;
+  }
+
+  /* the seat list caps at the shrunken hole cards' height */
+  #playerList {
+    max-height: 100px;
   }
 
   .seat .seatName {

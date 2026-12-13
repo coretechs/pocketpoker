@@ -92,16 +92,15 @@ export function initDom () {
 	DOM.playerInput.value = STATE.playerName;
 	DOM.tableInput.value = STATE.tableName;
 
-	// the seat list has two homes, one per layout: the phone's compact
-	// list stands beside the hole cards inside the player box, and the
-	// desktop ring rides the felt (#main is its positioned anchor — the
-	// ring is absolute against it, see client.css). The element is moved
-	// across the 600px line, the same breakpoint client.css's phone query
-	// styles the list at; renderSeats knows nothing of the difference.
+	// the seat list lives in the player box on both sides of the 600px
+	// line, the same breakpoint client.css's phone query styles it at: the
+	// full-screen layout parks it to the right of the hole cards and the
+	// action column, the phone slides it in between the cards and the
+	// buttons. renderSeats knows nothing of the difference.
 	const phone = window.matchMedia("(max-width: 600px)");
 	const placeSeatList = () => {
 		if(phone.matches) DOM.playerBox.insertBefore(DOM.playerList, DOM.playerButtons);
-		else DOM.main.append(DOM.playerList);
+		else DOM.playerBox.append(DOM.playerList);
 	};
 	phone.addEventListener("change", placeSeatList);
 	placeSeatList();
@@ -385,7 +384,7 @@ function renderSeats (s) {
 		// seat order, with the fewest moves: appendChild of a connected row
 		// detaches and re-inserts it, restarting its card fade-in — an
 		// unrelated render (the peek toggle, a log line) would flicker the
-		// ring's small cards. A row already in its slot is left untouched.
+		// seats' small cards. A row already in its slot is left untouched.
 		if(box.children[idx] !== refs.row) box.insertBefore(refs.row, box.children[idx] || null);
 	});
 
@@ -399,12 +398,14 @@ function renderSeats (s) {
 
 function buildSeat () {
 	// the seat box: the winner's title leads (it floats above the box while
-	// the ring is up), then three stacked rows — identity, money, cards &
-	// status. The cards lead the foot row so they never shift; the status
-	// (folded, the turn clock) and the swap button flow to their right.
+	// the list is up), then three stacked rows — identity, money, cards &
+	// status. The turn clock rides to the right of the name in the head row;
+	// the cards lead the foot row so they never shift, and the status
+	// (folded, all in, offline) and the swap button flow to their right.
 	let row = el("div", "seat"),
 		head = el("div", "seatHead"),
 		name = el("span", "seatName"),
+		timer = el("span", "countdown seatTimer"),
 		flag = el("span", "dealerFlag", "D"),
 		winner = el("span", "winnerFlag", "Winner"),
 		blind = el("span", "blindFlag"),
@@ -421,14 +422,17 @@ function buildSeat () {
 	flag.title = "Dealer button";
 	winner.hidden = true;
 	blind.hidden = true;
+	timer.hidden = true;
+	timer.setAttribute("role", "timer");
+	timer.setAttribute("aria-label", "Time left to act");
 	swap.hidden = true;
 	swap.title = "Swap seats with this player";
 
-	head.append(flag, name, blind);
+	head.append(flag, name, timer, blind);
 	money.append(chips, wager, total);
 	foot.append(cards, status, swap);
 	row.append(winner, head, money, foot);
-	return { row: row, head: head, name: name, flag: flag, winner: winner, blind: blind, chips: chips, wager: wager, total: total, foot: foot, status: status, cards: cards, swap: swap, cardSig: null };
+	return { row: row, head: head, name: name, timer: timer, flag: flag, winner: winner, blind: blind, chips: chips, wager: wager, total: total, foot: foot, status: status, cards: cards, swap: swap, cardSig: null };
 }
 
 // seat indices posting the blinds, mirroring Table.blinds() in poker.js: a
@@ -484,9 +488,12 @@ function updateSeat (refs, s, p, idx) {
 	if(p.folded) refs.status.append("folded");
 	else if(p.allIn) refs.status.append("ALL IN");
 	else if(!p.connected) refs.status.append("offline");
-	else if(s.turn === p.id && s.turnEndsAt) {
-		refs.status.append(countdownSpan(s.turnEndsAt, "Time left to act"));
-	}
+
+	// the turn clock rides to the right of the name: one span per seat,
+	// hidden for every but the actor, ticking in place via renderTimers
+	let clock = s.turn === p.id && s.turnEndsAt ? s.turnEndsAt : null;
+	refs.timer.hidden = !clock;
+	if(clock) refs.timer.dataset.countdown = clock;
 
 	// seat swap between hands (a spectator has no seat to swap)
 	let canSwap = !s.spectator && s.status === "waiting" && p.id !== STATE.playerId;
