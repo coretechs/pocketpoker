@@ -1,9 +1,38 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-turn-change jump fix — 2026-12-13.)
+sit-out feature — 2026-12-13.)
 
 ## Where things stand
+
+- **The sit-out (away) feature (2026-12-13)**: a seated player sits out the
+  rounds without leaving the game — the seat, the chips, and the session all
+  stay. `Player.away` is the engine's flag: `blinds()` posts to the live
+  seats beside the button (two live seats keep the heads-up shape when the
+  button itself is live, otherwise the blinds post to the first two live
+  seats left of it, and one live seat posts none), `deal()` skips the sitter,
+  and the preflop lead is measured from the big blind's seat (`Table.bigIdx`,
+  set every hand) instead of the nominal `button+3` — a sitter between the
+  blinds and the button could have landed the lead on it. The room's
+  `setAway` toggles the flag: mid-hand the toggle out folds the live hand at
+  once (the action's own `act` path when it was the seat's turn, the street's
+  `evaluateStreet` repair otherwise, the fold-down riding `onHandOver`), and
+  the start gate counts live seats alone — `canStart`/`startRefusal` filter
+  on `!p.away`, the disconnect handler's `cancelStart` spares a sitting-out
+  seat (its toggle re-arms the countdown itself through `setAway`'s own
+  cancel-then-schedule), and `standUp`'s waiting branch counts the live ones.
+  The protocol grows the `away` intent (`{ away }`, idempotent, `not-seated`
+  off a seatless session) and `players[].away` on the snapshot; the client
+  grows the Sit out / Back in toggle at the dealer row's right end for every
+  seated player, the dimmed sitter seat box with its "sitting out" status,
+  and blind pills that mirror the engine's sitter-aware `blinds()`. Finishing
+  it surfaced two bugs the protocol test caught: `scheduleStart` synced only
+  when it armed, so a table its gate had emptied (or refused) never pushed
+  its `waiting`/`startsAt: null` state — the refusal syncs too now, which is
+  the single funnel `nextHand`, `setAway`, `standUp`, and the join all ride —
+  and the test's "sitter's own view" block watched the stream of the player
+  who had already come back in. The README's rules, lifecycle bullet,
+  protocol table, and `state` row carry the feature. 206 tests, lint clean.
 
 - **The screen stops jumping as the turn passes (2026-12-13)**: every action
   click used to resize the felt and spring the whole stack — three culprits,
@@ -726,7 +755,10 @@ These cost debugging time; don't "simplify" them away:
 3. **`Betting`'s constructor skips dead lead seats.** Phase 5's mixed-strategy
    fuzz found the stall: a postflop street starting on a player who folded or
    shoved preflop left `current` on someone `canAct` rejects. The constructor
-   now walks to the next `ableAt` seat. Preflop first-to-act is `button+3`,
+   now walks to the next `ableAt` seat. The preflop lead is the seat after
+   the big blind (`Table.bigIdx`, set by `blinds()` every hand — with
+   sitters-out between the blinds and the button, the walk carries it the
+   rest of the way; a hand with no blinds posted keeps the old nominal),
    postflop `button+1` — both nominal; the real lead may pass on.
 4. **The sims' `random` strategy has no fold option** — it only raises/calls/
    checks. Fold paths are covered by `allFold` and the `mixed` test. If you
@@ -796,16 +828,18 @@ These cost debugging time; don't "simplify" them away:
     misattributes who took what — the room-path result-text tests are the
     only thing that would catch it.
 14. **The auto-start countdown belongs to the seat, not the room**: the
-    disconnect handler cancels it only when the dropping session holds a
-    seat (`room.seatOf(s.id) >= 0`) — a spectator's or stood socket's drop
-    moves nothing the start gate waits on, and the only re-arms of
-    `scheduleStart` are a join, a stand, and the next hand, so a seatless
-    cancel would freeze a startable table on "waiting" forever. (The grace
-    timer beside it stays broad on purpose: it is what deletes a
-    disconnected spectator's session on lapse.) Symmetrically, `Lobby.remove`
-    evicts each swept socket out of the dead room with its session —
-    stay-subscribed, a ghost collects a re-created table's log lines under
-    the same name. Don't "simplify" either gate away.
+    disconnect handler cancels it only when the dropping session holds a live
+    seat (`getPlayer(s.id)` and not sitting out) — a spectator's, a stood
+    socket's, or a sitter's drop moves nothing the start gate waits on (the
+    sitter's own `setAway` re-arms the countdown through its own
+    cancel-then-schedule), and the only re-arms of `scheduleStart` are a
+    join, a stand, a sit-out toggle, and the next hand, so a seatless cancel
+    would freeze a startable table on "waiting" forever. (The grace timer
+    beside it stays broad on purpose: it is what deletes a disconnected
+    spectator's session on lapse.) Symmetrically, `Lobby.remove` evicts each
+    swept socket out of the dead room with its session — stay-subscribed, a
+    ghost collects a re-created table's log lines under the same name. Don't
+    "simplify" either gate away.
 15. **The folds hang on the DOM, and the `:has` traps are spent**: the
      action area's fold used to hang on `#playerButtons:has(.btnRaise)`
      and the header's on `#header:has(#playerInput[hidden])` — both hooks

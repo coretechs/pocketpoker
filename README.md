@@ -120,6 +120,12 @@ Design rules:
   semantics; short all-ins don't reopen the action.
 - Exact side pots from commitment totals; folded money is dead and joins the
   pot below; odd chips go to the first winner left of the button.
+- A seated player may **sit out** (the `away` intent, the **Sit out** toggle):
+  the seat, the chips, and the session all stay. The start gate counts the
+  live seats alone; a sitting-out seat posts no blind and draws no hand —
+  the blinds post to the live seats beside it, heads-up shape and all.
+  Mid-hand the toggle out folds the live hand at once; the way back deals
+  with the next hand.
 - At a contested showdown every live hand is revealed to the table. An
   uncontested win (everyone else folded) reveals nobody: the winner gets a
   **Show** button — the `show` intent puts their hand up for the table,
@@ -130,10 +136,11 @@ Design rules:
   `resultMs`; a disconnected seat is held for `graceMs`, then stood (mid-hand
   street wagers become dead money, indices repaired). A hand never deals to a
   disconnected seat: the start — dealer, auto-start timer, or admin
-  force-start — waits for every socket, and the waiting table names the seat
-  it waits for (the dealer's Start control steps aside with the away seat);
-  the armed auto-start dies only with a seat's own disconnect or stand — a
-  spectator or stood socket leaving changes nothing the gate waits on.
+  force-start — waits for every live seat, and the waiting table names the
+  seat it waits for (the dealer's Start control steps aside with the held
+  seat); the armed auto-start dies only when the gate stops holding — a live
+  seat's disconnect, stand, or sit-out — and a spectator or stood socket
+  leaving changes nothing the gate waits on.
 - A player stood for busting keeps their connection: the table view offers a
   **Sit down** button once the stack covers the big blind — an admin top-up
   syncs it live — and sitting down is a plain re-join that resumes the
@@ -155,6 +162,7 @@ the socket.io ack.
 | `start`   | `{}`                             | dealer-only; starts the hand now |
 | `action`  | `{ type, to? }`                  | `type`: fold/check/call/raise/allin; `to`: raise target (total wager) |
 | `show`    | `{}`                             | the uncontested win's reveal: the winner puts their hand up for the table, once; the winner of an uncontested hand only |
+| `away`    | `{ away }`                       | the sit-out toggle: `true` sits out, `false` rejoins — the seat, the chips, and the session all stay; mid-hand the toggle out folds the live hand at once, the next deal deals the returning seat in |
 | `chat`    | `{ text }`                       | logged line, broadcast to the table |
 
 ### server → client
@@ -163,7 +171,7 @@ the socket.io ack.
 |----------|---------|-------|
 | `hello`  | `{ version }` | this boot's version (the package's plus the boot's stamp), pushed on every (re)connection; a client whose page first connected to a different version reloads itself, so a restarted server's CSS/JS changes reach open tabs |
 | `tables` | `[ { name, players, max, status, sb, bb, escalation } ]` | the lobby registry: every table on offer (`max` is the seat cap, 9; `escalation` the table's schedule view, or `null`); broadcast on connect-time requests and whenever players join or leave tables |
-| `state`  | `{ v, table, status, round, stage, sb, bb, escalation, button, dealer, spectator, stood, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null for the viewer, at a contested showdown, and at an uncontested win once the winner shows; `you.legal` only for the actor, `you.showable` for an uncontested win's winner before they show; a spectator (`spectator: true`, `you: null`) gets no hole cards at all; a stood player's snapshot carries `stood: { chips, canSit }` — the sit-down view |
+| `state`  | `{ v, table, status, round, stage, sb, bb, escalation, button, dealer, spectator, stood, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null for the viewer, at a contested showdown, and at an uncontested win once the winner shows, `players[].away` flagging a sitting-out seat (the gate counts the live ones); `you.legal` only for the actor, `you.showable` for an uncontested win's winner before they show; a spectator (`spectator: true`, `you: null`) gets no hole cards at all; a stood player's snapshot carries `stood: { chips, canSit }` — the sit-down view |
 | `event`  | `{ at, text, kind }`             | log line: `join`, `leave`, `hand`, `street`, `action`, `result`, `chat` |
 | `error`  | `{ code, message }`              | also pushed on async failures (out-of-turn emits, being replaced) |
 

@@ -74,6 +74,44 @@ test("blinds: a lone player posts no blinds", () => {
 	assert.deepEqual(t.pot, []);
 });
 
+test("blinds: a sitter-out posts none — the live seats post beside the button", () => {
+	let t = makeTable(["P0", "P1", "P2", "P3"]);
+	t.button = 0;
+	t.players[1].away = true;
+	t.blinds();
+	assert.deepEqual(t.players.map(p => p.wager), [0, 0, 10, 25], "P2 and P3 — the first two live seats left of the button — post");
+});
+
+test("blinds: two live seats keep the heads-up shape when the button is live", () => {
+	let t = makeTable(["P0", "P1", "P2"]);
+	t.button = 0;
+	t.players[2].away = true;
+	t.blinds();
+	assert.equal(t.players[0].wager, 10, "the button posts the small blind");
+	assert.equal(t.players[1].wager, 25, "the other live seat posts the big");
+	assert.equal(t.players[2].wager, 0, "the sitter posts none");
+});
+
+test("blinds: two live seats with the button sitting out post beside it", () => {
+	// the button away: no heads-up shape to keep — the blinds post to the
+	// first two live seats left of the button, as the multi-way rule does
+	let t = makeTable(["P0", "P1", "P2"]);
+	t.button = 0;
+	t.players[0].away = true;
+	t.blinds();
+	assert.deepEqual(t.players.map(p => p.wager), [0, 10, 25]);
+});
+
+test("blinds: one live seat among sitters-out posts no blinds", () => {
+	let t = makeTable(["P0", "P1", "P2"]);
+	t.button = 0;
+	t.players[1].away = true;
+	t.players[2].away = true;
+	t.blinds();
+	assert.deepEqual(t.players.map(p => p.wager), [0, 0, 0]);
+	assert.equal(t.players[0].chips, 1000);
+});
+
 test("blinds: short-stacked player leaves, blinds reposted", () => {
 	let t = makeTable(["P0", "P1", "P2", "P3"]);
 	t.button = 0;
@@ -215,6 +253,33 @@ test("startHand: heads-up preflop order (button first)", () => {
 	t.button = 1;
 	t.startHand();
 	assert.equal(t.betting.current, 1, "button/SB acts first heads-up");
+});
+
+test("startHand: two live seats among sitters keep the heads-up lead", () => {
+	// the button posts the small, P3 the big, and the sitters between them
+	// change nothing: the first to act is still the seat left of the big
+	// blind — the button, walked past the sitters
+	let t = makeTable(["P0", "P1", "P2", "P3"]);
+	t.button = 0;
+	t.players[1].away = true;
+	t.players[2].away = true;
+	t.startHand();
+	assert.deepEqual(t.players.map(p => p.hand.length), [2, 0, 0, 2], "the sitters draw no hand");
+	assert.deepEqual(t.players.map(p => p.wager), [10, 0, 0, 25], "the button and P3 post, heads-up style");
+	assert.equal(t.betting.current, 0, "left of the big blind, the walk lands on the button");
+});
+
+test("startHand: three live seats among sitters keep the multi-way lead", () => {
+	// the blinds post to the first two live seats left of the button (P1,
+	// P3), and the seat after the big blind — P0 — leads as UTG ever did;
+	// the old (button+3) nominal would have landed on the sitter
+	let t = makeTable(["P0", "P1", "P2", "P3"]);
+	t.button = 0;
+	t.players[2].away = true;
+	t.startHand();
+	assert.deepEqual(t.players.map(p => p.hand.length), [2, 2, 0, 2]);
+	assert.deepEqual(t.players.map(p => p.wager), [0, 10, 0, 25]);
+	assert.equal(t.betting.current, 0, "left of the big blind: P0 acts first");
 });
 
 test("act: custom blinds drive the pot, the min raise, and a full hand", () => {
@@ -558,4 +623,21 @@ test("sit out: a mid-hand joiner takes no part until the next hand", () => {
 	assert.equal(t.stage, 2, "board came");
 	assert.equal(t.players[3].hand.length, 0, "joiner still holds no cards");
 	assert.equal(t.betting.playerAt(t.betting.current).name, "P1", "postflop starts left of the button");
+});
+
+test("sit out: the table rolls on without the sitter — chips conserved", () => {
+	let t = makeTable(["P0", "P1", "P2", "P3"]);
+	t.button = 0;
+	t.players[2].away = true;
+	let stack = t.players[2].chips;
+	t.startHand();
+
+	let guard = 0;
+	while(!t.handOver && guard++ < 50) botAct(t, alwaysCall);
+	assert.ok(t.handOver);
+	assert.equal(t.stage, 4, "the board ran out");
+	assert.equal(t.players[2].hand.length, 0, "the sitter never drew a hand");
+	assert.equal(t.players[2].chips, stack, "the sitter never committed");
+	assert.equal(t.players[2].total, 0);
+	assert.equal(t.players.reduce((s, p) => s + p.chips, 0), 4000, "chips conserved");
 });

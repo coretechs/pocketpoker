@@ -108,6 +108,10 @@ class Table {
 		this.lastPayouts = [];
 		this.betting = null;
 		this.handOver = false;
+		// the seat that posted the big blind, set by blinds() each hand — the
+		// preflop lead is measured from it, so sitters-out between the blinds
+		// and the button cannot skew the first to act
+		this.bigIdx = null;
 		// the hand ended uncontested — everyone else folded (or left mid-hand)
 		// and the survivor takes the pot without a showdown: the result
 		// carries no rank and the winner's cards stay hidden (lobby.js reads
@@ -128,9 +132,17 @@ class Table {
 	startHand () {
 		this.blinds();
 		this.deal();
-		//preflop first to act: left of the big blind (heads-up: the button/small blind)
+		//preflop first to act: left of the big blind (heads-up: the button/
+		//small blind). The nominal lead is the seat after whoever posted the
+		//big blind — with sitters-out between that seat and the button, the
+		//Betting constructor's walk to the first seat that can act carries it
+		//the rest of the way. No blinds posted (fewer than two live seats):
+		//the old nominal lead stands.
 		let len = this.players.length;
-		this.betting = new betting.Betting(this, (len === 2) ? this.button : (this.button + 3) % len, this.bb);
+		let start = this.bigIdx != null
+			? (this.bigIdx + 1) % len
+			: ((len === 2) ? this.button : (this.button + 3) % len);
+		this.betting = new betting.Betting(this, start, this.bb);
 	}
 
 	act (playerId, action, amount) {
@@ -276,12 +288,33 @@ class Table {
 		let len = this.players.length;
 		if(len === 0) return;
 
-		//heads-up: the button posts small blind, other player posts big blind
-		let small = (len === 2) ? this.players[this.button] : this.players[(this.button + 1) % len],
-			big = (len === 2) ? this.players[(this.button + 1) % len] : this.players[(this.button + 2) % len];
+		// the seats posting are the ones that will actually play: a sitting-
+		// out player posts none. Two live seats keep the heads-up shape — the
+		// button posts small blind, the other big — when the button itself is
+		// live; otherwise the blinds post to the first two live seats left of
+		// the button, as the multi-way rule does.
+		let live = this.players.filter(p => !p.away);
 
-		//a lone player posts no blinds
-		if(small.name === big.name) return;
+		// a lone player (or one live seat among sitters-out) posts no blinds
+		if(live.length < 2) {
+			this.bigIdx = null;
+			return;
+		}
+
+		let small, big;
+		if(live.length === 2 && !this.players[this.button].away) {
+			small = this.players[this.button];
+			big = live.find(p => p !== small);
+		}
+		else {
+			let order = [];
+			for(let step = 1; step <= len && order.length < 2; step++) {
+				let p = this.players[(this.button + step) % len];
+				if(!p.away) order.push(p);
+			}
+			small = order[0];
+			big = order[1];
+		}
 
 		//short stacked players leave and blinds are reposted for the new seats
 		if(small.chips < this.sb) {
@@ -300,6 +333,7 @@ class Table {
 		//blinds are street wagers; they reach the pot with the preflop pushWagers
 		small.setWager(this.sb);
 		big.setWager(this.bb);
+		this.bigIdx = this.players.indexOf(big);
 	}
 
 	payouts () {
@@ -341,7 +375,11 @@ class Table {
 
 	deal () {
 		for(let i = 1; i <= this.players.length; i++) {
-			this.players[(this.button+i) % this.players.length].hand = deck.drawHand(this.deck, 2);
+			let p = this.players[(this.button+i) % this.players.length];
+			// a sitting-out player draws no hand: the empty hand is the engine's
+			// own "Sitting out" — betting skips it (ableAt wants cards), the
+			// street runs on without it, and result() ranks it as such
+			if(!p.away) p.hand = deck.drawHand(this.deck, 2);
 		}
 		this.stage++;
 	}
@@ -423,6 +461,7 @@ class Player {
 		this.total = 0;		// chips committed this hand (all streets)
 		this.folded = false;
 		this.allIn = false;
+		this.away = false;		// sitting out: keeps the seat, draws no hand
 	}
 
 	setWager (amount) {

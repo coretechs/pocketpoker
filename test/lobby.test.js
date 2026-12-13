@@ -503,6 +503,147 @@ test("lobby: the start gate holds a disconnected seat, and names it", () => {
 	assert.equal(room.beginHand(), true);
 });
 
+test("lobby: setAway validates, logs, rides the snapshot, and is idempotent", () => {
+	let lobby = fakeLobby();
+	let room = lobby.getOrCreate("House Table");
+	seat(lobby, room, "a", "Ann");
+	seat(lobby, room, "b", "Bob");
+
+	let miss = room.setAway("nobody", true);
+	assert.equal(miss.ok, false);
+	assert.equal(miss.code, "not-seated", "a seatless session holds no toggle");
+
+	assert.equal(room.setAway("a", true).ok, true);
+	assert.equal(room.table.getPlayer("a").away, true);
+	assert.ok(room.log.some(l => l.text === "Ann sits out" && l.kind === "leave"), "the sitting-out is logged");
+
+	// the same word twice is a no-op — no second line, no churn
+	let before = room.log.length;
+	assert.equal(room.setAway("a", true).ok, true);
+	assert.equal(room.log.length, before, "the toggle is idempotent");
+
+	// the flag rides every viewer's seat rows
+	let snap = room.snapshot("b");
+	assert.equal(snap.players.find(p => p.id === "a").away, true);
+	assert.equal(snap.players.find(p => p.id === "b").away, false);
+
+	// and back
+	assert.equal(room.setAway("a", false).ok, true);
+	assert.equal(room.table.getPlayer("a").away, false);
+	assert.ok(room.log.some(l => l.text === "Ann is back" && l.kind === "join"), "the way back is logged");
+});
+
+test("lobby: the start gate counts the live seats — sitters-out hold no start", () => {
+	let lobby = fakeLobby();
+	let room = lobby.getOrCreate("House Table");
+	seat(lobby, room, "a", "Ann");
+	seat(lobby, room, "b", "Bob");
+	seat(lobby, room, "c", "Cy");
+
+	// three seats, one sitting out: the table rolls on without the sitter
+	room.setAway("c", true);
+	assert.equal(room.startRefusal(), null, "two live seats start");
+
+	assert.equal(room.beginHand(), true);
+	assert.equal(room.status, "inhand");
+	assert.equal(room.table.getPlayer("c").hand.length, 0, "the sitter draws no hand");
+	assert.equal(room.table.getPlayer("c").wager, 0, "the sitter posts no blind");
+	assert.equal(room.table.players.filter(p => p.wager > 0).length, 2, "exactly the two live blinds posted");
+});
+
+test("lobby: the sitter moves the gate's count — the countdown dies and re-arms", () => {
+	let lobby = fakeLobby();
+	let room = lobby.getOrCreate("House Table");
+	seat(lobby, room, "a", "Ann");
+	seat(lobby, room, "b", "Bob");
+	room.scheduleStart();
+	assert.ok(room.startsAt, "the countdown arms with two live seats");
+
+	// Bob sits out: one live seat — the gate refuses, and the armed countdown
+	// is cancelled rather than left advertising a start it cannot make
+	room.setAway("b", true);
+	assert.equal(room.startsAt, null, "the sitter empties the gate");
+	assert.equal(room.startTimer, null, "the armed timer goes with it");
+	assert.equal(room.startRefusal().code, "too-few");
+
+	// and back in: the countdown arms again
+	room.setAway("b", false);
+	assert.ok(room.startsAt, "the way back re-arms the countdown");
+	room.cancelStart();
+});
+
+test("lobby: setAway mid-hand folds the seat's live hand — its turn passes on the spot", () => {
+	let lobby = fakeLobby();
+	let room = lobby.getOrCreate("House Table");
+	seat(lobby, room, "a", "Ann");
+	seat(lobby, room, "b", "Bob");
+	seat(lobby, room, "c", "Cy");
+	assert.equal(room.beginHand(), true);
+
+	// Ann holds the button's lead; her sitting out folds her live hand now
+	// instead of crawling out on the turn timer
+	assert.equal(room.table.betting.current, room.seatOf("a"), "Ann is to act");
+	room.setAway("a", true);
+
+	assert.equal(room.table.getPlayer("a").folded, true);
+	assert.equal(room.status, "inhand", "the hand rolls on");
+	assert.equal(room.table.betting.current, room.seatOf("b"), "the turn passed to the next seat that can act");
+	assert.ok(room.turnEndsAt, "the next seat's clock arms at once");
+	assert.ok(room.log.some(l => l.text === "Ann folds" && l.kind === "action"), "the fold is logged");
+});
+
+test("lobby: setAway mid-hand off-turn folds and lets the street repair itself", () => {
+	let lobby = fakeLobby();
+	let room = lobby.getOrCreate("House Table");
+	seat(lobby, room, "a", "Ann");
+	seat(lobby, room, "b", "Bob");
+	seat(lobby, room, "c", "Cy");
+	assert.equal(room.beginHand(), true);
+	assert.equal(room.applyAction("a", "call").ok, true);   // Ann completes; Bob to act
+	assert.equal(room.table.betting.current, room.seatOf("b"));
+
+	// Cy sits out off-turn: his live hand folds, the street carries on
+	room.setAway("c", true);
+	assert.equal(room.table.getPlayer("c").folded, true);
+	assert.equal(room.status, "inhand");
+	assert.equal(room.table.betting.current, room.seatOf("b"), "the turn stays where it was");
+	assert.ok(room.log.some(l => l.text === "Cy folds" && l.kind === "action"));
+});
+
+test("lobby: setAway folds the hand down when the last live seat folds", () => {
+	let lobby = fakeLobby();
+	let room = lobby.getOrCreate("House Table");
+	seat(lobby, room, "a", "Ann");
+	seat(lobby, room, "b", "Bob");
+	seat(lobby, room, "c", "Cy");
+	assert.equal(room.beginHand(), true);
+	assert.equal(room.applyAction("a", "call").ok, true);
+
+	room.setAway("b", true);   // Bob folds on his turn
+	room.setAway("c", true);   // Cy folds off-turn — the pot is Ann's uncontested
+	assert.equal(room.status, "showdown");
+	assert.equal(room.table.byFold, true);
+	assert.deepEqual(room.lastResult.winners, [ "Ann" ]);
+});
+
+test("lobby: the way back mid-hand deals the next hand, not this one", () => {
+	let lobby = fakeLobby();
+	let room = lobby.getOrCreate("House Table");
+	seat(lobby, room, "a", "Ann");
+	seat(lobby, room, "b", "Bob");
+	seat(lobby, room, "c", "Cy");
+	assert.equal(room.beginHand(), true);
+	assert.equal(room.applyAction("a", "call").ok, true);
+
+	room.setAway("c", true);   // Cy folds off-turn
+	room.setAway("c", false);  // back in: no hand, no repair — the seat sits this one out
+
+	assert.equal(room.status, "inhand");
+	assert.equal(room.table.getPlayer("c").away, false);
+	assert.equal(room.table.getPlayer("c").folded, true, "the fold rides with the toggle out");
+	assert.equal(room.table.getPlayer("c").hand[0], "Fold", "the hand stays folded until the next deal");
+});
+
 test("lobby: a mid-hand leaver's cash-out stack is what the rejoin resumes", () => {
 	let saved = new Map();
 	let stacks = {

@@ -115,6 +115,12 @@ export function show () {
 	return intent("show", {});
 }
 
+// the sit-out toggle: out of the rounds or back in — the seat, the chips,
+// and the session all stay; mid-hand the fold rides with the toggle out
+export function setAway (away) {
+	return intent("away", { away: away });
+}
+
 export function chat (text) {
 	return intent("chat", { text: text });
 }

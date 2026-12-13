@@ -1,7 +1,7 @@
 // server/handlers.js — protocol v1: validated socket handlers.
 //
 // client → server: joinLobby, listTables, join (optional spectator flag),
-// leave, start, action, show, chat
+// leave, start, action, show, away, chat
 // server → client: hello (this boot's version), state (sanitized snapshot),
 // tables (lobby registry), event (log line), error (the un-acked pushes only)
 //
@@ -200,6 +200,18 @@ function wire (io, lobby, sessions, options, version) {
 			done(ack, { ok: true });
 		});
 
+		socket.on("away", (payload, ack) => {
+			let s = me(),
+				room = s && lobby.get(s.tableName);
+			if(!room) return fail(socket, ack, "not-seated", "you are not at a table");
+
+			// the sit-out toggle: out of the rounds or back in. Mid-hand the
+			// fold rides with it; the seat, the chips, and the session stay
+			let result = room.setAway(s.id, !!(payload && payload.away));
+			if(!result.ok) return fail(socket, ack, result.code, result.message);
+			done(ack, result);
+		});
+
 		socket.on("chat", (payload, ack) => {
 			let s = me(),
 				room = s && lobby.get(s.tableName);
@@ -228,15 +240,17 @@ function wire (io, lobby, sessions, options, version) {
 				return;
 			}
 
-			// a seat just went down: an armed auto-start dies with it —
-			// the start gate waits for every socket, so the waiting table
+			// a live seat just went down: an armed auto-start dies with it —
+			// the start gate waits for every live socket, so the waiting table
 			// stops advertising a start it cannot make. The reconnect
-			// re-arms it (the join's own scheduleStart). A seatless session
-			// (a spectator, a stood socket) holds no seat for the gate to
-			// wait on, so its disconnect must not kill the countdown: no
-			// seat changed, and nothing would re-arm it — a startable
-			// table would wait forever.
-			if(room.seatOf(s.id) >= 0) room.cancelStart();
+			// re-arms it (the join's own scheduleStart). A sitting-out seat
+			// holds no start for the gate to wait on, and a seatless session
+			// (a spectator, a stood socket) holds no seat at all: their drop
+			// must not kill the countdown: no seat the gate counts changed,
+			// and nothing would re-arm it — a startable table would wait
+			// forever.
+			let seat = room.table.getPlayer(s.id);
+			if(seat && !seat.away) room.cancelStart();
 
 			room.sync(); // show the seat as disconnected
 

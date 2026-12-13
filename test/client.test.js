@@ -290,13 +290,14 @@ test("dealer: start button for the dealer, hints otherwise", async () => {
 	await settle();
 	assert.ok(fake.sent.some(e => e.msg === "start"));
 
-	// same table, someone else holds the button: just the hint
+	// same table, someone else holds the button: just the hint — and the
+	// sit-out toggle, which rides the row for every seated player
 	h.applyState(snap({
 		players: [ seat("you", "You"), seat("ada", "Ada") ],
 		button: 1, startsAt: Date.now() + 5000
 	}));
 	h.render();
-	assert.equal(box.querySelectorAll("button").length, 0);
+	assert.deepEqual([ ...box.querySelectorAll("button") ].map(b => b.textContent), [ "Sit out" ]);
 	assert.match(box.textContent, /Waiting for players…/);
 	assert.ok(box.querySelector("[data-countdown]"));
 
@@ -307,19 +308,19 @@ test("dealer: start button for the dealer, hints otherwise", async () => {
 		button: 1, startsAt: null
 	}));
 	h.render();
-	assert.equal(box.querySelectorAll("button").length, 0);
+	assert.deepEqual([ ...box.querySelectorAll("button") ].map(b => b.textContent), [ "Sit out" ]);
 	assert.match(box.textContent, /Waiting for Ada to reconnect…/);
 	assert.equal(box.querySelector("[data-countdown]"), null);
 
 	// the dealer with a held-away seat: the gate is the gate — no Start
 	// control the server would refuse by name, and the hint names the
-	// away seat the same way the non-dealer's does
+	// held seat the same way the non-dealer's does
 	h.applyState(snap({
 		players: [ seat("you", "You"), seat("ada", "Ada", { connected: false }) ],
 		button: 0, startsAt: null
 	}));
 	h.render();
-	assert.equal(box.querySelectorAll("button").length, 0, "the dealer's start waits with the seat");
+	assert.deepEqual([ ...box.querySelectorAll("button") ].map(b => b.textContent), [ "Sit out" ], "the dealer's start waits with the seat");
 	assert.match(box.textContent, /Waiting for Ada to reconnect…/);
 
 	// alone at the table: no countdown yet
@@ -328,10 +329,101 @@ test("dealer: start button for the dealer, hints otherwise", async () => {
 	assert.match(box.textContent, /Waiting for players…/);
 	assert.equal(box.querySelector("[data-countdown]"), null);
 
-	// mid-hand: no dealer controls at all
+	// mid-hand: the table's controls stand down, the toggle stays
 	h.applyState(snap({ status: "inhand", players: [ seat("you", "You"), seat("ada", "Ada") ] }));
 	h.render();
-	assert.equal(box.innerHTML, "");
+	assert.deepEqual([ ...box.querySelectorAll("button") ].map(b => b.textContent), [ "Sit out" ]);
+
+	// a spectator holds no seat: the row is theirs alone to leave empty
+	h.applyState(snap({ spectator: true, players: [ seat("ada", "Ada"), seat("bo", "Bo") ] }));
+	h.render();
+	assert.equal(box.querySelectorAll("button").length, 0, "the watch takes no toggle");
+});
+
+test("sit out: the toggle flips and emits, the seat reads sitting out", async () => {
+	let h = await harness();
+	reset(h.S);
+	let box = h.$("dealerButtons");
+	let toggle = () => [ ...box.querySelectorAll("button") ].find(b => b.textContent === "Sit out" || b.textContent === "Back in");
+
+	h.applyState(snap({
+		button: 1,
+		players: [ seat("you", "You"), seat("ada", "Ada") ]
+	}));
+	h.render();
+	assert.ok(toggle(), "the seated player gets the toggle");
+	toggle().click();
+	await settle();
+	let sent = fake.sent.find(e => e.msg === "away");
+	assert.ok(sent, "the click emits the away intent");
+	assert.equal(sent.payload.away, true);
+
+	// the server's answer: the seat sits out — the toggle flips to Back in,
+	// and the seat box dims with "sitting out" in its status
+	h.applyState(snap({
+		button: 1,
+		players: [ seat("you", "You", { away: true }), seat("ada", "Ada") ]
+	}));
+	h.render();
+	assert.equal(toggle().textContent, "Back in", "the toggle offers the way back");
+	let rows = [ ...h.$("playerList").children ];
+	let you = rows[0];
+	assert.ok(you.className.includes("away"));
+	assert.equal(you.querySelector(".seatStatus").textContent, "sitting out");
+
+	// back in: the plain toggle again, and the intent mirrors
+	toggle().click();
+	await settle();
+	let last = fake.sent[fake.sent.length - 1];
+	assert.equal(last.msg, "away");
+	assert.equal(last.payload.away, false);
+});
+
+test("sit out: the blind pills mirror the engine's sitter-aware blinds", async () => {
+	let h = await harness();
+	reset(h.S);
+	let blindOf = id => {
+		let row = [ ...h.$("playerList").children ].find(r => r.querySelector(".seatName").textContent.startsWith(id));
+		let pill = row.querySelector(".blindFlag");
+		return pill.hidden ? null : pill.textContent;
+	};
+
+	// three live seats among sitters keep the multi-way shape: the blinds
+	// post to the first two live seats left of the button, the sitter's pill
+	// goes dark
+	h.applyState(snap({
+		button: 0,
+		players: [
+			seat("you", "You"), seat("ada", "Ada"),
+			seat("bo", "Bo", { away: true }), seat("cy", "Cy")
+		]
+	}));
+	h.render();
+	assert.equal(blindOf("Ada"), "SB");
+	assert.equal(blindOf("Cy"), "BB");
+	assert.equal(blindOf("Bo"), null, "the sitter posts none");
+	assert.equal(blindOf("You"), null);
+
+	// two live seats keep the heads-up shape when the button is live, even
+	// with a sitter between the seats
+	h.applyState(snap({
+		button: 0,
+		players: [ seat("you", "You"), seat("ada", "Ada", { away: true }), seat("cy", "Cy") ]
+	}));
+	h.render();
+	assert.equal(blindOf("You"), "SB");
+	assert.equal(blindOf("Cy"), "BB");
+	assert.equal(blindOf("Ada"), null, "the sitter posts none");
+
+	// one live seat posts nothing at all
+	h.applyState(snap({
+		button: 0,
+		players: [ seat("you", "You"), seat("ada", "Ada", { away: true }), seat("cy", "Cy", { away: true }) ]
+	}));
+	h.render();
+	assert.equal(blindOf("You"), null);
+	assert.equal(blindOf("Ada"), null);
+	assert.equal(blindOf("Cy"), null);
 });
 
 test("actions: legal buttons, raise slider, emitted intents", async () => {

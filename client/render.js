@@ -5,7 +5,7 @@
 // player id, and only when their content signature changes.
 
 import { STATE, togglePeek } from "./state.js";
-import { join, leave, chat, start, act, show } from "./actions.js";
+import { join, leave, chat, start, act, show, setAway } from "./actions.js";
 
 const DOM = {
 	playerName: document.getElementById("playerName"),
@@ -235,8 +235,14 @@ function renderDealer (s) {
 	let box = DOM.dealerButtons,
 		dealer = s && s.players.length ? s.players[s.button] : null,
 		mine = !!(dealer && dealer.id === STATE.playerId),
-		away = s && s.status === "waiting" ? s.players.filter(p => !p.connected).map(p => p.name) : [],
-		sig = s ? [ s.status, s.players.length, dealer ? dealer.id : "", s.startsAt ? 1 : 0, away.join(",") ].join(":") : "none";
+		seat = s ? s.players.find(p => p.id === STATE.playerId) || null : null,
+		// the seats the start gate counts — the live ones: a sitting-out seat
+		// draws no hand, so the gate (and the dealer's control) waits with
+		// neither it nor the sitters behind it
+		live = s ? s.players.filter(p => !p.away) : [],
+		// the live seats the start waits for: held by the disconnect grace
+		down = s && s.status === "waiting" ? live.filter(p => !p.connected).map(p => p.name) : [],
+		sig = s ? [ s.status, s.players.length, dealer ? dealer.id : "", s.startsAt ? 1 : 0, down.join(","), seat ? (seat.away ? "out" : "in") : "" ].join(":") : "none";
 
 	if(sig === dealerSig) return;
 	dealerSig = sig;
@@ -244,10 +250,10 @@ function renderDealer (s) {
 	box.innerHTML = "";
 	if(!s) return;
 
-	// the dealer's start waits with the away seat too — the gate is the
+	// the dealer's start waits with a held seat too — the gate is the
 	// gate, so no Start control the server would refuse by name; the hint
 	// below says what the table waits for
-	if(s.status === "waiting" && mine && s.players.length >= 2 && !away.length) {
+	if(s.status === "waiting" && mine && live.length >= 2 && !down.length) {
 		// the dealer's only control: start now, or let the grace period run
 		let b = el("button", null, "Start hand");
 		b.onclick = () => start();
@@ -258,15 +264,28 @@ function renderDealer (s) {
 		}
 	}
 	else if(s.status === "waiting") {
-		// a held-away seat names itself: the start waits for the reconnect
+		// a held seat names itself: the start waits for the reconnect
 		// (the grace holds the seat), not for a player
-		box.append(el("span", "hint", away.length
-			? "Waiting for " + listJoin(away) + " to reconnect…"
+		box.append(el("span", "hint", down.length
+			? "Waiting for " + listJoin(down) + " to reconnect…"
 			: "Waiting for players…"));
-		if(s.players.length >= 2 && s.startsAt) {
+		if(live.length >= 2 && s.startsAt) {
 			box.append(el("span", "hint", " auto-starts in "));
 			box.append(countdownSpan(s.startsAt, "Time until the hand starts"));
 		}
+	}
+
+	// the sit-out toggle rides the row's right end whatever the table is
+	// doing: your seat's state, not the table's — out of the rounds (the seat,
+	// the chips, and the session all stay; the next deal skips the seat) or
+	// back in. Mid-hand, the toggle out folds the live hand at once.
+	if(seat) {
+		let b = el("button", "btnQuiet btnAway", seat.away ? "Back in" : "Sit out");
+		b.title = seat.away
+			? "Rejoin the rounds — the next deal deals you cards"
+			: "Sit out the rounds — your seat and chips stay";
+		b.onclick = () => setAway(!seat.away);
+		box.append(b);
 	}
 }
 
@@ -527,15 +546,27 @@ function buildSeat () {
 	return { row: row, head: head, name: name, timer: timer, flag: flag, winner: winner, blind: blind, chips: chips, wager: wager, total: total, data: data, foot: foot, status: status, cards: cards, cardSig: null };
 }
 
-// seat indices posting the blinds, mirroring Table.blinds() in poker.js: a
-// lone player posts none; heads-up the button posts SB; otherwise SB and BB
-// sit to the button's left
+// seat indices posting the blinds, mirroring Table.blinds() in poker.js: the
+// seats that will actually play post — a sitting-out seat posts none, and one
+// live seat posts none. Two live seats keep the heads-up shape when the button
+// itself is live; otherwise the blinds post to the first two live seats left
+// of the button
 function blindSeats (s) {
-	let len = s.players.length;
-	if(len < 2) return null;
-	return len === 2
-		? { sb: s.button, bb: (s.button + 1) % len }
-		: { sb: (s.button + 1) % len, bb: (s.button + 2) % len };
+	let players = s.players,
+		len = players.length,
+		live = players.filter(p => !p.away);
+	if(live.length < 2) return null;
+
+	if(live.length === 2 && !players[s.button].away) {
+		return { sb: s.button, bb: players.findIndex((p, i) => i !== s.button && !p.away) };
+	}
+
+	let order = [];
+	for(let step = 1; step <= len && order.length < 2; step++) {
+		let p = players[(s.button + step) % len];
+		if(!p.away) order.push(p);
+	}
+	return { sb: players.indexOf(order[0]), bb: players.indexOf(order[1]) };
 }
 
 function updateSeat (refs, s, p, idx) {
@@ -570,6 +601,7 @@ function updateSeat (refs, s, p, idx) {
 	if(idx === s.button) cls += " dealer";
 	if(p.folded) cls += " folded";
 	if(p.allIn) cls += " allin";
+	if(p.away) cls += " away";
 	if(!p.connected) cls += " offline";
 	if(s.turn === p.id) cls += " turn";
 	if(wins) cls += " winner";
@@ -578,6 +610,7 @@ function updateSeat (refs, s, p, idx) {
 	refs.status.textContent = "";
 	if(p.folded) refs.status.append("folded");
 	else if(p.allIn) refs.status.append("ALL IN");
+	else if(p.away) refs.status.append("sitting out");
 	else if(!p.connected) refs.status.append("offline");
 
 	// the turn clock rides to the right of the name: one span per seat,
@@ -586,9 +619,10 @@ function updateSeat (refs, s, p, idx) {
 	refs.timer.hidden = !clock;
 	if(clock) refs.timer.dataset.countdown = clock;
 
-	// hole cards: revealed at showdown, backs while the hand is live
+	// hole cards: revealed at showdown, backs while the hand is live — and
+	// never for a sitting-out seat, which draws none
 	let cardSig = s.status === "showdown" && p.hand && p.hand.length === 2 ? p.hand.join(",")
-		: s.status === "inhand" && !p.folded && p.id !== STATE.playerId ? "backs"
+		: s.status === "inhand" && !p.folded && !p.away && p.id !== STATE.playerId ? "backs"
 		: "";
 	if(cardSig !== refs.cardSig) {
 		refs.cardSig = cardSig;

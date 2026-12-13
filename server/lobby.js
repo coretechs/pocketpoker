@@ -247,6 +247,7 @@ class TableRoom {
 				total: p.total,
 				folded: p.folded,
 				allIn: p.allIn,
+				away: p.away,
 				connected: this.isConnected(p.id),
 				// hole cards: the owner always sees them; everyone at a
 				// contested showdown does — a spectator never, and an
@@ -311,26 +312,32 @@ class TableRoom {
 		return e ? { chips: e.chips, canSit: e.chips >= this.table.bb } : null;
 	}
 
-	// the start gate: waiting, two or more seats, and every seat connected.
-	// A hand never deals to a disconnected seat — the grace holds it — so the
-	// start waits for the reconnect (or the lapse, which stands the seat and
-	// drops the count below two). The dealer's start, the admin's force-
-	// start, and the auto-start timer all funnel through here.
+	// the start gate: waiting, two or more live seats, and every live seat
+	// connected. A hand never deals to a disconnected seat — the grace holds
+	// it — so the start waits for the reconnect (or the lapse, which stands
+	// the seat and drops the count below two). A sitting-out seat holds no
+	// start either way: it draws no hand, so the gate counts the live seats
+	// alone and the table rolls on without it. The dealer's start, the admin's
+	// force-start, and the auto-start timer all funnel through here.
 	canStart () {
-		if(this.status !== "waiting" || this.table.players.length < 2) return false;
-		return this.table.players.every(p => this.isConnected(p.id));
+		if(this.status !== "waiting") return false;
+		let live = this.table.players.filter(p => !p.away);
+		if(live.length < 2) return false;
+		return live.every(p => this.isConnected(p.id));
 	}
 
 	// the start gate's refusal, named: null when the table is startable,
 	// the reason otherwise — the dealer's start and the admin's force-start
-	// answer with it, so an away seat reads as what it is instead of a
+	// answer with it, so a held seat reads as what it is instead of a
 	// misleading "too-few" against two seated players
 	startRefusal () {
 		if(this.status !== "waiting") return err("in-hand", "a hand is already in progress");
-		if(this.table.players.length < 2) return err("too-few", "at least two players are needed");
 
-		let away = this.table.players.filter(p => !this.isConnected(p.id)).map(p => p.name);
-		if(away.length) return err("disconnected", "the hand waits for " + listJoin(away) + " to reconnect");
+		let live = this.table.players.filter(p => !p.away);
+		if(live.length < 2) return err("too-few", "at least two players are needed");
+
+		let down = live.filter(p => !this.isConnected(p.id)).map(p => p.name);
+		if(down.length) return err("disconnected", "the hand waits for " + listJoin(down) + " to reconnect");
 		return null;
 	}
 
@@ -403,10 +410,15 @@ class TableRoom {
 		return true;
 	}
 
+	// the auto-start countdown: armed when the gate holds, and off when it
+	// refuses — the refusal syncs too, so a table the gate has stopped
+	// counting (a sitter emptied it, a disconnect holds it) never leaves the
+	// room broadcasting a countdown that was never going to fire
 	scheduleStart () {
 		if(this.status !== "waiting" || this.startTimer) return;
 		if(!this.canStart()) {
 			this.startsAt = null;
+			this.sync();
 			return;
 		}
 		this.startsAt = Date.now() + this.options.startMs;
@@ -595,6 +607,60 @@ class TableRoom {
 
 	// ---- standing ----
 
+	// the away toggle: a seated player sits out without leaving the game —
+	// the seat, the chips, and the session all stay. From the next deal on
+	// the seat draws no hand (the engine's own "Sitting out": betting skips
+	// it, the blinds post to the live seats beside it), and the start gate
+	// counts live seats alone — the table rolls on without it. Mid-hand the
+	// toggle folds the live hand at once: the seat's turn passes on the spot
+	// (the action's own path when it was the seat's turn, the street's repair
+	// otherwise) instead of crawling out on the turn timer.
+	setAway (playerId, away) {
+		let p = this.table.getPlayer(playerId);
+		if(!p) return err("not-seated", "you hold no seat at this table");
+		if(p.away === away) return { ok: true, away: away };
+
+		p.away = away;
+		this.logLine(p.name + (away ? " sits out" : " is back"), away ? "leave" : "join");
+
+		// mid-hand: fold the live hand now, the seat out of it this street on
+		if(away && this.status === "inhand" && this.table.betting && !this.table.handOver &&
+			drawableHand(p) !== null && !p.folded && !p.allIn) {
+
+			let stageBefore = this.table.stage;
+			if(this.table.betting.canAct(p.id)) {
+				// the seat's own turn: the action's own path
+				this.table.act(p.id, "fold");
+			}
+			else {
+				// not the seat's turn: fold and let the street repair itself
+				// the way a mid-hand stand's does
+				p.fold();
+				this.table.evaluateStreet();
+			}
+			this.logLine(p.name + " folds", "action");
+
+			if(this.table.handOver) this.onHandOver();
+			else {
+				if(this.table.stage !== stageBefore) this.logStreet(stageBefore, this.table.stage);
+				this.armTurn();
+				this.sync();
+			}
+		}
+		else this.sync();
+
+		// the gate's count moved: a waiting table re-arms its countdown —
+		// scheduleStart re-checks the gate and syncs either outcome, and
+		// cancelStart first so a toggle that empties the gate cannot leave a
+		// stale "auto-starts in Xs" behind
+		if(this.status === "waiting") {
+			this.cancelStart();
+			this.scheduleStart();
+		}
+		if(this.lobby) this.lobby.broadcastTables();
+		return { ok: true, away: away };
+	}
+
 	// a player leaves the table: mid-hand their street wagers become dead money
 	standUp (playerId) {
 		let seat = this.seatOf(playerId),
@@ -635,11 +701,14 @@ class TableRoom {
 		}
 		else if(this.table.handOver && inHand) this.onHandOver();
 		else if(!inHand) {
-			// the countdown dies with the second player: a stale timer would
-			// keep the lone table advertising "auto-starts in Xs" until it
-			// finally fired and beginHand cleared it
-			if(this.table.players.length < 2) this.cancelStart();
-			if(this.table.players.length >= 2 && this.status === "waiting") this.scheduleStart();
+			// the countdown dies with the second live seat: a stale timer would
+			// keep the table advertising "auto-starts in Xs" until it finally
+			// fired and beginHand cleared it. The gate counts live seats, so
+			// the count that matters is the live one — a leaver who was sitting
+			// out can empty it while seats remain
+			let live = this.table.players.filter(p => !p.away).length;
+			if(live < 2) this.cancelStart();
+			if(live >= 2 && this.status === "waiting") this.scheduleStart();
 			else this.sync();
 		}
 		else this.sync(); // showdown: the pending result timer moves things along

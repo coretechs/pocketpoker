@@ -411,6 +411,13 @@ p {
   min-height: 3rem;
 }
 
+/* the sit-out toggle: your seat's state rides the row's right end, whatever
+   controls the table itself holds to its left — and alone on the row between
+   hands and mid-hand alike */
+#dealerButtons .btnAway {
+  margin-left: auto;
+}
+
 /* the action area beside the cards: two columns — the actions' column and,
    when there is one, the raise component — stretching to the row's end, as
    tall as the cards */
@@ -859,6 +866,12 @@ p {
 .seat.offline {
   opacity: 0.6;
   font-style: italic;
+}
+
+/* the sitter-out seat: dimmed like the folded, with the status carrying the
+   reason — the seat, the chips, and the session all stay */
+.seat.away {
+  opacity: 0.55;
 }
 
 /* --- log & chat --- */

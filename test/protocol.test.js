@@ -644,6 +644,79 @@ test("start: the hand waits for a disconnected seat, and the reconnect re-arms",
 	assert.ok(s.players.every(p => p.connected), "every seat live for the deal");
 });
 
+test("away: the sit-out toggle over the wire — the gate, the fold, the next deal", async t => {
+	let srv = await boot({ startMs: 5000, turnMs: 5000, resultMs: 300 });
+	let [p0, p1, p2] = await joinAll(srv, 3);
+	let s;
+	t.after(() => shutdown(srv, [p0, p1, p2]));
+
+	// a seatless session holds no toggle
+	let guest = await makePlayer(srv, "g3", "Guest");
+	t.after(() => guest.socket.disconnect());
+	let ack = await guest.emit("away", { away: true });
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "not-seated");
+
+	// two of the three sit out: one live seat — the dealer's start refuses
+	// too-few, and the armed auto-start dies with the emptied gate
+	ack = await p1.emit("away", { away: true });
+	assert.equal(ack.ok, true);
+	assert.equal(ack.away, true);
+	ack = await p2.emit("away", { away: true });
+	assert.equal(ack.ok, true);
+	await p0.until(x => x.players.find(p => p.id === "p1").away === true &&
+		x.players.find(p => p.id === "p2").away === true &&
+		x.startsAt === null, "the sitters settle and the countdown dies");
+
+	ack = await p0.emit("start", {});
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "too-few");
+
+	// one comes back: two live seats start, and the hand deals without the
+	// sitter — no hand, no blind, heads-up between the live pair
+	ack = await p2.emit("away", { away: false });
+	assert.equal(ack.ok, true);
+	ack = await p0.emit("start", {});
+	assert.equal(ack.ok, true, "the dealer's start rolls on without the sitter");
+	s = await p0.until(x => x.status === "inhand", "the hand starts");
+	assert.equal(s.players.find(p => p.id === "p1").wager, 0, "the sitter posts no blind");
+	assert.equal(s.players.filter(p => p.wager > 0).length, 2, "only the live blinds posted");
+
+	// the sitter's own view: no hole cards of their own
+	let own = await p1.until(x => x.status === "inhand" && x.you && x.you.seat >= 0, "the sitter settles");
+	assert.equal(own.you.hand, null, "the sitter draws no hand");
+	assert.equal(own.players.find(p => p.id === "p1").away, true);
+
+	// p0 (the button, small blind) completes; the turn walks past the sitter
+	// to p2 — and p2 sitting out on the turn folds at once, uncontested
+	ack = await p0.emit("action", { type: "call" });
+	assert.equal(ack.ok, true);
+	await p0.until(x => x.turn === "p2", "the turn reaches the second live seat");
+	ack = await p2.emit("away", { away: true });
+	assert.equal(ack.ok, true);
+	s = await p0.until(x => x.status === "showdown", "the fold-down resolves");
+	assert.deepEqual(s.result.winners, [ "Player0" ], "the uncontested pot is the survivor's");
+	assert.ok(p0.events.some(e => e.text === "Player2 sits out"), "the sitting-out is logged");
+	assert.ok(p0.events.some(e => e.text === "Player2 folds"), "the on-turn fold is logged");
+
+	// the next hand: both sitters come back, the button has moved, and the
+	// dealer starts — the returning seat is dealt into
+	await p0.until(x => x.status === "waiting", "the results clear");
+	ack = await p1.emit("away", { away: false });
+	assert.equal(ack.ok, true);
+	ack = await p2.emit("away", { away: false });
+	assert.equal(ack.ok, true);
+	await p1.until(x => x.dealer === "Player1", "the button moved");
+	ack = await p1.emit("start", {});
+	assert.equal(ack.ok, true);
+	s = await p1.until(x => x.status === "inhand" && x.round === 2, "the second hand deals");
+	let back = s.players.find(p => p.id === "p2");
+	assert.equal(back.away, false);
+	assert.ok(back.wager > 0, "the returning seat posts its blind");
+	let p2own = await p2.until(x => x.status === "inhand" && x.you && x.you.hand && x.you.hand.length === 2, "the returning seat is dealt in");
+	assert.equal(p2own.you.hand.length, 2, "the way back deals cards with the next hand");
+});
+
 test("start: a seatless disconnect leaves the armed countdown alone", async t => {
 	// the gate waits on seats, so only a seat going down may kill the
 	// countdown: a spectator's drop holds no seat for it, and nothing but a
