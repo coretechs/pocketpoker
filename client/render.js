@@ -43,6 +43,7 @@ const KIND_CLASS = {
 
 const seatEls = new Map(); // player id → row element refs
 let boardSig = "", handSig = "", logSig = "", chatSig = "", dealerSig = "", actionsSig = "", lobbySig = "";
+let lastPotTotal = null;
 
 function el (tag, cls, text) {
 	let e = document.createElement(tag);
@@ -550,11 +551,22 @@ function renderBoard (s) {
 }
 
 function renderPot (s) {
-	DOM.pot.textContent = "";
-	DOM.pot.hidden = !s || (!s.pot.total && !s.pot.inFront);
-	if(s && (s.pot.total || s.pot.inFront)) {
-		DOM.pot.textContent = "Pot " + s.pot.total + (s.pot.inFront ? "  ·  " + s.pot.inFront + " in front" : "");
+	let visible = !!(s && (s.pot.total || s.pot.inFront));
+	DOM.pot.textContent = visible
+		? "Pot " + s.pot.total + (s.pot.inFront ? "  ·  " + s.pot.inFront + " in front" : "")
+		: "";
+	DOM.pot.hidden = !visible;
+	// the plaque pops every time the pot grows: the class comes off, the
+	// reflow re-arms the animation, and it goes back on. The first sighting
+	// of a pot (a hand's blinds, or a reconnect onto a running one) does not
+	// pop — only growth against a pot this page has already seen
+	let total = visible ? s.pot.total : null;
+	if(total !== null && lastPotTotal !== null && total > lastPotTotal) {
+		DOM.pot.classList.remove("potPop");
+		void DOM.pot.offsetWidth;
+		DOM.pot.classList.add("potPop");
 	}
+	lastPotTotal = total;
 }
 
 function renderHand (s) {
