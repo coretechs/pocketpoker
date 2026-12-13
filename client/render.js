@@ -106,12 +106,14 @@ function renderHeader (s) {
 	DOM.main.hidden = !seated;
 	DOM.player.hidden = !seated;
 	DOM.chatRow.hidden = !seated;
-	// the table info rides the header's middle
+	// the table info rides the header's middle, and the way out rides right
+	// after it — one button for every view that has a table: your seat, the
+	// stood bench, and the watch alike. The lobby has nothing to leave.
 	DOM.tableInfo.textContent = seated ? s.table + "  ·  blinds " + s.sb + "/" + s.bb : "";
-	// the identity-and-Leave arm in the player box is the fallback for the
+	DOM.leave.hidden = !seated;
+	// the identity arm in the player box is the fallback for the
 	// seated-without-a-seat views — stood and spectating — whose name carries
-	// the standing/spectating suffix; a seated player's way out rides their
-	// own seat box instead, so the arm stands down there
+	// the standing/spectating suffix; it stands down the moment you hold a seat
 	let mySeat = !!(s && s.players.some(p => p.id === STATE.playerId));
 	DOM.playerMeta.hidden = mySeat;
 	DOM.playerName.textContent = seated ?
@@ -436,8 +438,7 @@ function buildSeat () {
 	// column, and all the data stacks to their right in the data column —
 	// identity, money, status. The turn clock rides to the right of the
 	// name in the head row; the status (folded, all in, offline) and the
-	// swap button close the foot row, and your own box carries the way out
-	// in its place.
+	// swap button close the foot row — the way out lives in the header now.
 	let row = el("div", "seat"),
 		winner = el("span", "winnerFlag", "Winner"),
 		cards = el("span", "seatCards"),
@@ -453,8 +454,7 @@ function buildSeat () {
 		total = el("span", "seatTotal"),
 		foot = el("div", "seatFoot"),
 		status = el("span", "seatStatus"),
-		swap = el("button", "seatSwap btnQuiet", "⇄"),
-		leave = el("button", "seatLeave btnQuiet", "Leave");
+		swap = el("button", "seatSwap btnQuiet", "⇄");
 
 	flag.hidden = true;
 	flag.title = "Dealer button";
@@ -465,15 +465,13 @@ function buildSeat () {
 	timer.setAttribute("aria-label", "Time left to act");
 	swap.hidden = true;
 	swap.title = "Swap seats with this player";
-	leave.hidden = true;
-	leave.title = "Leave the table";
 
 	head.append(flag, name, timer, blind);
 	money.append(chips, wager, total);
-	foot.append(status, swap, leave);
+	foot.append(status, swap);
 	data.append(head, money, foot);
 	row.append(winner, cards, data);
-	return { row: row, head: head, name: name, timer: timer, flag: flag, winner: winner, blind: blind, chips: chips, wager: wager, total: total, data: data, foot: foot, status: status, cards: cards, swap: swap, leave: leave, cardSig: null };
+	return { row: row, head: head, name: name, timer: timer, flag: flag, winner: winner, blind: blind, chips: chips, wager: wager, total: total, data: data, foot: foot, status: status, cards: cards, swap: swap, cardSig: null };
 }
 
 // seat indices posting the blinds, mirroring Table.blinds() in poker.js: a
@@ -537,13 +535,10 @@ function updateSeat (refs, s, p, idx) {
 	refs.timer.hidden = !clock;
 	if(clock) refs.timer.dataset.countdown = clock;
 
-	// seat swap between hands (a spectator has no seat to swap), and the
-	// way out on your own box only — the swap and the Leave never share one
+	// seat swap between hands (a spectator has no seat to swap)
 	let canSwap = !s.spectator && s.status === "waiting" && p.id !== STATE.playerId;
 	refs.swap.hidden = !canSwap;
 	refs.swap.onclick = () => sit(Number(refs.row.dataset.seat));
-	refs.leave.hidden = p.id !== STATE.playerId;
-	refs.leave.onclick = () => leave();
 
 	// hole cards: revealed at showdown, backs while the hand is live
 	let cardSig = s.status === "showdown" && p.hand && p.hand.length === 2 ? p.hand.join(",")

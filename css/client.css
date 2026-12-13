@@ -90,9 +90,10 @@ p {
   background-color: #111111;
 }
 
-/* the three sections: the connection lamp holds the left, the table info
-   the middle, the links the right — the two arms share the slack equally,
-   so the middle stays centred whatever the sides weigh */
+/* the sections: the connection lamp holds the left, the table info the
+   middle with the Leave button riding right after it (the one way out, up
+   with the first snapshot), the links the right — the two outer arms share
+   the slack equally, so the middle stays centred whatever the sides weigh */
 #header .row {
   gap: 0.5rem;
   align-items: center;
@@ -333,7 +334,7 @@ p {
 }
 
 /* the box's right arm, pushed to the far edge: your identity with its
-   standing/spectating suffix, and the way out */
+   standing/spectating suffix (the way out lives in the header now) */
 #playerMeta {
   margin-left: auto;
   display: flex;
@@ -601,14 +602,6 @@ p {
 .seatSwap {
   margin-left: auto;
   min-height: 1.4rem;
-}
-
-/* your own box's way out: the Leave button holds the foot row's right
-   end — the place the swap button would, the two never sharing a box */
-.seatLeave {
-  margin-left: auto;
-  min-height: 1.4rem;
-  padding: 0 0.4rem;
 }
 
 /* the dealer button: a small cream disc pinned beside the dealer's seat,
@@ -1075,7 +1068,6 @@ p {
   button,
   input,
   .seatSwap,
-  .seatLeave,
   .lobbyTable button {
     min-height: 2.75rem;
   }
@@ -1219,7 +1211,7 @@ p {
     height: 35px;
   }
 
-  .seatSwap, .seatLeave {
+  .seatSwap {
     min-height: 2rem;
   }
 
