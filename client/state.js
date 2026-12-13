@@ -10,7 +10,8 @@ export const STATE = {
 	socketConnected: false,
 	snapshot: null,     // latest `state` payload, or null when not seated
 	tables: [],         // lobby registry: the tables on offer
-	log: [],            // message log: snapshot tail, extended by live events
+	log: [],            // game log: snapshot tail, extended by live events
+	chat: [],           // chat lines — their own feed, with their own cap
 	peek: false,        // hole cards toggled face-up
 	spectator: false    // joined as a watcher: no seat, no hole cards
 };
@@ -34,16 +35,22 @@ export function me () {
 export function applyState (s) {
 	STATE.snapshot = s;
 	STATE.tableName = s.table;
-	STATE.log = s.log.slice();
+	// the server's one log carries both feeds; they split here — the chat
+	// lines ride the chat pane, everything else the game log, each with
+	// its own cap so neither feed's spam evicts the other's history
+	STATE.log = s.log.filter(e => e.kind !== "chat");
+	STATE.chat = s.log.filter(e => e.kind === "chat").slice(-50);
 	notify();
 }
 
 export function applyEvent (e) {
-	// live log line; the next snapshot reconciles the tail
-	let last = STATE.log[STATE.log.length - 1];
+	// a live log line — chat routes to its own feed; the next snapshot
+	// reconciles each tail
+	let feed = e.kind === "chat" ? STATE.chat : STATE.log;
+	let last = feed[feed.length - 1];
 	if(!last || last.at !== e.at || last.text !== e.text) {
-		STATE.log.push(e);
-		if(STATE.log.length > 50) STATE.log.splice(0, STATE.log.length - 50);
+		feed.push(e);
+		if(feed.length > 50) feed.splice(0, feed.length - 50);
 		notify();
 	}
 }

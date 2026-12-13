@@ -608,19 +608,46 @@ p {
 }
 
 /* the game status line — what the table is doing (waiting, spectating,
-   whose turn it is) — parked above the chat input in the aside's quiet
+   whose turn it is) — parked above the feeds in the aside's quiet
    voice; it hides itself when the action row has controls to show */
 #statusLine {
   margin: 0.25rem 0 0.15rem;
 }
 
-#messages {
-  height: 25vh;
-  width: 100%;
-  overflow-y: auto;        /* the log runs longer than the box: scroll it */
+/* the two feeds side by side: the game log on the left, the chat on the
+   right, each in its own scrolling pane sharing the same band. The phone
+   query stacks them — the game log above the chat. */
+#feeds {
+  display: flex;
+  gap: 0.5rem;
+}
+
+#messages, #chatLog {
+  overflow-y: auto;        /* a feed runs longer than its box: scroll it */
   background-color: #333333;
-  display: block;
   border-radius: 4px;
+}
+
+#messages {
+  flex: 1;
+  min-width: 0;
+  height: 25vh;
+}
+
+/* the chat pane: the feed above the input row, the pair sharing the game
+   log's band — the input rides the chat's own column, not above both */
+#chatPane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  height: 25vh;
+}
+
+#chatLog {
+  flex: 1 1 auto;
+  min-height: 0;           /* the flex child yields to the pane, not the reverse */
 }
 
 .logError { color: #ff6666; }
@@ -1017,15 +1044,26 @@ p {
     background: var(--accent);
   }
 
-  /* the log becomes the stack's shock absorber: a small peek like the
-     landscape query's, scrolling inside itself, and it grows with the
-     viewport — the fold lands in the log, never above it. The 590px is
-     the compressed stack's own budget (the probe measures the chat row's
-     bottom at ≈548 on a 320×568): below it the peek sits at its 3rem
-     floor, above it the log climbs back toward its 25vh desktop height. */
+  /* the feeds stack: the game log above, the chat below with its input —
+     the stack's shock absorbers, scrolling inside themselves and growing
+     with the viewport, so the fold lands in a feed, never above it. The
+     budgets are the compressed stack's own (the probe measured the old
+     single feed's chat row bottom at ≈548 on a 320×568; the chat pane
+     carries the input row's ≈3rem on top of its feed, hence the 640):
+     below them the panes sit at their floors, above them each climbs back
+     toward its 25vh. */
+  #feeds {
+    flex-direction: column;
+  }
+
   #messages {
     height: max(3rem, min(25vh, 100vh - 590px));
     height: max(3rem, min(25vh, 100dvh - 590px));
+  }
+
+  #chatPane {
+    height: max(6rem, min(25vh, 100vh - 640px));
+    height: max(6rem, min(25vh, 100dvh - 640px));
   }
 }
 
@@ -1163,9 +1201,15 @@ p {
     gap: 0.1rem;
   }
 
-  /* the log shrinks to a peek; the fold lands in it, never above it */
+  /* the feeds shrink to peeks; the fold lands in them, never above them */
   #messages {
     height: 3rem;
+  }
+
+  /* the chat pane keeps its input row a thumb's height, the feed a peek
+     above it */
+  #chatPane {
+    height: 5rem;
   }
 }
 

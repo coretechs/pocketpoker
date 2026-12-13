@@ -59,6 +59,7 @@ async function harness () {
 function reset (S, patch) {
 	S.snapshot = null;
 	S.log = [];
+	S.chat = [];
 	S.tables = [];
 	S.peek = false;
 	S.spectator = false;
@@ -100,11 +101,15 @@ test("state: snapshots, event dedupe, cap, errors, me(), clearSeat", async () =>
 	assert.equal(h.me(), null, "no snapshot, nobody");
 
 	let s = snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] });
-	s.log = [ { at: 1, text: "Hand #1", kind: "hand" } ];
+	s.log = [
+		{ at: 1, text: "Hand #1", kind: "hand" },
+		{ at: 2, text: "Ada: hi", kind: "chat" }
+	];
 	h.applyState(s);
 	assert.equal(S.snapshot, s);
 	assert.equal(S.tableName, "House Table");
-	assert.equal(S.log.length, 1);
+	assert.equal(S.log.length, 1, "the game log takes the non-chat tail");
+	assert.equal(S.chat.length, 1, "the chat tail rides its own feed");
 	assert.equal(h.me().name, "You");
 
 	// the next snapshot's tail reconciles live events
@@ -112,13 +117,18 @@ test("state: snapshots, event dedupe, cap, errors, me(), clearSeat", async () =>
 	assert.equal(S.log.length, 1, "duplicate tail dropped");
 	h.applyEvent({ at: 2, text: "Ada calls 25", kind: "action" });
 	assert.equal(S.log.length, 2);
+	h.applyEvent({ at: 2, text: "Ada: hi", kind: "chat" });
+	assert.equal(S.chat.length, 1, "a duplicated chat line drops too");
 
+	// each feed caps on its own: sixty chat lines neither fill nor evict
+	// the game log, and their own history keeps the newest fifty
 	for(let i = 0; i < 60; i++) h.applyEvent({ at: 10 + i, text: "line " + i, kind: "chat" });
-	assert.equal(S.log.length, 50, "log capped at 50");
-	assert.equal(S.log[49].text, "line 59", "newest kept");
+	assert.equal(S.chat.length, 50, "chat capped at 50");
+	assert.equal(S.chat[49].text, "line 59", "newest kept");
+	assert.equal(S.log.length, 2, "the game log rides beside it, untouched");
 
 	h.applyError({ message: "not your turn" });
-	let last = S.log[50 - 1];
+	let last = S.log[S.log.length - 1];
 	assert.equal(last.text, "⚠ not your turn");
 	assert.equal(last.kind, "error");
 
@@ -883,6 +893,29 @@ test("log: newest first, kind classes, plain text (no XSS)", async () => {
 	h.S.log.push({ at: 5, text: "mystery", kind: "something-new" });
 	h.render();
 	assert.equal(h.$("messages").children[0].textContent, "mystery");
+});
+
+test("chat: its own pane beside the game log, newest first, plain text", async () => {
+	let h = await harness();
+	reset(h.S);
+
+	h.S.log = [ { at: 1, text: "Ada wins 175", kind: "result" } ];
+	h.S.chat = [
+		{ at: 2, text: "Ada: gl hf", kind: "chat" },
+		{ at: 3, text: "<img src=x onerror=alert(1)>", kind: "chat" }
+	];
+	h.render();
+
+	// the chat rides its own pane, newest first, in the chat colour — and
+	// never bleeds into the game log's pane
+	let lines = [ ...h.$("chatLog").children ];
+	assert.equal(lines.length, 2);
+	assert.equal(lines[0].textContent, "<img src=x onerror=alert(1)>");
+	assert.ok(lines[0].className.includes("logChat"));
+	assert.equal(lines[1].textContent, "Ada: gl hf");
+	assert.equal(h.$("chatLog").querySelector("img"), null, "no injected elements");
+	assert.equal(h.$("messages").children.length, 1, "the game log keeps its own history");
+	assert.equal(h.$("messages").children[0].textContent, "Ada wins 175");
 });
 
 test("lobby: the table list drives the pre-join view", async () => {

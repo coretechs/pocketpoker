@@ -31,7 +31,8 @@ const DOM = {
 	chatRow: document.getElementById("chatRow"),
 	chatInput: document.getElementById("chatInput"),
 	chatSend: document.getElementById("chatSend"),
-	messages: document.getElementById("messages")
+	messages: document.getElementById("messages"),
+	chatLog: document.getElementById("chatLog")
 };
 
 const BACK = "b1fv";
@@ -41,7 +42,7 @@ const KIND_CLASS = {
 };
 
 const seatEls = new Map(); // player id → row element refs
-let boardSig = "", handSig = "", logSig = "", dealerSig = "", actionsSig = "", lobbySig = "";
+let boardSig = "", handSig = "", logSig = "", chatSig = "", dealerSig = "", actionsSig = "", lobbySig = "";
 
 function el (tag, cls, text) {
 	let e = document.createElement(tag);
@@ -118,6 +119,7 @@ export function render () {
 	renderActions(s);
 	renderStatus(s);
 	renderLog();
+	renderChat();
 }
 
 // ticks the countdown labels between full renders
@@ -546,6 +548,9 @@ function renderHand (s) {
 	}
 }
 
+// the game log pane: the table's own history — streets, actions, results,
+// joins — newest first, kind classes carrying the colour. The chat lines
+// ride STATE.chat's own feed, drawn beside it.
 function renderLog () {
 	let first = STATE.log[0],
 		last = STATE.log[STATE.log.length - 1],
@@ -556,5 +561,20 @@ function renderLog () {
 	DOM.messages.innerHTML = "";
 	for(let e of [ ...STATE.log ].reverse()) {
 		DOM.messages.appendChild(el("p", "log " + (KIND_CLASS[e.kind] || ""), e.text));
+	}
+}
+
+// the chat pane: the table's talk, newest first — its own feed, so the
+// game log's cap never evicts it
+function renderChat () {
+	let first = STATE.chat[0],
+		last = STATE.chat[STATE.chat.length - 1],
+		sig = STATE.chat.length + ":" + (first ? first.at : "") + ":" + (last ? last.at + last.text : "");
+	if(sig === chatSig) return;
+	chatSig = sig;
+
+	DOM.chatLog.innerHTML = "";
+	for(let e of [ ...STATE.chat ].reverse()) {
+		DOM.chatLog.appendChild(el("p", "log " + (KIND_CLASS[e.kind] || "logChat"), e.text));
 	}
 }

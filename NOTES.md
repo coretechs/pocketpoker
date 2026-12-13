@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-seat list moved beside the controls and the ring retired — 2026-12-13.)
+log and chat split into their own sections — 2026-12-13.)
 
 ## Where things stand
 
@@ -43,6 +43,18 @@ seat list moved beside the controls and the ring retired — 2026-12-13.)
   syncs the view live (`setChips` → `sync`).
 - **172 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
+- **The log and chat split (2026-12-13)**: the footer's one feed became two
+  sections. `STATE.chat` is a feed of its own — `applyState` splits the
+  server's single log tail by kind, `applyEvent` routes live lines the same
+  way — each capped at 50 independently, so game spam no longer evicts chat
+  history. The footer grew a `#feeds` row: the game log (`#messages`) on the
+  left, the chat (`#chatLog` with the input row docked beneath it in
+  `#chatPane`) on the right, both scrolling panes sharing the 25vh band;
+  the phone query stacks them (log above, chat below, the chat pane's growth
+  budget carrying the input row's ≈3rem), and the landscape query keeps the
+  log's 3rem peek beside a 5rem chat pane. `renderChat()` draws the chat
+  newest-first with its own change signature; the state test pins the split
+  and a new test pins the chat pane.
 - **The seat list beside the controls (2026-12-13)**: the felt ring retires.
   On the full-screen layout the seat list stands in the player box to the
   right of the hole cards and the action column — a scrollable column capped
