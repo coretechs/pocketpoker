@@ -164,14 +164,16 @@ function renderLobby () {
 
 	for(let t of STATE.tables) {
 		// a full table shows the cap in place of the status and gives up its
-		// Join button: the server would refuse a fresh joiner anyway
+		// Join button: the server would refuse a fresh joiner anyway — the
+		// watch takes no seat, though, so its Spec button never gives up
 		let full = typeof t.max === "number" && t.players >= t.max,
 			row = el("div", "lobbyTable"),
 			name = el("span", "lobbyName", t.name),
 			players = el("span", "lobbyPlayers", t.players + (t.players === 1 ? " player" : " players")),
 			blinds = el("span", "lobbyBlinds", "blinds " + t.sb + "/" + t.bb),
 			status = el("span", "lobbyStatus", full ? "full" : t.status === "inhand" ? "in hand" : t.status),
-			joinBtn = el("button", "btnQuiet", "Join");
+			joinBtn = el("button", "btnQuiet", "Join"),
+			specBtn = el("button", "btnQuiet", "Spec");
 
 		// the escalating table's schedule rides the blinds cell's title
 		if(t.escalation) {
@@ -179,24 +181,27 @@ function renderLobby () {
 				t.escalation.levels.map(p => p[0] + "/" + p[1]).join(", ");
 		}
 
-		joinBtn.onclick = () => enterTableFromLobby(t.name);
+		joinBtn.onclick = () => enterTableFromLobby(t.name, false);
 		joinBtn.disabled = full;
 		joinBtn.title = full ? "The table holds " + t.max + " players" : "";
-		row.append(name, players, blinds, status, joinBtn);
+		specBtn.onclick = () => enterTableFromLobby(t.name, true);
+		specBtn.title = "Watch the table without taking a seat";
+		row.append(name, players, blinds, status, joinBtn, specBtn);
 		DOM.lobbyList.appendChild(row);
 	}
 }
 
-// take a seat at the table picked in the lobby: the identity is the stored
-// name, and a first visit with nothing stored is asked for one
-function enterTableFromLobby (tableName) {
+// take a seat at — or take up a watch over — the table picked in the lobby:
+// the identity is the stored name, and a first visit with nothing stored is
+// asked for one
+function enterTableFromLobby (tableName, spectator) {
 	if(!STATE.playerName) {
 		let name = window.prompt("Your name?");
 		if(!name || !name.trim()) return;
 		STATE.playerName = name.trim();
 	}
 	STATE.tableName = tableName;
-	STATE.spectator = false;
+	STATE.spectator = !!spectator;
 	join();
 }
 

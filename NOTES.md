@@ -1,10 +1,18 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the escalating blinds — 2026-12-13.)
+the lobby's Spec button — 2026-12-13.)
 
 ## Where things stand
 
+- **The lobby's rows carry a Spec button (2026-12-13)**: the watch has a way
+  in from the lobby itself. Every row's Join is joined by a second, quieter
+  Spec button — the same name prompt, the same join, with the spectator flag
+  on the payload and in the stored identity — and since a spectator takes no
+  seat, the cap that silences a full table's Join leaves Spec lit. The pair
+  keeps the row's right end (the first button takes the slack; auto margins
+  on both would split the free space between them). Tests: the row's button
+  pair, the Spec join's payload and flag, and the full table's lit Spec.
 - **Escalating blinds (2026-12-13)**: the backlog's last blinds option, as a
   per-table schedule. `poker.js` grew `parseLevels` (a `"10/25, 15/30"`
   string or `[sb, bb]` pairs — whole blinds, small no bigger than big, one
@@ -72,7 +80,7 @@ the escalating blinds — 2026-12-13.)
   Fold/All-in rules — that re-emits `join`, the plain re-seat; short of the
   big blind it's a hint spelling out the gap instead. An admin top-up
   syncs the view live (`setChips` → `sync`).
-- **173 tests, lint clean.** `npm test` (node --test), `npm run lint`,
+- **192 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
 - **The seat quadrant above the chat (2026-12-13)**: the player info boxes
   leave the player box for a section of their own. `#playerList` stands in

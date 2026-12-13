@@ -49,7 +49,7 @@ p {
 }
 
 /* utility buttons — the page's second tier, quieter than the poker-button
-   action row: the lobby's Join and the seats' swap live here */
+   action row: the lobby's Join and Spec and the seats' swap live here */
 .btnQuiet {
   padding: 0.05rem 0.5rem;
   border-radius: 4px;
@@ -189,8 +189,14 @@ p {
   min-width: 5rem;
 }
 
-.lobbyTable button {
+/* the row's buttons ride the right end as a pair: the first takes the
+   slack, the second rides beside it (auto margins on both would split the
+   free space between them) */
+.lobbyTable button:first-of-type {
   margin-left: auto;
+}
+
+.lobbyTable button {
   min-height: 1.6rem;
   min-width: 3rem;
 }

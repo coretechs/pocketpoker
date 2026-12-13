@@ -1081,6 +1081,11 @@ test("lobby: the table list drives the pre-join view", async () => {
 	assert.equal(rows()[0].querySelector(".lobbyStatus").textContent, "in hand");
 	assert.equal(rows()[1].querySelector(".lobbyStatus").textContent, "waiting");
 
+	// every row carries the watch beside the seat: Join, then Spec
+	let buttons = i => [ ...rows()[i].querySelectorAll("button") ];
+	assert.deepEqual(buttons(0).map(b => b.textContent), [ "Join", "Spec" ]);
+	assert.equal(buttons(1)[1].title, "Watch the table without taking a seat");
+
 	// a first visit with no stored name is asked for one — and a refused
 	// prompt joins nothing
 	h.S.playerName = "";
@@ -1100,6 +1105,17 @@ test("lobby: the table list drives the pre-join view", async () => {
 	assert.equal(h.S.playerName, "Bob", "trimmed");
 	assert.equal(h.local.getItem("tableName"), "High Table");
 
+	// the Spec button joins the same way — as the watch: the spectator flag
+	// rides the payload, and the stored identity remembers it for the reload
+	rows()[0].querySelectorAll("button")[1].click();
+	await settle();
+	assert.deepEqual(fake.sent[fake.sent.length - 1], {
+		msg: "join",
+		payload: { playerId: "you", name: "Bob", tableName: "House Table", spectator: true }
+	});
+	assert.equal(h.S.spectator, true, "the watch flag rides the state");
+	assert.equal(h.local.getItem("spectator"), "1", "and the stored identity");
+
 	// seated: the game view returns, and the header's Leave rises with it
 	h.applyState(snap({ table: "High Table", sb: 25, bb: 50, players: [ seat("you", "Bob"), seat("ada", "Ada") ] }));
 	h.render();
@@ -1118,6 +1134,7 @@ test("lobby: the table list drives the pre-join view", async () => {
 	assert.equal(h.S.playerName, "");
 	assert.equal(h.local.getItem("tableName"), null);
 	assert.equal(h.local.getItem("playerName"), null);
+	assert.equal(h.local.getItem("spectator"), null, "the watch's flag goes with it");
 	assert.equal(h.$("lobby").hidden, false);
 	assert.equal(h.$("main").hidden, true);
 });
@@ -1209,6 +1226,11 @@ test("lobby: a full table shows the cap and gives up its Join button", async () 
 	assert.equal(row.querySelector(".lobbyStatus").textContent, "full");
 	assert.equal(row.querySelector("button").disabled, true);
 	assert.match(row.querySelector("button").title, /holds 9/);
+
+	// the watch takes no seat, so its button never gives up — even at the cap
+	let spec = row.querySelectorAll("button")[1];
+	assert.equal(spec.textContent, "Spec");
+	assert.equal(spec.disabled, false);
 
 	// one seat short: the room's own status returns and the button works
 	h.applyTables([ { name: "Big Table", players: 8, max: 9, status: "waiting", sb: 10, bb: 25 } ]);
