@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-your boxes stand out — 2026-12-13.)
+the hello-and-reload — 2026-12-13.)
 
 ## Where things stand
 
@@ -473,6 +473,25 @@ your boxes stand out — 2026-12-13.)
   live server (two browsers, both views): your box and the player box
   carry the skyblue edge and wash, the other seat stays plain, no
   overflow at 1280 or 390.
+- **The hello-and-reload (2026-12-13)**: an open tab wears the build its
+  page loaded with — a server restart's CSS/JS changes never reached it.
+  The server now stamps a version per boot (the package's plus
+  `Date.now() "." boots`, so two boots in one millisecond still differ)
+  and pushes `hello { version }` on every (re)connection. The client's
+  `applyHello` (state.js) records the page's first hello and flags a
+  later one that disagrees; `actions.js` answers the flag with
+  `location.reload()` — the stored identity resumes the seat on the fresh
+  page's reconnect, so a mid-hand restart costs the tab nothing but the
+  reload. The admin page rides the same rule inline (its sessionStorage
+  password re-signs the fresh socket). The decision is the pure half in
+  state.js so the client test can pin it (first hello records, same rides
+  along, new reloads, fresh page records); the protocol test pins the
+  wire (the hello on connect, the shape, two boots never sharing a
+  version). `location` joins the client's eslint globals. Probed against
+  the live server (probe kept at /tmp/opencode/ppyou): a restart under an
+  open tab reloads it, the reloaded page reloads again on the next
+  restart, and a quiet server leaves the page alone. README: the hello
+  row. 178 tests, lint clean.
 
 ## Gotchas worth remembering
 

@@ -42,6 +42,7 @@ export default defineConfig([
 				sessionStorage: "readonly",
 				localStorage: "readonly",
 				crypto: "readonly",
+				location: "readonly",
 				window: "readonly",
 				document: "readonly"
 			}

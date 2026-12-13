@@ -17,7 +17,12 @@ const compress = require("compression"),
 	{ wire } = require("./handlers.js"),
 	{ wireAdmin, DEFAULT_PASSWORD } = require("./admin.js");
 
-const ROOT = path.join(__dirname, "..");
+const ROOT = path.join(__dirname, ".."),
+	pkg = require("../package.json");
+
+// one per boot within the process: keeps two boots inside the same
+// millisecond from sharing a version
+let boots = 0;
 
 function buildApp () {
 	let app = express();
@@ -52,7 +57,14 @@ function start ({ port = process.env.PORT || 8442, options = {}, stacksPath = pa
 	let adminPw = adminPassword || process.env.ADMIN_PASSWORD;
 	if(!adminPw) console.warn('[admin] ADMIN_PASSWORD is not set — the default "' + DEFAULT_PASSWORD + '" is in effect; set it for anything beyond localhost');
 
-	wire(io, lobby, sessions, lobby.deps.options);
+	// the version clients refresh against: the package's plus this boot's
+	// stamp. A restart is the deploy event that ships the CSS/JS changes, so
+	// the stamp is the honest change detector — open tabs learn it from the
+	// hello on reconnect and reload when it disagrees with the one their page
+	// first saw.
+	let version = pkg.version + "+" + Date.now() + "." + (++boots);
+
+	wire(io, lobby, sessions, lobby.deps.options, version);
 	let admin = wireAdmin(io, lobby, sessions, adminPw, adminThrottle);
 	lobby.deps.adminSync = admin.push;
 

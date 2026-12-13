@@ -13,7 +13,8 @@ export const STATE = {
 	log: [],            // game log: snapshot tail, extended by live events
 	chat: [],           // chat lines — their own feed, with their own cap
 	peek: false,        // hole cards toggled face-up
-	spectator: false    // joined as a watcher: no seat, no hole cards
+	spectator: false,   // joined as a watcher: no seat, no hole cards
+	serverVersion: null // the version this page first connected to
 };
 
 const listeners = [];
@@ -86,6 +87,18 @@ export function applyError (e) {
 export function applyConnection (connected) {
 	STATE.socketConnected = connected;
 	notify();
+}
+
+// the server's hello on (re)connection: its version. A hello that differs
+// from the one this page first connected to means the server restarted
+// underneath it — the page wears the old build's CSS and JS, so it reloads
+// to pick the new one up (the stored identity resumes the seat on the
+// fresh page's reconnect). Returns true when the page should reload; the
+// first hello only records.
+export function applyHello (version) {
+	if(STATE.serverVersion !== null && version !== STATE.serverVersion) return true;
+	STATE.serverVersion = version;
+	return false;
 }
 
 // the lobby registry from the server: every table on offer, live

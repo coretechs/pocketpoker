@@ -152,6 +152,7 @@ the socket.io ack.
 
 | message  | payload | notes |
 |----------|---------|-------|
+| `hello`  | `{ version }` | this boot's version (the package's plus the boot's stamp), pushed on every (re)connection; a client whose page first connected to a different version reloads itself, so a restarted server's CSS/JS changes reach open tabs |
 | `tables` | `[ { name, players, max, status, sb, bb } ]` | the lobby registry: every table on offer (`max` is the seat cap, 9); broadcast on connect-time requests and whenever players join or leave tables |
 | `state`  | `{ v, table, status, round, stage, sb, bb, button, dealer, spectator, stood, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null only for the viewer and at showdown, and `players[].mucked` flags a hand mucked out of the reveal; `you.legal` only for the actor, `you.muckable` for a live player at a real showdown; a spectator (`spectator: true`, `you: null`) gets no hole cards at all; a stood player's snapshot carries `stood: { chips, canSit }` — the sit-down view |
 | `event`  | `{ at, text, kind }`             | log line: `join`, `leave`, `hand`, `street`, `action`, `result`, `chat` |

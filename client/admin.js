@@ -51,6 +51,16 @@ socket.on("connect", () => {
 	if(pw) signIn(pw);
 });
 
+// the server version this page first saw; a hello carrying a different one
+// means the server restarted underneath it — new CSS/JS is out there, and
+// the page wears the old build until it reloads (the stored password
+// re-signs the fresh socket on the new page's connect)
+let serverVersion = null;
+socket.on("hello", ({ version }) => {
+	if(serverVersion !== null && version !== serverVersion) location.reload();
+	else serverVersion = version;
+});
+
 socket.on("disconnect", () => {
 	// the server forgot this socket on the way out; the next connect re-signs
 	DOM.adminMsg.textContent = "⚠ disconnected";

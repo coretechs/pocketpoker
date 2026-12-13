@@ -32,8 +32,9 @@ async function boot (options, stacksPath, adminPassword, adminThrottle) {
 
 function makePlayer (srv, id, name) {
 	let socket = connect("http://localhost:" + srv.port, { transports: [ "websocket" ], forceNew: true }),
-		w = { socket: socket, id: id, name: name, states: [], tables: [], events: [], errors: [], waiters: [] };
+		w = { socket: socket, id: id, name: name, states: [], tables: [], events: [], errors: [], hellos: [], waiters: [] };
 
+	socket.on("hello", h => w.hellos.push(h));
 	socket.on("state", s => {
 		w.states.push(s);
 		for(let fn of [ ...w.waiters ]) fn();
@@ -137,6 +138,27 @@ async function shutdown (srv, players) {
 	await srv.close();
 }
 // ---------------------------------------------------------------- tests
+
+test("hello: every connection announces this boot's version", async t => {
+	let srvA = await boot(), srvB = await boot();
+	let a = makePlayer(srvA, "ha", "Ha"), b = makePlayer(srvB, "hb", "Hb");
+	t.after(() => shutdown(srvA, [a]));
+	t.after(() => shutdown(srvB, [b]));
+
+	// the hello arrives on connect, before any join: the version is the
+	// package's plus the boot's stamp
+	let arrived = async w => {
+		for(let i = 0; i < 50 && !w.hellos.length; i++) await sleep(10);
+		assert.ok(w.hellos.length, w.name + " got its hello");
+	};
+	await arrived(a);
+	await arrived(b);
+	assert.match(a.hellos[0].version, /^\d+\.\d+\.\d+\+\d+\.\d+$/, "the version is package + boot stamp");
+
+	// two boots never share a version — the stamp is the change detector
+	// clients reload against, same millisecond or not
+	assert.notEqual(a.hellos[0].version, b.hellos[0].version, "each boot marks itself distinctly");
+});
 
 test("join: seating, state sync, chat, and auto-start", async t => {
 	let srv = await boot({ startMs: 60 });

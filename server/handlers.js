@@ -2,8 +2,8 @@
 //
 // client → server: joinLobby, listTables, join (optional spectator flag),
 // leave, sit, start, action, muck, chat
-// server → client: state (sanitized snapshot), tables (lobby registry),
-// event (log line), error (the un-acked pushes only)
+// server → client: hello (this boot's version), state (sanitized snapshot),
+// tables (lobby registry), event (log line), error (the un-acked pushes only)
 //
 // Every handler validates its payload and answers through the socket.io ack;
 // the room does the state work and syncs snapshots to all seated sockets.
@@ -36,8 +36,14 @@ function done (ack, data) {
 	if(typeof ack === "function") ack(data);
 }
 
-function wire (io, lobby, sessions, options) {
+function wire (io, lobby, sessions, options, version) {
 	io.on("connection", socket => {
+
+		// hello: this boot's version, on every (re)connection. The client
+		// compares it against the one its page first saw — a disagreement
+		// means the server restarted underneath it, the page wears the old
+		// build's CSS and JS, and it reloads to pick the new one up.
+		socket.emit("hello", { version: version });
 
 		const me = () => sessions.bySocket(socket.id);
 

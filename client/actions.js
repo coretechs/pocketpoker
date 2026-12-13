@@ -3,7 +3,7 @@
 // The client never advances the game directly: every intent goes through an
 // emit, and ack failures surface as log errors.
 
-import { STATE, applyState, applyEvent, applyError, applyConnection, applyTables, clearSeat, clearTable } from "./state.js";
+import { STATE, applyState, applyEvent, applyError, applyConnection, applyHello, applyTables, clearSeat, clearTable } from "./state.js";
 
 const socket = io(window.location.origin, { autoConnect: true });
 
@@ -41,6 +41,12 @@ socket.on("state", s => applyState(s));
 socket.on("tables", tables => applyTables(tables));
 socket.on("event", e => applyEvent(e));
 socket.on("error", e => applyError(e));
+socket.on("hello", ({ version }) => {
+	// the server restarted underneath this page — new CSS/JS is out there:
+	// reload so the page wears the new build (the stored identity resumes
+	// the seat on the fresh page's reconnect)
+	if(applyHello(version)) location.reload();
+});
 
 function emit (msg, payload) {
 	return new Promise(resolve => socket.emit(msg, payload, ack => resolve(ack)));

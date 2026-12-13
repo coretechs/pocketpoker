@@ -53,6 +53,7 @@ function reset (S, patch) {
 	S.tables = [];
 	S.peek = false;
 	S.spectator = false;
+	S.serverVersion = null;
 	S.playerId = "you";
 	S.playerName = "You";
 	S.tableName = "House Table";
@@ -127,6 +128,19 @@ test("state: snapshots, event dedupe, cap, errors, me(), clearSeat", async () =>
 	assert.equal(S.snapshot, null);
 	assert.equal(S.playerName, "");
 	assert.equal(h.local.getItem("playerName"), null);
+});
+
+test("hello: a changed server version asks the page to reload", async () => {
+	let h = await harness();
+	reset(h.S);
+
+	assert.equal(h.applyHello("1.0.0+1"), false, "the first hello only records the version");
+	assert.equal(h.applyHello("1.0.0+1"), false, "the same version rides along");
+	assert.equal(h.applyHello("1.0.0+2"), true, "a new version means the server restarted — reload");
+	assert.equal(h.S.serverVersion, "1.0.0+1", "the version that stuck is the page's first hello's");
+
+	reset(h.S);
+	assert.equal(h.applyHello("anything"), false, "a fresh page records its first hello, whatever it says");
 });
 
 test("state: a replaced window steps back to the lobby", async () => {
