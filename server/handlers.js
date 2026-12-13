@@ -3,10 +3,13 @@
 // client → server: joinLobby, listTables, join (optional spectator flag),
 // leave, sit, start, action, chat
 // server → client: state (sanitized snapshot), tables (lobby registry),
-// event (log line), error
+// event (log line), error (the un-acked pushes only)
 //
 // Every handler validates its payload and answers through the socket.io ack;
 // the room does the state work and syncs snapshots to all seated sockets.
+// Failures ride the ack alone — the "error" event is reserved for the
+// pushes that answer no ack (replaced, table-gone), so one failure never
+// reaches the client twice.
 // Spectators join the same rooms through a "spectator" session: they receive
 // snapshots and log lines but hold no seat and act in nothing.
 
@@ -22,7 +25,10 @@ function str (value, max) {
 }
 
 function fail (socket, ack, code, message) {
-	socket.emit("error", { code: code, message: message });
+	// the ack is the failure's only channel: the client's intent() logs the
+	// ack's message, and the "error" event stays reserved for the un-acked
+	// pushes (replaced, table-gone) — emitting both doubled every failure in
+	// the log whenever the two handlers straddled a millisecond tick
 	if(typeof ack === "function") ack({ ok: false, code: code, message: message });
 }
 
@@ -64,12 +70,34 @@ function wire (io, lobby, sessions, options) {
 				return fail(socket, ack, "name-taken", "another player already sits under that name");
 			}
 
+			// the join's reads of the session's old state — the room it leaves,
+			// the log line's old type, the socket it replaces — happen before the
+			// bind overwrites them: a player flipping to spectate is a fresh
+			// watch, not a reconnect
+			let oldTable = existing && existing.tableName,
+				wasSpectator = existing && existing.type === "spectator",
+				oldSocket = existing && existing.socketId && existing.socketId !== socket.id ? existing.socketId : null;
+
+			// the session re-binds to the new table up front. The move below can
+			// take the old room with it — the last player leaving empties the
+			// table — and Lobby.remove sweeps the sessions bound to a vanished
+			// room out to the lobby; the mover's session must already point at
+			// the new table, or it would ride the old room out and be pushed
+			// "table-gone" mid-move
+			sessions.bind(playerId, name, socket.id, tableName, spectator ? "spectator" : "player");
+			socket.join(room.roomName());
+
 			// moving tables: free the old seat first (a no-op for spectators).
 			// This also persists the cash-out stack, so the seat at the new
 			// table picks the leaver's real chips up from the store
-			if(existing && existing.tableName && existing.tableName !== tableName) {
-				let old = lobby.get(existing.tableName);
+			if(oldTable && oldTable !== tableName) {
+				let old = lobby.get(oldTable);
 				if(old) old.standUp(playerId);
+				// …and the socket leaves the old room with the seat: a moved
+				// socket that stays subscribed keeps receiving the old table's
+				// log lines, which then accumulate with no snapshot to
+				// reconcile them
+				socket.leave("table:" + oldTable);
 			}
 
 			let wasSeated = room.seatOf(playerId) >= 0,
@@ -81,18 +109,13 @@ function wire (io, lobby, sessions, options) {
 			}
 			else if(!room.joinPlayer(playerId, name)) return fail(socket, ack, "name-taken", "another player already sits under that name");
 
-			// the log line below reads the session's old type, so it has to be
-			// captured before the bind overwrites it: a player flipping to
-			// spectate is a fresh watch, not a reconnect
-			let wasSpectator = existing && existing.type === "spectator",
-				oldSocket = existing && existing.socketId && existing.socketId !== socket.id ? existing.socketId : null;
-			sessions.bind(playerId, name, socket.id, tableName, spectator ? "spectator" : "player");
-			socket.join(room.roomName());
-
 			if(oldSocket) {
 				io.to(oldSocket).emit("error", { code: "replaced", message: "the player reconnected from another connection" });
 				let prev = io.sockets.sockets.get(oldSocket);
-				if(prev) prev.leave(room.roomName());
+				// the replaced socket is a member of the old session's room, not
+				// the new one's: a move+replace must evict it from there, or its
+				// ghost window stays subscribed to the dead table's log
+				if(prev) prev.leave("table:" + (oldTable || tableName));
 			}
 
 			clearTimeout(existing && existing.graceTimer);

@@ -60,7 +60,9 @@ socket.on("adminRoster", players => renderRoster(players));
 socket.on("adminTables", tables => renderTables(tables));
 socket.on("adminStacks", stacks => renderStacks(stacks));
 
-socket.on("error", e => fail(e && e.message));
+// no "error" listener: every admin failure rides its ack, which report()
+// and the set/delete handlers log — an event channel beside it doubled
+// every failure on the page
 
 function emit (msg, payload) {
 	return new Promise(resolve => socket.emit(msg, payload, ack => resolve(ack)));

@@ -7,12 +7,33 @@ import { STATE, applyState, applyEvent, applyError, applyConnection, applyTables
 
 const socket = io(window.location.origin, { autoConnect: true });
 
+// the intents buffered while the socket is down. socket.io-client's own
+// buffer flushes on reconnect *before* the "connect" event fires, so a
+// flushed action would hit the new socket while the session is still
+// bound to the old socket id: me() misses, the action fails not-seated,
+// and it is lost. Gating here keeps the intents out of that buffer —
+// they wait in this queue and replay once the resume join has re-bound
+// the session to the live socket.
+let pending = [];
+
+function flushPending () {
+	let queued = pending;
+	pending = [];
+	for(let item of queued) send(item.msg, item.payload).then(item.resolve);
+}
+
 socket.on("connect", () => {
 	applyConnection(true);
 	// the lobby registry arrives on connect and with every table change
 	emit("listTables", {});
-	// a stored identity resumes its seat automatically
-	if(STATE.playerId && STATE.playerName) join();
+	// a stored identity resumes its seat automatically; the buffered
+	// intents ride along behind it — a refused resume would refuse them
+	// not-seated all the same, so they are dropped instead
+	if(STATE.playerId && STATE.playerName) join().then(ack => {
+		if(ack && ack.ok) flushPending();
+		else pending = [];
+	});
+	else flushPending();
 });
 
 socket.on("disconnect", () => applyConnection(false));
@@ -25,10 +46,22 @@ function emit (msg, payload) {
 	return new Promise(resolve => socket.emit(msg, payload, ack => resolve(ack)));
 }
 
+// the wire itself: one emit, the ack failure logged once (the server
+// answers acked failures through the ack alone)
+function send (msg, payload) {
+	return emit(msg, payload).then(ack => {
+		if(ack && ack.ok === false) applyError({ message: ack.message || ack.code });
+		return ack;
+	});
+}
+
 async function intent (msg, payload) {
-	let ack = await emit(msg, payload);
-	if(ack && ack.ok === false) applyError({ message: ack.message || ack.code });
-	return ack;
+	// down: the intent waits for the reconnect instead of riding the
+	// socket's own (reordered) buffer
+	if(!STATE.socketConnected) {
+		return new Promise(resolve => pending.push({ msg: msg, payload: payload, resolve: resolve }));
+	}
+	return send(msg, payload);
 }
 
 export function join () {

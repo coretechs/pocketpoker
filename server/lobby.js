@@ -601,9 +601,24 @@ class Lobby {
 		return room;
 	}
 
+	// a room's exit, one way or another: its timers die, and so do the
+	// sessions bound to it. The leave and grace paths delete the leaver's
+	// session before standUp, but the removal inside standUp (the last
+	// player leaving, the admin stand of the last seated player) leaves the
+	// rest behind — a stood player's connected session, spectators watching
+	// — and a session bound to a vanished room is a dangling binding whose
+	// window freezes on the dead table's last snapshot. The sweep deletes
+	// them and pushes the connected sockets "table-gone", so their windows
+	// step back to the lobby instead. (That is also what closeTable's own
+	// sweep used to do, less the push — it rides the remove now.)
 	remove (room) {
 		room.clearTimers();
 		this.rooms.delete(room.name);
+		for(let s of this.deps.sessions.list()) {
+			if(s.tableName !== room.name) continue;
+			this.deps.sessions.delete(s.id);
+			if(s.socketId) this.deps.io.to(s.socketId).emit("error", { code: "table-gone", message: "the table closed" });
+		}
 		this.broadcastTables();
 	}
 
@@ -698,7 +713,12 @@ class Lobby {
 	// joins the stood list, the same as a busted stander, so the sit-down
 	// view and the re-seat work. A disconnected seat's grace lapses right
 	// here; a session without a seat (a lapsed spectator, a stood socket)
-	// is simply dropped.
+	// is simply dropped. The stand can also take the room with it — the
+	// last player leaving outside showdown empties the table — and then
+	// Lobby.remove's sweep has already carried the session out to the
+	// lobby (the player's window steps back with it, cash-out stack and
+	// all), so the stood entry would ride an orphaned room, invisible to
+	// the roster and the sit-down view: it goes only while the room lives.
 	stand (playerId) {
 		if(typeof playerId !== "string" || !playerId.trim()) return err("bad-payload", "playerId is required");
 
@@ -711,9 +731,11 @@ class Lobby {
 				session = this.deps.sessions.get(id);
 			room.logLine("The admin stands " + p.name, "info");
 			room.standUp(id);
-			room.stood.push({ id: id, name: p.name, chips: p.chips });
-			if(room.stood.length > STOOD_KEEP) room.stood.shift();
-			if(session && !session.socketId) this.deps.sessions.delete(id);
+			if(this.rooms.has(room.name)) {
+				room.stood.push({ id: id, name: p.name, chips: p.chips });
+				if(room.stood.length > STOOD_KEEP) room.stood.shift();
+				if(session && !session.socketId) this.deps.sessions.delete(id);
+			}
 			return { ok: true, stood: true, name: p.name };
 		}
 
@@ -739,7 +761,8 @@ class Lobby {
 	}
 
 	// admin close: an empty table goes away — its timers die with it, and the
-	// sessions bound to it (spectators, stood sockets) are dropped
+	// sessions bound to it (spectators, stood sockets) drop with it via
+	// Lobby.remove's sweep, which also steps their windows back to the lobby
 	closeTable (name) {
 		if(typeof name !== "string" || !name.trim()) return err("bad-payload", "name is required");
 
@@ -747,9 +770,6 @@ class Lobby {
 		if(!room) return err("not-found", "no such table");
 		if(room.table.players.length) return err("not-empty", room.table.players.length + " player(s) still seated");
 
-		for(let s of this.deps.sessions.list()) {
-			if(s.tableName === room.name) this.deps.sessions.delete(s.id);
-		}
 		this.remove(room);
 		return { ok: true };
 	}

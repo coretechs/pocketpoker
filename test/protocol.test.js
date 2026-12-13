@@ -249,7 +249,9 @@ test("action: authorization and payload validation", async t => {
 	let ack = await p1.emit("action", { type: "check" });
 	assert.equal(ack.ok, false);
 	assert.equal(ack.code, "not-your-turn");
-	assert.ok(p1.errors.some(e => e.code === "not-your-turn"), "error event to the offender");
+	// the failure rides the ack alone — no "error" event copy beside it
+	await sleep(20);
+	assert.ok(!p1.errors.some(e => e.code === "not-your-turn"), "one failure, one channel");
 
 	// bad payload
 	ack = await p0.emit("action", { type: "bet" });
@@ -363,6 +365,15 @@ test("move: a mid-hand table move carries the cash-out stack", async t => {
 	let s = await p1.until(x => x.table === "High Table" && x.you && x.you.seat >= 0, "the move lands");
 	assert.equal(s.players.find(p => p.id === "p1").chips, 975, "the cashed-out stack moved with the player");
 	assert.ok(p0.events.some(e => /Player1 leaves the table mid-hand/.test(e.text)), "the old-table stand is logged");
+
+	// the move takes the old room's membership with it: without the leave,
+	// the moved socket stays subscribed to the old table and every chat line
+	// there keeps landing in its log — Bob's T1 chat reaching Ann at T2
+	ack = await p0.emit("chat", { text: "anyone still there?" });
+	assert.equal(ack.ok, true);
+	await sleep(60);
+	assert.ok(p1.events.every(e => e.text !== "Player0: anyone still there?"), "the old table's chat skips the mover");
+	assert.ok(p0.events.some(e => e.text === "Player0: anyone still there?"), "the old table still hears itself");
 });
 
 test("join: a name clash at the new table keeps the old seat", async t => {
@@ -999,36 +1010,76 @@ test("admin: stands, tables, broadcasts, sessions, and sign-out", async t => {
 	assert.equal(ack.code, "not-admin");
 });
 
-test("disconnect: a session whose table is gone leaves no ghost in the registry", async t => {
+test("stand: the last seated player's stand sweeps the room's sessions to the lobby", async t => {
 	let srv = await boot({ startMs: 60000 }, undefined, "s3cret");
 	let p0 = await makePlayer(srv, "p0", "Player0"),
+		spec = await makePlayer(srv, "sp", "Watcher"),
 		admin = await makePlayer(srv, "adm", "Adm");
-	t.after(() => shutdown(srv, [p0, admin]));
+	t.after(() => shutdown(srv, [ p0, spec, admin ]));
 
 	let ack = await p0.join();
 	assert.equal(ack.ok, true);
 	await p0.seated();
+	ack = await spec.emit("join", { playerId: "sp", name: "Watcher", spectator: true });
+	assert.equal(ack.ok, true);
+	await spec.until(x => x.spectator === true, "the watcher settles");
 
-	// the admin stands the last seated player: the room goes away with the
-	// emptied table, but the connected session survives, still bound to the
-	// dead table's name — the dangling state the admin stand produces
 	await admin.emit("adminLogin", { password: "s3cret" });
+
+	// the admin stands the last seated player: the emptied room goes with
+	// him, and the sweep carries the room's sessions out with it — no
+	// dangling session bound to a vanished table, no frozen window
 	ack = await admin.emit("adminStand", { playerId: "p0" });
 	assert.equal(ack.ok, true);
-	assert.ok(srv.sessions.get("p0"), "the session rides out the stand, socket and all");
+	assert.equal(ack.stood, true);
+	assert.equal(srv.sessions.get("p0"), undefined, "the stood player's session went with the room");
+	assert.equal(srv.sessions.get("sp"), undefined, "the spectator's session went with the room");
+	ack = await admin.emit("adminTables", {});
+	assert.equal(ack.tables.length, 0, "the emptied table is gone");
 
-	// the player closes the tab: the room lookup misses, and without the
-	// hardening the detached session would sit in the registry forever
+	// both windows are pushed "table-gone" — the signal that steps them
+	// back to the lobby instead of freezing on the dead table's last state
+	let waited = Date.now() + 3000;
+	let pushed = () => p0.errors.some(e => e.code === "table-gone") && spec.errors.some(e => e.code === "table-gone");
+	while(!pushed() && Date.now() < waited) await sleep(20);
+	assert.ok(pushed(), "both sockets are pushed table-gone");
+
+	// the cash-out stack rides the store: rejoining from the lobby re-seats
+	// on it — the stood entry the orphaned room would have kept is not missed
+	ack = await p0.join();
+	assert.equal(ack.ok, true);
+	await p0.until(x => x.you && x.you.seat >= 0, "the re-seat");
+	assert.ok(p0.events.some(e => /Player0 joins and takes a seat/.test(e.text)), "the rejoin re-seats from the lobby");
+	assert.equal(srv.stacks.get("p0"), 1000, "the cashed-out stack resumed");
+});
+
+test("disconnect: a session bound to a vanished room leaves no ghost in the registry", async t => {
+	let srv = await boot({ startMs: 60000 }, undefined, "s3cret");
+	let p0 = await makePlayer(srv, "p0", "Player0"),
+		admin = await makePlayer(srv, "adm", "Adm");
+	t.after(() => shutdown(srv, [ p0, admin ]));
+
+	// the socket must be up for its id to be real
+	await new Promise(res => { if(p0.socket.connected) res(); else p0.socket.once("connect", res); });
+
+	// the roomless binding, grown directly: the lobby's own paths now sweep
+	// a vanished room's sessions out (Lobby.remove), but the disconnect
+	// handler's cleanup is the last line of defence for any future one that
+	// detaches a room — a session pointing at a table that does not exist
+	// must go on disconnect, not sit in the registry forever
+	srv.sessions.bind("ghost", "Ghost", p0.socket.id, "Nowhere", "player");
+
+	await admin.emit("adminLogin", { password: "s3cret" });
 	p0.socket.disconnect();
 	let gone = false;
 	for(let i = 0; i < 50 && !gone; i++) {
 		await sleep(10);
-		gone = srv.sessions.get("p0") === undefined;
+		gone = srv.sessions.get("ghost") === undefined;
 	}
 	assert.ok(gone, "the roomless disconnect deletes the session");
 
 	// the admin's view agrees: the registry is clean
-	ack = await admin.emit("adminSessions", {});
+	let ack = await admin.emit("adminSessions", {});
 	assert.equal(ack.ok, true);
 	assert.equal(ack.sessions.length, 0, "no ghosts in the sessions view");
 });

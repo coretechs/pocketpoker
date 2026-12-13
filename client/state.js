@@ -62,6 +62,17 @@ export function applyError (e) {
 		notify();
 		return;
 	}
+	// the table-gone push: the room the session was bound to went away
+	// under it — the admin stood the last seated player, the table was
+	// closed. Without this the window freezes on the dead table's last
+	// snapshot with every action failing not-seated, so it steps back to
+	// the lobby the way clearTable does: the name stays, the dead table's
+	// name does not
+	if(e && e.code === "table-gone") {
+		applyEvent({ at: Date.now(), text: "⚠ " + (e.message || "the table closed") + " — back to the lobby", kind: "error" });
+		clearTable();
+		return;
+	}
 	applyEvent({ at: Date.now(), text: "⚠ " + e.message, kind: "error" });
 }
 

@@ -30,8 +30,10 @@ function samePassword (a, b) {
 	return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
 }
 
+// the ack is the failure's only channel, as on the game side: the admin
+// page's report() logs the ack's message, so the "error" event's copy is
+// dropped — every failure used to land twice
 function fail (socket, ack, code, message) {
-	socket.emit("error", { code: code, message: message });
 	if(typeof ack === "function") ack({ ok: false, code: code, message: message });
 }
 

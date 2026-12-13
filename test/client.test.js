@@ -16,10 +16,11 @@ const HTML = fs.readFileSync(path.join(__dirname, "..", "html", "index.html"), "
 const fake = {
 	handlers: {},
 	sent: [],
+	reply: null,   // set by a test to make every emit answer with something else
 	on (ev, fn) { fake.handlers[ev] = fn; },
 	emit (msg, payload, ack) {
 		fake.sent.push({ msg: msg, payload: payload });
-		if(ack) ack({ ok: true });
+		if(ack) ack(fake.reply || { ok: true });
 	}
 };
 global.io = () => fake;
@@ -134,6 +135,61 @@ test("state: a replaced window steps back to the lobby", async () => {
 	assert.equal(h.local.getItem("playerName"), "You");
 });
 
+test("state: a vanished table steps the window back to the lobby", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.local.setItem("playerName", "You");
+	h.local.setItem("tableName", "House Table");
+	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
+
+	// the table-gone push — the admin stood the last seated player, the
+	// table closed: the frozen view clears and the window steps back the
+	// way clearTable does, the name kept and the dead table's name not
+	h.applyError({ code: "table-gone", message: "the table closed" });
+	assert.equal(h.S.snapshot, null, "the dead table's view clears");
+	assert.equal(h.S.tableName, "");
+	assert.equal(h.local.getItem("tableName"), null, "the stored table name goes with it");
+	assert.equal(h.local.getItem("playerName"), "You", "the name stays");
+	assert.match(h.S.log[h.S.log.length - 1].text, /the table closed — back to the lobby/);
+});
+
+test("reconnect: intents made while the socket is down wait for the resume", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.initDom();
+
+	// the socket drops: an action made now waits in the queue instead of
+	// riding the socket's own buffer — which flushes on reconnect *before*
+	// "connect", into a session still bound to the dead socket id
+	h.applyConnection(false);
+	h.$("chatInput").value = "hold that";
+	h.$("chatSend").click();
+	await settle();
+	assert.equal(fake.sent.length, 0, "nothing rides the dead socket");
+
+	// the reconnect: the resume join re-binds the session first, and the
+	// buffered intent replays behind it
+	fake.handlers.connect();
+	await settle();
+	assert.deepEqual(fake.sent.map(e => e.msg), [ "listTables", "join", "chat" ], "the intent rides the resume join");
+	assert.deepEqual(fake.sent[2].payload, { text: "hold that" });
+
+	// a refused resume drops the buffer instead: its intents would fail
+	// not-seated against the dead seat all the same
+	reset(h.S);
+	fake.sent.length = 0;
+	h.applyConnection(false);
+	h.$("chatInput").value = "second";
+	h.$("chatSend").click();
+	await settle();
+	assert.equal(fake.sent.length, 0);
+	fake.reply = { ok: false, code: "name-taken", message: "another player already sits under that name" };
+	fake.handlers.connect();
+	await settle();
+	fake.reply = null;
+	assert.deepEqual(fake.sent.map(e => e.msg), [ "listTables", "join" ], "the refused resume drops the buffer");
+});
+
 test("header: join controls, join intent, chat, leave, reconnect hint", async () => {
 	let h = await harness();
 	reset(h.S);
@@ -183,6 +239,10 @@ test("header: join controls, join intent, chat, leave, reconnect hint", async ()
 	h.applyConnection(false);
 	h.render();
 	assert.match(h.$("tableName").textContent, /reconnecting/);
+
+	// back up: the leave intent rides the live socket (down, it would wait
+	// in the queue for the resume — its own test below covers that)
+	h.applyConnection(true);
 
 	// leave: the seat clears back to the join screen
 	h.$("leave").click();
