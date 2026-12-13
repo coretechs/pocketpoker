@@ -248,16 +248,17 @@ p {
   align-items: center;
 }
 
-/* the pot: a chip-like plaque — gold/amber gradient and a dark border, the
-    same 4px corners every button wears. Centred on its own line below the
-    board cards, on the phone and the browser alike. The text runs big and
-    bold with a lit bevel, and the plaque pops with a gold flash every time
-    the pot grows (the .potPop class, re-armed by renderPot) */
+/* the pot: a chip-like plaque — gold/amber gradient and a dark border, its
+    corners doubled from the buttons' 4px so the bar still reads as a plaque
+    rather than a button. Centred on its own line below the board cards, on
+    the phone and the browser alike. The text runs big and bold with a lit
+    bevel, and the plaque pops with a gold flash every time the pot grows
+    (the .potPop class, re-armed by renderPot) */
 #pot {
   height: auto;
   margin-top: 0.25rem;
   padding: 0.25rem 1.1rem;
-  border-radius: 4px;
+  border-radius: 8px;
   font-size: 1.35rem;
   font-weight: bold;
   letter-spacing: 0.04em;
