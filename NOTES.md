@@ -296,9 +296,10 @@ These cost debugging time; don't "simplify" them away:
 ## Next-time candidates
 
 - **Mobile polish backlog**: nine items from the 2026-12-12 phone audit,
-  below — M1–M6 are done (the two overflow zoom-outs, the form-control
-  font, the tap targets, the phone player box, and the landscape
-  compression); header, admin, and viewport small print remain.
+  below — M1–M7 are done (the two overflow zoom-outs, the form-control
+  font, the tap targets, the phone player box, the landscape compression,
+  and the phone header); the admin page's zoom-out and the viewport small
+  print remain.
 - **Replays / hand history**: the seeded RNG is the deterministic foundation,
   but nothing server-side uses it yet — rooms always
   deal from the crypto default, and there's no way to record or replay a
@@ -340,7 +341,7 @@ These cost debugging time; don't "simplify" them away:
 Audited with playwright-core at 390×844 (iPhone 14/15/16-class), 360×800
 (common Android), 320×568 (SE-class) and 844×390 landscape — screenshots
 and geometry probes from `/tmp/opencode/ppshots` (`mobile.js`,
-`probe2.js`–`probe10.js`, run against the server on :8442; each size joins
+`probe2.js`–`probe11.js`, run against the server on :8442; each size joins
 its own table so the seats don't collide, and both players leave at the
 end of each size — a re-run inside the 120-second seat grace (`graceMs`)
 otherwise collides by name, and a restarted server is the clean slate). The headline: the phone layout
@@ -406,9 +407,18 @@ priority order:
   the audit size the chat row is on screen too, and the fold lands in
   the log, never above it), no overflow, nothing under 32px (the seat
   swap's 28×23 goes 32×32), and portrait and desktop are untouched.
-- **M7. The header eats 126–153px on phones** (two input rows, the join
-  buttons, and the links wrapping onto their own lines). Compactable:
-  narrower label column, tighter inputs, links folded away. Minor.
+- ~~**M7. The header eats 126–153px on phones**~~ — done (2026-12-12):
+  below 600px the label column narrows to its text (3.7rem), the input
+  rows lose their vertical margins, and the identity spans ellipsize
+  instead of wrapping a second line. The info column keeps a 12rem basis
+  with `min-width: 0` so the buttons and links fold onto the line below
+  it rather than sharing the row and squeezing the fields to a slit —
+  and the wrap rule moves to the direct-child combinator, because the
+  inner rows inside `#info` must stay nowrap or a shrunk field wraps
+  under its label instead of shrinking. Verified at 390/360/320, lobby
+  and seated (probe11): the header measures 134–161px in the lobby and
+  177px seated before, 126px and 102–126px now, no horizontal overflow
+  anywhere, and the desktop's 82/52 is untouched.
 - **M8. The admin page zooms out to ≈600px.** The roster and sessions
   tables are wider than any phone; wrap them in horizontal scroll
   containers or stack the rows into cards. Low priority — back office.

@@ -686,9 +686,51 @@ p {
   }
 
   /* the header's three columns stop fitting side by side: the links wrap
-     onto their own line rather than pushing past the viewport */
-  #header .row {
+     onto their own line rather than pushing past the viewport. The direct-
+     child combinator matters — the inner rows inside #info must stay
+     nowrap, or a shrunk field wraps under its label instead of shrinking. */
+  #header > .row {
     flex-wrap: wrap;
+  }
+
+  /* the header compacts for the phone: the label column narrows to the
+     text, the input margins and the row gap tighten, and the identity
+     spans ellipsize instead of wrapping a second line. The info column
+     keeps a basis wide enough that the buttons and the links fold onto
+     the line below it rather than sharing the row and squeezing the
+     fields to a slit — and the seated header stops being taller than
+     the lobby's */
+  label {
+    width: 3.7rem;
+  }
+
+  #info {
+    flex: 1 1 12rem;
+    min-width: 0;
+    gap: 0.15rem;
+  }
+
+  #info .row input {
+    flex: 1 1 0;
+    min-width: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+  }
+
+  #playerName, #tableName {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #header button {
+    min-width: 0;
+  }
+
+  #links {
+    font-size: 0.85rem;
   }
 
   #playerList {
