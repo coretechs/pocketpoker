@@ -2,7 +2,7 @@
 <html>
 <head>
 <title>Pocket Poker — Admin</title>
-<meta name="description" content="Admin back office for Pocket Poker: the live player roster, chip overrides, table and session management.">
+<meta name="description" content="Admin back office for Pocket Poker: the live player roster, chip overrides, table and session management, and the stacks file.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="content-type" content="text/html; charset=UTF-8">
 <link href="/css/base.css" rel="stylesheet">
@@ -59,6 +59,24 @@
 				<tr><th></th><th>Session</th><th>Type</th><th>Table</th><th>Held</th><th></th></tr>
 			</thead>
 			<tbody id="sessionsBody"></tbody>
+		</table>
+	</section>
+
+	<section id="stacks">
+		<h2>Stacks file</h2>
+		<div class="stackAdd">
+			<label for="stackAddId">Player id:</label>
+			<input type="text" id="stackAddId" autocomplete="off" spellcheck="false" />
+			<label for="stackAddChips">Chips:</label>
+			<input type="number" id="stackAddChips" min="0" step="1" />
+			<button id="stackAddSet">Set</button>
+			<span class="msg">Any id — a new stack, or a replacement for one below.</span>
+		</div>
+		<table>
+			<thead>
+				<tr><th>Player</th><th>Status</th><th>Chips</th><th>New chips</th><th></th></tr>
+			</thead>
+			<tbody id="stacksBody"></tbody>
 		</table>
 	</section>
 </div>

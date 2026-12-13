@@ -7,7 +7,10 @@
 // table in real time. The rest of the toolkit: adminStand stands (or drops)
 // a player, adminTables/adminStartTable/adminCloseTable manage the rooms,
 // adminBroadcast announces into every table's log, adminSessions lists the
-// session registry with its grace countdowns, and adminLogout signs out.
+// session registry with its grace countdowns, adminStacks/adminSetStack/
+// adminDeleteStack browse and edit the raw stacks file (a live id's write
+// rides lobby.setChips so the felt follows; a ghost's is a plain store
+// write), and adminLogout signs out.
 // The password comes from ADMIN_PASSWORD (default "admin"); the roster and
 // the table registry are pushed after mutations and polled by the page.
 // Wrong passwords are throttled per address: maxFails (default 5) lock the
@@ -61,13 +64,30 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 		lockouts.set(address, info);
 	};
 
-	// push the roster and the table registry to every signed-in admin socket
+	// the stacks view: every persisted stack, annotated with who holds it —
+	// a live entry (seated or stood somewhere, carrying its name and table)
+	// or a ghost (nobody holds it: the file's leftover, the browser's quarry)
+	let stackList = () => {
+		let store = lobby.deps.stacks;
+		if(!store) return [];
+		let known = new Map(lobby.roster().map(p => [ p.id, p ]));
+		return store.list().map(e => {
+			let p = known.get(e.id);
+			return p ?
+				{ id: e.id, chips: e.chips, live: true, stood: p.status === "stood", name: p.name, table: p.table } :
+				{ id: e.id, chips: e.chips, live: false, stood: false, name: null, table: null };
+		});
+	};
+
+	// push the roster, the table registry, and the stacks view to every
+	// signed-in admin socket
 	let push = () => {
 		for(let id of admins) {
 			let s = io.sockets.sockets.get(id);
 			if(s) {
 				s.emit("adminRoster", lobby.roster());
 				s.emit("adminTables", lobby.list());
+				s.emit("adminStacks", stackList());
 			}
 		}
 	};
@@ -155,6 +175,50 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 
 		socket.on("adminSessions", gated((payload, ack) => {
 			done(ack, { ok: true, sessions: sessionList() });
+		}));
+
+		socket.on("adminStacks", gated((payload, ack) => {
+			done(ack, { ok: true, stacks: stackList() });
+		}));
+
+		// the stacks file's set: an id the lobby knows (seated or stood) rides
+		// setChips, so the live stack, the log, and the snapshots follow the
+		// file; an id nobody holds is a plain store write. The same call also
+		// adds an id with no entry yet.
+		socket.on("adminSetStack", gated((payload, ack) => {
+			let id = payload && typeof payload.playerId === "string" ? payload.playerId.trim() : "",
+				chips = payload && payload.chips;
+			if(!id) return fail(socket, ack, "bad-payload", "playerId is required");
+			if(!Number.isInteger(chips) || chips < 0) return fail(socket, ack, "bad-payload", "chips must be a whole number of at least 0");
+
+			let known = lobby.roster().find(p => p.id === id);
+			if(known) {
+				let result = lobby.setChips(id, chips);
+				if(result.ok) push();
+				else return fail(socket, ack, result.code, result.message);
+				return done(ack, { ok: true, chips: chips, live: true, name: known.name });
+			}
+
+			let store = lobby.deps.stacks;
+			if(!store) return fail(socket, ack, "no-store", "the stacks store is not wired");
+			store.set(id, chips);
+			store.save();
+			push();
+			done(ack, { ok: true, chips: chips, live: false });
+		}));
+
+		// the stacks file's delete: the entry goes from memory and from disk.
+		// A live id's entry returns at the next settle (persistStacks rewrites
+		// it); the browser is the file's window, the roster the table's.
+		socket.on("adminDeleteStack", gated((payload, ack) => {
+			let store = lobby.deps.stacks;
+			if(!store) return fail(socket, ack, "no-store", "the stacks store is not wired");
+			let id = payload && typeof payload.playerId === "string" ? payload.playerId.trim() : "";
+			if(!id) return fail(socket, ack, "bad-payload", "playerId is required");
+			if(!store.del(id)) return fail(socket, ack, "not-found", "no such stack in the file");
+			store.save();
+			push();
+			done(ack, { ok: true });
 		}));
 
 		socket.on("disconnect", () => admins.delete(socket.id));

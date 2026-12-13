@@ -1,7 +1,8 @@
 // test/stacks.test.js — the chip-stack store in isolation.
 //
-// Covers the load-side edge cases (missing file, corrupted file, junk entries)
-// and the set/save/load round trip. Each store gets its own temp file.
+// Covers the load-side edge cases (missing file, corrupted file, junk entries),
+// the set/save/load round trip, and the admin browser's list()/del() surface.
+// Each store gets its own temp file.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -22,6 +23,7 @@ test("stacks: a missing file loads empty and writes nothing until a save", t => 
 
 	assert.equal(store.get("p0"), undefined);
 	assert.equal(store.stacks.size, 0);
+	assert.deepEqual(store.list(), [], "an empty file lists as nothing");
 	assert.equal(store.save(), false, "a clean store does not write");
 	assert.equal(fs.existsSync(file), false);
 });
@@ -54,6 +56,27 @@ test("stacks: set/save/load round-trips and unchanged values do not dirty", t =>
 
 	assert.equal(store.set("p0", 1200), false, "the same stack is not a change");
 	assert.equal(store.save(), false, "nothing dirty, nothing written");
+});
+
+test("stacks: list sorts by id, and del removes, dirties, and persists", t => {
+	let file = tempFile(t);
+	let store = new StackStore(file);
+
+	assert.equal(store.del("nope"), false, "an unknown id is not a removal");
+	assert.equal(store.save(), false, "a failed del does not dirty");
+
+	store.set("p2", 300);
+	store.set("p1", 700);
+	store.set("a0", 100);
+	assert.deepEqual(store.list().map(e => e.id), [ "a0", "p1", "p2" ], "the list is sorted by id");
+	assert.deepEqual(store.list().map(e => e.chips), [ 100, 700, 300 ]);
+
+	assert.equal(store.del("p1"), true);
+	assert.equal(store.get("p1"), undefined);
+	assert.equal(store.save(), true);
+
+	let reloaded = new StackStore(file);
+	assert.deepEqual(reloaded.list(), [ { id: "a0", chips: 100 }, { id: "p2", chips: 300 } ], "the removal reached the file");
 });
 
 test("stacks: junk entries are rejected on set and filtered on load", t => {

@@ -76,7 +76,7 @@ td.off { color: #777777; }
 tr.stood td { opacity: 0.55; }
 
 /* the money columns, by class not position */
-.rosterChips {
+.rosterChips, .stackChips {
   color: var(--chip-green);
   font-weight: bold;
 }
@@ -108,6 +108,14 @@ tr.stood td { opacity: 0.55; }
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin: 1.1rem 0 0.3rem;
+}
+
+/* the stacks section's add line: id, chips, Set, and the hint — one row on
+   the desktop, wrapping on the phone (the query below) */
+.stackAdd {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .actions {
@@ -153,6 +161,17 @@ button:disabled {
 
   #broadcastInput {
     flex: 1 1 100%;
+  }
+
+  /* the add line wraps too: two labels, two fields, and the button
+     measure past every phone as one row */
+  .stackAdd {
+    flex-wrap: wrap;
+  }
+
+  .stackAdd input[type="text"] {
+    flex: 1 1 8rem;
+    min-width: 0;
   }
 
   /* and the tables scroll inside their sections instead of widening the

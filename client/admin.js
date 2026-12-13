@@ -1,13 +1,15 @@
 // client/admin.js — the admin back office: password gate, live roster with
-// chip overrides and stands, table management, the session view, and
-// announcements.
+// chip overrides and stands, table management, the session view, the raw
+// stacks file, and announcements.
 //
 // A standalone page beside the game client: it signs one socket in with the
-// admin password, then renders three keyed tables — players, tables,
-// sessions — and lets the admin override a stack, stand or drop a session,
-// start or close a table, and announce to every table. The views refresh on
-// server pushes, after every action, and on a two-second poll — rows update
-// in place so a number input never loses focus or the admin's typed value.
+// admin password, then renders four keyed tables — players, tables,
+// sessions, stacks — and lets the admin override a stack, stand or drop a
+// session, start or close a table, edit the stacks file (a ghost's stack
+// found and cleared, or a new one planted), and announce to every table.
+// The views refresh on server pushes, after every action, and on a
+// two-second poll — rows update in place so a number input never loses focus
+// or the admin's typed value.
 
 // how often the views re-poll while signed in, between server pushes. The
 // export is also load-bearing: with no module syntax at all, Node parses a
@@ -27,7 +29,11 @@ const DOM = {
 	signOut: document.getElementById("signOut"),
 	rosterBody: document.getElementById("rosterBody"),
 	tablesBody: document.getElementById("tablesBody"),
-	sessionsBody: document.getElementById("sessionsBody")
+	sessionsBody: document.getElementById("sessionsBody"),
+	stacksBody: document.getElementById("stacksBody"),
+	stackAddId: document.getElementById("stackAddId"),
+	stackAddChips: document.getElementById("stackAddChips"),
+	stackAddSet: document.getElementById("stackAddSet")
 };
 
 const STATUS_TEXT = { waiting: "waiting", inhand: "in hand", showdown: "showdown", stood: "stood" };
@@ -37,6 +43,7 @@ const socket = io(window.location.origin, { autoConnect: true });
 const rows = new Map();          // roster: player id → row element refs
 const tableRows = new Map();     // tables: name → row element refs
 const sessionRows = new Map();   // sessions: id → row element refs
+const stackRows = new Map();     // stacks: player id → row element refs
 
 socket.on("connect", () => {
 	// a stored password re-signs the fresh socket automatically
@@ -51,6 +58,7 @@ socket.on("disconnect", () => {
 
 socket.on("adminRoster", players => renderRoster(players));
 socket.on("adminTables", tables => renderTables(tables));
+socket.on("adminStacks", stacks => renderStacks(stacks));
 
 socket.on("error", e => fail(e && e.message));
 
@@ -92,19 +100,21 @@ async function signIn (pw) {
 	}
 }
 
-// every view re-polls: pushes cover the roster and the registry, but the
-// sessions and the game's own chip movements land within a poll
+// every view re-polls: pushes cover the roster, the registry, and the stacks
+// file, but the sessions and the game's own chip movements land within a poll
 async function refresh () {
-	let [ roster, tables, sessions ] = await Promise.all([
+	let [ roster, tables, sessions, stacks ] = await Promise.all([
 		emit("adminRoster", {}),
 		emit("adminTables", {}),
-		emit("adminSessions", {})
+		emit("adminSessions", {}),
+		emit("adminStacks", {})
 	]);
 	// render only what came back: a missing field is no news, not an empty view
 	if(roster && roster.ok && roster.players) renderRoster(roster.players);
 	if(tables && tables.ok && tables.tables) renderTables(tables.tables);
 	if(sessions && sessions.ok && sessions.sessions) renderSessions(sessions.sessions);
-	if([ roster, tables, sessions ].some(a => a && a.code === "not-admin")) showGate();
+	if(stacks && stacks.ok && stacks.stacks) renderStacks(stacks.stacks);
+	if([ roster, tables, sessions, stacks ].some(a => a && a.code === "not-admin")) showGate();
 }
 
 function showGate () {
@@ -117,11 +127,15 @@ function clearViews () {
 	rows.clear();
 	tableRows.clear();
 	sessionRows.clear();
+	stackRows.clear();
 	DOM.rosterBody.innerHTML = "";
 	DOM.tablesBody.innerHTML = "";
 	DOM.sessionsBody.innerHTML = "";
+	DOM.stacksBody.innerHTML = "";
 	DOM.adminMsg.innerHTML = "&nbsp;";
 	DOM.broadcastInput.value = "";
+	DOM.stackAddId.value = "";
+	DOM.stackAddChips.value = "";
 }
 
 function signOut () {
@@ -373,6 +387,126 @@ function renderSessions (sessions) {
 		}
 	}
 }
+
+// ---- the stacks file: the persisted map itself, ghosts included ----
+
+function setStack (id, value) {
+	emit("adminSetStack", { playerId: id, chips: value }).then(ack => {
+		if(ack && ack.ok) {
+			DOM.adminMsg.textContent = (ack.name || id) + " set to " + ack.chips + " chips";
+			refresh();
+		}
+		else if(ack && ack.code === "not-admin") showGate();
+		else fail(ack && ack.message);
+	});
+}
+
+function deleteStack (id, label) {
+	emit("adminDeleteStack", { playerId: id }).then(ack => {
+		if(ack && ack.ok) {
+			DOM.adminMsg.textContent = "Cleared " + label + " from the stacks file";
+			refresh();
+		}
+		else if(ack && ack.code === "not-admin") showGate();
+		else fail(ack && ack.message);
+	});
+}
+
+function buildStackRow () {
+	let tr = document.createElement("tr"),
+		name = document.createElement("td"),
+		status = document.createElement("td"),
+		chips = document.createElement("td"),
+		inputCell = document.createElement("td"),
+		buttonCell = document.createElement("td");
+
+	chips.className = "stackChips";
+
+	let input = document.createElement("input");
+	input.type = "number";
+	input.min = "0";
+	input.step = "1";
+	input.title = "New chip count (whole chips, 0 or more)";
+
+	let set = document.createElement("button");
+	set.textContent = "Set";
+	set.onclick = () => {
+		let value = Number(input.value);
+		if(input.value === "" || !Number.isInteger(value) || value < 0) {
+			DOM.adminMsg.textContent = "⚠ enter a whole number of chips, 0 or more";
+			return;
+		}
+		setStack(tr.dataset.playerId, value);
+		input.value = "";
+	};
+
+	let del = document.createElement("button");
+	del.textContent = "Delete";
+	del.title = "Remove the entry from the stacks file — a live player's stack returns at the next settle";
+	del.onclick = () => deleteStack(tr.dataset.playerId, tr.dataset.label || tr.dataset.playerId);
+
+	input.onkeydown = e => { if(e.key === "Enter") set.click(); };
+
+	buttonCell.classList.add("actions");
+	buttonCell.append(set, del);
+	inputCell.append(input);
+	tr.append(name, status, chips, inputCell, buttonCell);
+
+	return { tr: tr, name: name, status: status, chips: chips, input: input };
+}
+
+function renderStacks (stacks) {
+	let seen = new Set();
+
+	for(let e of stacks) {
+		seen.add(e.id);
+
+		let row = stackRows.get(e.id);
+		if(!row) {
+			row = buildStackRow();
+			row.tr.dataset.playerId = e.id;
+			stackRows.set(e.id, row);
+			DOM.stacksBody.append(row.tr);
+		}
+
+		// update in place: the number inputs keep focus and their typed values
+		row.tr.dataset.label = e.name || e.id;
+		row.name.textContent = e.name || e.id;
+		row.name.title = e.id;
+		row.status.textContent = e.live ? (e.stood ? "stood at " : "at ") + e.table : "ghost";
+		row.chips.textContent = e.chips;
+	}
+
+	for(let [ id, row ] of stackRows) {
+		if(!seen.has(id)) {
+			row.tr.remove();
+			stackRows.delete(id);
+		}
+	}
+}
+
+// the section's add line: any id, new or existing — the same adminSetStack
+// the rows use, so a ghost's stack is planted or replaced from here too
+DOM.stackAddSet.onclick = () => {
+	let id = DOM.stackAddId.value.trim(),
+		raw = DOM.stackAddChips.value,
+		value = Number(raw);
+	if(!id) {
+		DOM.adminMsg.textContent = "⚠ the player id is required";
+		return;
+	}
+	if(raw === "" || !Number.isInteger(value) || value < 0) {
+		DOM.adminMsg.textContent = "⚠ enter a whole number of chips, 0 or more";
+		return;
+	}
+	emit("adminSetStack", { playerId: id, chips: value }).then(ack => {
+		if(report(ack, (ack.name || id) + " set to " + value + " chips")) {
+			DOM.stackAddId.value = "";
+			DOM.stackAddChips.value = "";
+		}
+	});
+};
+DOM.stackAddChips.onkeydown = e => { if(e.key === "Enter") DOM.stackAddSet.click(); };
 
 // ---- the toolbar: announcement, sign-out ----
 

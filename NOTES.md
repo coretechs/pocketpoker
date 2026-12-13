@@ -1,8 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-flat-button restyle, the 228px player box, and the mobile audit,
-2026-12-12.)
+stacks-store browser, 2026-12-13.)
 
 ## Where things stand
 
@@ -42,7 +41,7 @@ flat-button restyle, the 228px player box, and the mobile audit,
   Fold/All-in rules — that re-emits `join`, the plain re-seat; short of the
   big blind it's a hint spelling out the gap instead. An admin top-up
   syncs the view live (`setChips` → `sync`).
-- **159 tests, lint clean.** `npm test` (node --test), `npm run lint`,
+- **162 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
 - **Seat boxes (2026-12-12)**: the ring seats went from one-line bars to
   compact three-row boxes — identity (disc/pill/name), money (stack, street
@@ -203,6 +202,27 @@ flat-button restyle, the 228px player box, and the mobile audit,
   both scale to 228px, the card faces with them at the same 167:243 ratio
   (156px wide), and the raise caption pins its line-height so the fit holds
   across font stacks.
+- **Stacks-store browser (2026-12-13)**: the backlog's ghost-hunting tool
+  shipped. `StackStore` grew `list()` (every settled stack as `{ id, chips }`
+  pairs, sorted by id) and `del()` (a real removal dirties the file), and the
+  admin protocol grew `adminStacks` / `adminSetStack` / `adminDeleteStack`:
+  the list annotates every entry with who holds it — a live entry (seated or
+  stood, carrying its name and table) or a ghost (nobody holds it, the
+  file's leftover). A set on an id the lobby knows rides `setChips`, so the
+  live stack, the log, and the snapshots follow the file; a ghost's set is a
+  plain store write, and the same call plants an id with no entry yet. A
+  delete takes the entry from memory and from disk — a live player's stack
+  returns at the next settle (`persistStacks` rewrites it): the browser is
+  the file's window, the roster the table's. The admin page's "Stacks file"
+  section lists the entries with their live/ghost status ("at House Table" /
+  "stood at …" / "ghost") and per-row Set/Delete, over an add line that
+  takes any id; the admin pushes carry `adminStacks` alongside the roster
+  and the registry, and the two-second poll re-queries it. The regression
+  tests pin the store surface, the protocol's gating + the live/ghost split +
+  the file's convergence, and the page's rows; probe15 (the harness in
+  `/tmp/opencode/ppshots`) walked the real server through set/delete/add
+  and the phone geometry — no overflow at 390/320, the section scrolling
+  inside itself like the rest.
 
 ## Gotchas worth remembering
 
@@ -311,10 +331,12 @@ These cost debugging time; don't "simplify" them away:
   across tabs, windows, and restarts. The admin page's `adminPassword`
   stays in `sessionStorage` on purpose; the per-browser flip side is
   gotcha 7.
-- **Stacks-store browser**: an admin view over the raw stacks file — every
-  persisted stack, including the players seated nowhere — with set/delete,
-  so a ghost stack can be found and cleared. `StackStore` exposes only
-  get/set/save today; it needs a list and a delete surface.
+- ~~**Stacks-store browser**~~ — done (2026-12-13): the "Stacks file" panel
+  on /admin — every persisted stack, ghosts included, with per-row
+  set/delete and an add line for any id. `StackStore` grew `list()` and
+  `del()`; the protocol grew `adminStacks`/`adminSetStack`/`adminDeleteStack`
+  (a live id's write rides `setChips` so the felt follows). See the entry
+  above.
 - **Ban list**: a persisted list of banned players checked in the `join`
   handler and managed from /admin. The key needs deciding — playerId
   survives a rename, names are what the engine's eviction paths use, and a

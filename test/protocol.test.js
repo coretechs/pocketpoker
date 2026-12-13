@@ -950,3 +950,86 @@ test("admin: stands, tables, broadcasts, sessions, and sign-out", async t => {
 	ack = await admin.emit("adminRoster", {});
 	assert.equal(ack.code, "not-admin");
 });
+
+test("admin: the stacks file browser lists, writes, and deletes", async t => {
+	let srv = await boot({ startMs: 5000, turnMs: 5000 }, undefined, "s3cret");
+	let p0 = await makePlayer(srv, "p0", "Player0"),
+		p1 = await makePlayer(srv, "p1", "Player1");
+
+	let ack = await p0.join();
+	assert.equal(ack.ok, true);
+	await p0.seated();
+	ack = await p1.join();
+	assert.equal(ack.ok, true);
+	await p1.seated();
+
+	// a ghost: an entry nobody holds — the file's leftover, the browser's quarry
+	srv.stacks.set("ghost1", 40);
+	srv.stacks.save();
+
+	// the admin page's socket: it never joins a table, it just signs in
+	let admin = await makePlayer(srv, "admin", "AdminSocket");
+	t.after(() => shutdown(srv, [ p0, p1, admin ]));
+
+	// gated like the rest of the toolkit
+	ack = await admin.emit("adminStacks", {});
+	assert.equal(ack.code, "not-admin");
+	ack = await admin.emit("adminLogin", { password: "s3cret" });
+	assert.equal(ack.ok, true);
+
+	// the list: seated players read as live (named, tabled); the ghost as a
+	// ghost, sorted by id like the store's own order
+	ack = await admin.emit("adminStacks", {});
+	assert.equal(ack.ok, true);
+	let ids = ack.stacks.map(x => x.id);
+	assert.deepEqual(ids, [ ...ids ].sort(), "the list is sorted by id");
+	let ghost = ack.stacks.find(x => x.id === "ghost1"),
+		live = ack.stacks.find(x => x.id === "p0");
+	assert.deepEqual([ ghost.live, ghost.stood, ghost.name, ghost.table, ghost.chips ], [ false, false, null, null, 40 ]);
+	assert.deepEqual([ live.live, live.stood, live.name, live.table ], [ true, false, "Player0", "House Table" ]);
+
+	// a ghost's write is a plain store write, and it reaches the file
+	ack = await admin.emit("adminSetStack", { playerId: "ghost1", chips: 90 });
+	assert.deepEqual(ack, { ok: true, chips: 90, live: false });
+	assert.equal(srv.stacks.get("ghost1"), 90);
+
+	// an id with no entry plants one
+	ack = await admin.emit("adminSetStack", { playerId: "newbie", chips: 300 });
+	assert.equal(ack.ok, true);
+	assert.equal(ack.live, false);
+	assert.equal(srv.stacks.get("newbie"), 300);
+	assert.equal(JSON.parse(fs.readFileSync(srv.stacks.filePath, "utf8")).newbie, 300, "the write flushed to the file");
+
+	// a live id rides the lobby: the felt syncs and the table logs it
+	ack = await admin.emit("adminSetStack", { playerId: "p0", chips: 2500 });
+	assert.deepEqual(ack, { ok: true, chips: 2500, live: true, name: "Player0" });
+	await p0.until(s => s.players.find(p => p.id === "p0").chips === 2500, "the snapshot syncs");
+	assert.ok(p0.events.some(e => /The admin sets Player0 to 2500 chips/.test(e.text)), "the override is logged");
+	assert.equal(srv.stacks.get("p0"), 2500, "the store follows the live write");
+
+	// a stood entry reads as live and stood, and its write lands in the store
+	ack = await admin.emit("adminStand", { playerId: "p1" });
+	assert.equal(ack.ok, true);
+	ack = await admin.emit("adminStacks", {});
+	let stood = ack.stacks.find(x => x.id === "p1");
+	assert.deepEqual([ stood.live, stood.stood, stood.name ], [ true, true, "Player1" ]);
+	ack = await admin.emit("adminSetStack", { playerId: "p1", chips: 700 });
+	assert.equal(ack.live, true);
+	assert.equal(srv.stacks.get("p1"), 700, "the stood player's write reaches the store");
+
+	// the delete: the entry leaves memory and the file
+	ack = await admin.emit("adminDeleteStack", { playerId: "ghost1" });
+	assert.equal(ack.ok, true);
+	assert.equal(srv.stacks.get("ghost1"), undefined);
+	assert.equal(JSON.parse(fs.readFileSync(srv.stacks.filePath, "utf8")).ghost1, undefined, "the removal reached the file");
+
+	// refusals
+	ack = await admin.emit("adminDeleteStack", { playerId: "ghost1" });
+	assert.equal(ack.code, "not-found");
+	ack = await admin.emit("adminSetStack", { playerId: "  ", chips: 10 });
+	assert.equal(ack.code, "bad-payload");
+	ack = await admin.emit("adminSetStack", { playerId: "x", chips: 1.5 });
+	assert.equal(ack.code, "bad-payload");
+	ack = await admin.emit("adminDeleteStack", {});
+	assert.equal(ack.code, "bad-payload");
+});

@@ -3,7 +3,8 @@
 // A flat { playerId: chips } JSON map on disk. The store loads once at boot;
 // the lobby records settled stacks (between hands) and a leaver's cash-out
 // stack (when they stand), flushing with a synchronous write. A missing or
-// corrupted file just starts empty.
+// corrupted file just starts empty. The admin's stacks browser rides on
+// list()/set()/del(): every settled stack, edited or cleared in place.
 
 const fs = require("node:fs");
 
@@ -50,11 +51,28 @@ class StackStore {
 		return this.stacks.get(playerId);
 	}
 
+	// every settled stack as { id, chips } pairs, sorted by id: the admin's
+	// view over the file, ghosts and all
+	list () {
+		return [ ...this.stacks.entries() ]
+			.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)
+			.map(([ id, chips ]) => ({ id: id, chips: chips }));
+	}
+
 	// record a settled stack; only a real change dirties the file
 	set (playerId, chips) {
 		if(!playerId || !validStack(chips)) return false;
 		if(this.stacks.get(playerId) === chips) return false;
 		this.stacks.set(playerId, chips);
+		this.dirty = true;
+		return true;
+	}
+
+	// remove an entry — a ghost stack cleared, or a settled value wiped;
+	// only a real removal dirties the file
+	del (playerId) {
+		if(!this.stacks.has(playerId)) return false;
+		this.stacks.delete(playerId);
 		this.dirty = true;
 		return true;
 	}
