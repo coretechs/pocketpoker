@@ -1,9 +1,25 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the seat's head row spans its box — 2026-12-13.)
+the phone's seat step-up took another 20% — 2026-12-13.)
 
 ## Where things stand
+
+- **The phone's seat step-up takes another 20% (2026-12-13)**: the seat
+  box's pair of hole cards and every font beside them step up another 20%
+  on the phone: the tiny cards 36×53 → 43.2×63.6 (their own ratio riding
+  along), `.seat`'s font 0.96rem → 1.152rem — the em-sized name and stack
+  ride it — and the absolutes carry the step by hand: the total
+  1.02rem → 1.224rem, the dealer disc 0.7rem → 0.84rem, the blind pills
+  0.65rem → 0.78rem, and the Winner banner 0.9rem → 1.08rem. The
+  landscape query, which trails the phone's and wins their overlap (the
+  600×360-class phone), undoes the badge step so the compressed seat
+  keeps its base sizes. CSS only, no test churn: probed against the live
+  server mid-hand — at 390 the cards compute 43.2×63.6 with the name
+  23.04px, the chips 23.96px, the total 19.58px, and the badges
+  13.44/12.48/17.28px, the name uncut; at 844×390 and the 568×320
+  overlap the compressed seat is unchanged (cards 24×35, seat font 12px,
+  badges at base). 189 tests, lint clean.
 
 - **The seat's head row spans its box (2026-12-13)**: the seat name was
   capped at 7.5rem (4.5rem in the landscape query) and ellipsized while

@@ -1036,26 +1036,42 @@ p {
     gap: 0.25rem;
   }
 
-  /* the seats keep their cards-left, data-right shape a step smaller — and
-     a step up from before: the cards and the data beside them read larger,
-     the data column shrinking inside the cell and its rows wrapping as they
-     must — the name ellipsizes as the money grows */
+  /* the seats keep their cards-left, data-right shape — and a further step
+     up from before: the pair of hole cards and every font beside them take
+     another 20%, the data column shrinking inside the cell and its rows
+     wrapping as they must — the name ellipsizes as the money grows */
   .seat {
     flex-wrap: wrap;
     gap: 0.3rem;
     padding: 0.15rem 0.4rem;
-    font-size: 0.96rem;
+    font-size: 1.152rem;
   }
 
   .seat .tinyCard {
-    width: 36px;
-    height: 53px;
+    width: 43.2px;   /* 36 × 1.2 — the pair's own ratio rides along */
+    height: 63.6px;
   }
 
   /* the total's face is set in absolute rem on the base rule — it steps
      up with the box here so nothing in the info stays behind */
   .seat .seatTotal {
-    font-size: 1.02rem;
+    font-size: 1.224rem;
+  }
+
+  /* the box's badge type rides the same step: the dealer disc, the blind
+     pills, and the Winner banner — absolutes on the base rule, so they
+     carry the 20% here (the landscape query undoes them where the two
+     queries overlap) */
+  .seat .dealerFlag {
+    font-size: 0.84rem;
+  }
+
+  .seat .blindFlag {
+    font-size: 0.78rem;
+  }
+
+  .seat .winnerFlag {
+    font-size: 1.08rem;
   }
 
   /* the seat's rows wrap inside the cell (the data column's fill rides
@@ -1308,6 +1324,20 @@ p {
   .seat .tinyCard {
     width: 24px;
     height: 35px;
+  }
+
+  /* the phone query's further step-up undoes here: the compressed seat
+     keeps the badge type's base sizes */
+  .seat .dealerFlag {
+    font-size: 0.7rem;
+  }
+
+  .seat .blindFlag {
+    font-size: 0.65rem;
+  }
+
+  .seat .winnerFlag {
+    font-size: 0.9rem;
   }
 
   /* the player box keeps its side-by-side shape, shrunken: the cards about
