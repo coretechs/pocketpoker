@@ -475,7 +475,7 @@ class TableRoom {
 
 		if(!this.table.players.length) {
 			this.clearTimers();
-			this.lobby.remove(this);
+			if(this.lobby) this.lobby.remove(this);
 			return;
 		}
 
@@ -686,7 +686,7 @@ class TableRoom {
 
 		if(!this.table.players.length && this.status !== "showdown") {
 			this.clearTimers();
-			this.lobby.remove(this);
+			if(this.lobby) this.lobby.remove(this);
 			return true;
 		}
 
@@ -709,9 +709,8 @@ class TableRoom {
 			let live = this.table.players.filter(p => !p.away).length;
 			if(live < 2) this.cancelStart();
 			if(live >= 2 && this.status === "waiting") this.scheduleStart();
-			else this.sync();
+			else this.sync(); // showdown rides here: the pending result timer moves things along
 		}
-		else this.sync(); // showdown: the pending result timer moves things along
 
 		return true;
 	}

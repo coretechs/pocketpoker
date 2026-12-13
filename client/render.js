@@ -334,7 +334,7 @@ function renderActions (s) {
 	}
 
 	// no controls to offer: the waiting / whose-turn hint lives in the status
-	// line beside the chat input now, not in the card area's button row
+	// line on the felt now, not in the card area's button row
 	if(!legal) return;
 
 	// the actions' column stands beside the hole cards, one card wide as

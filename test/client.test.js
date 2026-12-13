@@ -430,7 +430,7 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 	let h = await harness();
 	reset(h.S);
 	let box = h.$("playerButtons");
-	let legal = { fold: true, check: false, call: true, raise: true, callAmount: 100, raiseTo: 150, raiseMax: 950 };
+	let legal = { check: false, call: true, raise: true, callAmount: 100, raiseTo: 150, raiseMax: 950 };
 
 	h.applyState(snap({
 		status: "inhand", stage: 1, turn: "you",
@@ -507,7 +507,7 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 		status: "inhand", stage: 2, turn: "you",
 		pot: { inPot: 5000, inFront: 0, total: 5000 },
 		players: [ seat("you", "You", { chips: 250, wager: 50 }), seat("ada", "Ada") ],
-		you: { seat: 0, hand: [ "As", "Kh" ], legal: { fold: true, check: false, call: true, raise: true, callAmount: 100, raiseTo: 150, raiseMax: 300 } }
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: { check: false, call: true, raise: true, callAmount: 100, raiseTo: 150, raiseMax: 300 } }
 	}));
 	h.render();
 	press("Pot");
@@ -519,7 +519,7 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 		status: "inhand", stage: 3, turn: "you",
 		pot: { inPot: 10, inFront: 0, total: 10 },
 		players: [ seat("you", "You", { chips: 900, wager: 50 }), seat("ada", "Ada") ],
-		you: { seat: 0, hand: [ "As", "Kh" ], legal: { fold: true, check: false, call: true, raise: true, callAmount: 120, raiseTo: 400, raiseMax: 950 } }
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: { check: false, call: true, raise: true, callAmount: 120, raiseTo: 400, raiseMax: 950 } }
 	}));
 	h.render();
 	press("½ pot");
@@ -530,7 +530,7 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 	h.applyState(snap({
 		status: "inhand", stage: 1, turn: "you",
 		players: [ seat("you", "You", { chips: 30, wager: 0 }), seat("ada", "Ada", { wager: 100 }) ],
-		you: { seat: 0, hand: [ "As", "Kh" ], legal: { fold: true, check: false, call: true, raise: false, callAmount: 30, raiseTo: 30, raiseMax: 30 } }
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: { check: false, call: true, raise: false, callAmount: 30, raiseTo: 30, raiseMax: 30 } }
 	}));
 	h.render();
 	assert.deepEqual(buttons(), [ "Call 30", "All in", "Fold" ]);
@@ -568,7 +568,7 @@ test("actions: the status line carries the hints while it is not my turn", async
 	h.applyState(snap({
 		status: "inhand", stage: 1, turn: "you",
 		players: [ seat("you", "You"), seat("ada", "Ada") ],
-		you: { seat: 0, hand: [ "As", "Kh" ], legal: { fold: true, check: true, call: false, raise: false, callAmount: 0, raiseTo: 0, raiseMax: 0 } }
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: { check: true, call: false, raise: false, callAmount: 0, raiseTo: 0, raiseMax: 0 } }
 	}));
 	h.render();
 	assert.ok(box.querySelector("button"), "the action row returns");

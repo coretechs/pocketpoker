@@ -94,4 +94,4 @@ if(require.main === module) {
 	});
 }
 
-module.exports = { start: start, DEFAULTS: DEFAULTS };
+module.exports = { start: start };

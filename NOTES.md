@@ -1,9 +1,32 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-sit-out feature — 2026-12-13.)
+cleanup pass — 2026-12-13.)
 
 ## Where things stand
+
+- **Cleanup pass (2026-12-13)**: the dead-weight and stale-note sweep, end to
+  over engine, server, client, css, html, and both docs. Gone:
+  `Betting.legal()`'s `"fold": true` — nothing ever read it (the client draws
+  the Fold button off `legal`'s presence alone, the sims read `.call`/
+  `.check`), and the client test's fake payloads dropped the key to match the
+  real shape; `server.js`'s orphaned `DEFAULTS` re-export (the tests take it
+  from `lobby.js`, the README's Room options row reworded); and `standUp`'s
+  unreachable final `else this.sync()` — a showdown ride lands in the
+  `!inHand` branch, which already syncs, and the note moved there. Guarded:
+  `nextHand`'s and `standUp`'s `this.lobby.remove` now ride `if(this.lobby)`
+  like `beginHand`'s — the seat-vs-connection audit's "also noted, unfixed"
+  pair, closed (its third note, seat swaps with an away seat, went with the
+  swap feature's removal). Notes: the README's `"Back to lobby"` reads
+  `"Leave"` (the button's label a while back), and render.js's stale "status
+  line beside the chat input" comment says the felt — the line moved up onto
+  it. Audited and found clean: every class and id in the three stylesheets is
+  used by the html or the client (no dead CSS), no TODO/FIXME markers, the
+  snapshot's `dealer` and `you.seat` are live (the protocol tests pin both),
+  and `state.js`'s `me()` is pinned by the client test. One thing outside the
+  repo: the local `stacks.json` (gitignored dev data) carries a few hundred
+  ghost entries from probe runs — the /admin stacks browser is the tool for
+  clearing them. 206 tests, lint clean.
 
 - **The sit-out (away) feature (2026-12-13)**: a seated player sits out the
   rounds without leaving the game — the seat, the chips, and the session all

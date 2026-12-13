@@ -62,8 +62,9 @@ class Betting {
 			toCall = this.potMin - p.wager,
 			maxTotal = p.chips + p.wager;
 
+		// fold needs no key of its own: it is always legal for the actor, and
+		// the client draws the Fold button off this object's presence alone
 		return {
-			"fold": true,
 			"check": toCall <= 0,
 			"call": toCall > 0 && p.chips > 0,
 			// any amount above potMin can be raised to, even a short all-in shove —

@@ -15,7 +15,7 @@ Open the URL in two or more browser windows. Before joining, a lobby lists
 every open table with its players and blinds; an escalating table's row cues
 its schedule beside the blinds ("↑2 rounds", "↑5 minutes"). Pick one, watch
 one from the sidelines with Spec, or name a new table to open it. Pick names
-and join the same table, and "Back to lobby" returns
+and join the same table, and "Leave" returns
 to the multi-table view. The dealer (button holder) starts each hand, or the
 table auto-starts after a grace period. Blinds default to 10/25 and are
 configurable per table, including an escalating schedule — a list of levels
@@ -234,8 +234,7 @@ countdowns, and closing their table drops them.
 
 ## Room options
 
-`server/lobby.js` `DEFAULTS` (re-exported by `server/server.js`, overridable
-via `start({ options })`): `turnMs` 30000, `startMs` 5000, `resultMs` 8000,
+`server/lobby.js` `DEFAULTS` (overridable per server via `start({ options })`): `turnMs` 30000, `startMs` 5000, `resultMs` 8000,
 `graceMs` 120000, `logKeep` 100, `snapshotLog` 30, `smallBlind` 10,
 `bigBlind` 25. Blinds can also be set per table:
 `lobby.getOrCreate(name, { smallBlind, bigBlind })` — and so can a schedule
