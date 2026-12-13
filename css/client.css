@@ -296,11 +296,14 @@ p {
    action column stands to their right — one card wide and as tall. The
    table's players stand in the seat quadrant's own section below. The box
    is yours, and wears the quadrant's you-box treatment: the bolder accent
-   edge and the whisper of wash over the seat's dark-card language. */
+   edge and the whisper of wash over the seat's dark-card language. It spans
+   the full width of its row (.row packs to the left; the box takes it all,
+   the contents riding at its left end) */
 #playerBox {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  flex: 1 1 auto;
   gap: 0.8rem;
   min-width: 150px;
   padding: 0.4rem;
@@ -974,14 +977,13 @@ p {
 
   /* the player box is one wrapped row on the phone: the overlapped hole
      cards hold the left, the compact seat list takes the space to their
-     right, and the action grid (width: 100% below) wraps beneath */
+     right, and the action grid (width: 100% below) wraps beneath — the
+     full-row flex lives on the base rule now */
   #playerBox {
     flex-direction: row;
     flex-wrap: wrap;
     gap: 0.4rem;
     padding: 0.3rem;
-    flex: 1 1 auto;   /* .row packs its items to the left; the box takes the
-                         full width so the action grid spans the viewport */
   }
 
   #playerCards {
