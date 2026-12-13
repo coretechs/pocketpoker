@@ -464,18 +464,14 @@ p {
 }
 
 /* the raise component: the controls that decide how much goes in — the
-   slider and its caption, the pot presets, and All in — in one bordered
-   unit. It is the action area's right column, taking the slack so the
-   slider runs long, its rows sharing the unit's height evenly and
+   slider and its caption, the pot presets, and All in — in one unit,
+   bare of chrome. It is the action area's right column, taking the slack
+   so the slider runs long, its rows sharing the unit's height evenly and
    running its full width */
 .raiseBox {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  padding: 0.25rem;
-  border: 1px solid var(--card-edge);
-  border-radius: 4px;
-  background-color: rgba(255, 255, 255, 0.04);
   flex: 1 1 auto;
   min-width: 0;
 }
@@ -617,6 +613,7 @@ p {
   grid-template-columns: repeat(3, 1fr);
   gap: 0.3rem;
   margin-top: 0.5rem;
+  padding: 0 0.5rem 0.3rem;
 }
 
 /* an even count lays out in two columns — 2, 4, 6, or 8 players */

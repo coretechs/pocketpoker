@@ -1,9 +1,22 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-phone's hole cards moved onto the component's height — 2026-12-13.)
+raise component lost its chrome and the player list grew a padding —
+2026-12-13.)
 
 ## Where things stand
+
+- **The raise component loses its chrome, the player list grows a padding
+  (2026-12-13)**: `.raiseBox` was one bordered unit — 0.25rem padding, a
+  1px `--card-edge` border, and a faint white wash — and all three go: the
+  controls now float bare on the felt, the component's flex column, gap,
+  and fill shares untouched. The section comment says "bare of chrome" to
+  match. `#playerList` grows `padding: 0 0.5rem 0.3rem` — the quadrant
+  breathes off the felt's edges — on top of its existing `margin-top`.
+  The reserve arithmetic (the 13.6225rem empty-box stand-in, the
+  overlap's `min(-38px, …)` step) was probed against the padded component;
+  the 0.5rem-shorter bare stack only slackens those holds, nothing jumps.
+  CSS only, no test churn; 206 tests, lint clean.
 
 - **The phone's hole cards ride the raise component's height (2026-12-13)**:
   when the chip slider and its buttons moved onto the cards' row, their
