@@ -634,20 +634,19 @@ p {
   height: 25vh;
 }
 
-/* the chat pane: the feed above the input row, the pair sharing the game
-   log's band — the input rides the chat's own column, not above both */
+/* the chat pane: the input row on top, the feed beneath it — the feed
+   runs the game log's own band, so the two windows match and the input
+   adds its height on top rather than eating into the chat */
 #chatPane {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
-  height: 25vh;
 }
 
 #chatLog {
-  flex: 1 1 auto;
-  min-height: 0;           /* the flex child yields to the pane, not the reverse */
+  height: 25vh;           /* the game log's band */
 }
 
 .logError { color: #ff6666; }
@@ -1044,26 +1043,21 @@ p {
     background: var(--accent);
   }
 
-  /* the feeds stack: the game log above, the chat below with its input —
-     the stack's shock absorbers, scrolling inside themselves and growing
-     with the viewport, so the fold lands in a feed, never above it. The
-     budgets are the compressed stack's own (the probe measured the old
-     single feed's chat row bottom at ≈548 on a 320×568; the chat pane
-     carries the input row's ≈3rem on top of its feed, hence the 640):
-     below them the panes sit at their floors, above them each climbs back
-     toward its 25vh. */
+  /* the feeds stack: the game log above, the chat below with its input on
+     top — the stack's shock absorbers, scrolling inside themselves and
+     growing with the viewport, so the fold lands in a feed, never above
+     it. The budget is the compressed stack's own (the probe measured the
+     old single feed's chat row bottom at ≈548 on a 320×568): below it the
+     windows sit at their floor, above it each climbs back toward its 25vh
+     — the chat's input row adds its own height on top, the two windows
+     matching. */
   #feeds {
     flex-direction: column;
   }
 
-  #messages {
+  #messages, #chatLog {
     height: max(3rem, min(25vh, 100vh - 590px));
     height: max(3rem, min(25vh, 100dvh - 590px));
-  }
-
-  #chatPane {
-    height: max(6rem, min(25vh, 100vh - 640px));
-    height: max(6rem, min(25vh, 100dvh - 640px));
   }
 }
 
@@ -1201,15 +1195,10 @@ p {
     gap: 0.1rem;
   }
 
-  /* the feeds shrink to peeks; the fold lands in them, never above them */
-  #messages {
+  /* the feeds shrink to matching peeks; the fold lands in them, never
+     above them */
+  #messages, #chatLog {
     height: 3rem;
-  }
-
-  /* the chat pane keeps its input row a thumb's height, the feed a peek
-     above it */
-  #chatPane {
-    height: 5rem;
   }
 }
 
