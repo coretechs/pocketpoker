@@ -45,6 +45,11 @@ input {
 button {
   font: inherit;
   min-height: 2rem;
+  /* every button wears the quiet tier's corners — the Leave button's 4px,
+     once carried by .btnQuiet alone — whatever face or role it carries:
+     the lobby's Join and Spec, the dealer's Start hand, the poker buttons,
+     the chat's Say, the back office's controls */
+  border-radius: 4px;
 }
 
 /* the hidden attribute stays authoritative over display classes */

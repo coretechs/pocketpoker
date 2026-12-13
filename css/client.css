@@ -2,7 +2,8 @@
    shell & layout · header · lobby · felt & cards · player box & action
    buttons · seat quadrant · log & chat · responsive.
    base.css (linked first) carries the shared shell: the monospace-on-black
-   body, the input and button minimums, the design tokens, and [hidden]. */
+   body, the input and button minimums and the buttons' corners, the design
+   tokens, and [hidden]. */
 
 /* --- shell & layout --- */
 
@@ -49,10 +50,11 @@ p {
 }
 
 /* utility buttons — the page's second tier, quieter than the poker-button
-   action row: the lobby's Join and Spec and the seats' swap live here */
+   action row: the lobby's Join and Spec and the seats' swap live here. The
+   quiet chrome only — the corners come from the base's button rule, as on
+   every button in the app */
 .btnQuiet {
   padding: 0.05rem 0.5rem;
-  border-radius: 4px;
   border: 1px solid var(--card-edge);
   background-color: rgba(255, 255, 255, 0.1);
   color: #e0e0e0;

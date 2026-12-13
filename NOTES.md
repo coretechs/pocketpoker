@@ -1,10 +1,21 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the action area split into two columns — 2026-12-13.)
+every button wears the Leave's corners — 2026-12-13.)
 
 ## Where things stand
 
+- **Every button wears the Leave's corners (2026-12-13)**: the quiet
+  tier's 4px radius moves onto the base `button` rule in `base.css`, so
+  every button in the app — the lobby's Join and Spec, the dealer's Start
+  hand, the poker buttons and the raise component's presets and All in,
+  the chat's Say, the back office's controls — rounds the same 4px as the
+  Leave and the seat swap always did, and `.btnQuiet`'s now-redundant
+  radius goes with the comment saying the corners come from the base.
+  CSS only, no test churn: probed against the live server — the lobby's
+  pair, the whole seated set (Leave, Call, Raise, Fold, the presets, All
+  in, Say), and the back office's Sign in all compute to 4px. 192 tests,
+  lint clean.
 - **The action area splits into two columns (2026-12-13)**: the player
   box's action area no longer stacks everything down one narrow column —
   `renderActions` builds an `actCol` carrying the actions themselves
