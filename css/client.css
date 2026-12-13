@@ -611,8 +611,9 @@ p {
    spectating, whose turn it is: the next action's text) — in the aside's
    quiet voice, with the chat's input beside it on the same level. The
    status hides itself when the action row has controls to show, and the
-   input rides the row alone. The feeds below start level with each other:
-   the chat window is no longer sunk beneath its own input. */
+   input rides the row alone. The two children split the row in even
+   halves — the same columns the feeds below ride — so the input's left
+   edge lines up with the chat window's left border. */
 #topRow {
   display: flex;
   align-items: center;
@@ -621,7 +622,7 @@ p {
 }
 
 #statusLine {
-  flex: 1 1 auto;
+  flex: 1 1 0;             /* the game log's column */
   min-width: 0;
 }
 
@@ -629,7 +630,7 @@ p {
   display: flex;
   align-items: center;
   gap: 0.3rem;
-  flex: 1 1 auto;
+  flex: 1 1 0;             /* the chat window's column */
   min-width: 0;
 }
 
@@ -1038,6 +1039,20 @@ p {
     border: none;
     border-radius: 50%;
     background: var(--accent);
+  }
+
+  /* the top row stacks on the phone: the hint on its own line, the input
+     full-width beneath — the chat window below it is full-width too, and
+     the even halves above would start it at the middle of nowhere. The
+     hint's row-basis flex undoes itself in the column. */
+  #topRow {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.25rem;
+  }
+
+  #statusLine {
+    flex: 0 0 auto;
   }
 
   /* the feeds stack: the game log above, the chat below — the input rides
