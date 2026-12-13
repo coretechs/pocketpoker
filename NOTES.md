@@ -1,9 +1,23 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the winner's Show replaced the showdown's muck/show choice — 2026-12-13.)
+the seat's head row spans its box — 2026-12-13.)
 
 ## Where things stand
+
+- **The seat's head row spans its box (2026-12-13)**: the seat name was
+  capped at 7.5rem (4.5rem in the landscape query) and ellipsized while
+  the bordered box still held empty space to its right — the data column
+  never grew past its content. The fill moves to the base `.seatData`
+  rule (flex 1 1 0; the phone query's duplicate goes with it), and the
+  name takes the head row's slack instead of a cap: the row spans the
+  box, the turn clock and the blind pills riding its right edge, and a
+  name ellipsizes only when the cell truly runs short — the title still
+  has the long ones. CSS only, no test churn: probed against the live
+  server with two long names seated (Bartholomew, Alexandria) — the data
+  column, the head row, and the rightmost pill all land on the box's
+  inner right edge at 1280, 390, and 844×390, both names uncut at every
+  width. 189 tests, lint clean.
 
 - **The winner's Show replaces the muck/show choice (2026-12-13)**: the
   muck button made no sense — all the table ever needed was the win's

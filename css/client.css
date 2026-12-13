@@ -659,12 +659,15 @@ p {
   flex: 0 0 auto;
 }
 
-/* the data column to the cards' right: the three rows stack top to bottom
-   and shrink (min-width: 0) so a long name ellipsizes inside the cell */
+/* the data column to the cards' right takes what's left of the box — basis
+   0, so it never wraps underneath the cards — and its three rows stack top
+   to bottom, shrinking (min-width: 0) so a long name ellipsizes inside the
+   cell */
 .seatData {
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -688,11 +691,15 @@ p {
 
 /* every name reads at the step-up — 1.25em, bold — so the quadrant's
    identities announce themselves; em, so the phone's and the landscape's
-   smaller seats step them down with the box */
+   smaller seats step them down with the box. The name takes the head
+   row's slack — the row spans the box, the timer and the blind pills
+   riding its right edge — and ellipsizes only when the cell truly runs
+   short; the title has the long names */
 .seat .seatName {
   font-size: 1.25em;
   font-weight: bold;
-  max-width: 7.5rem;             /* long names ellipsize; the title has them */
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1051,12 +1058,8 @@ p {
     font-size: 1.02rem;
   }
 
-  /* the data column takes what's left beside the cards — basis 0, so it
-     never wraps underneath them — and wraps its rows inside the cell */
-  .seatData {
-    flex: 1 1 0;
-  }
-
+  /* the seat's rows wrap inside the cell (the data column's fill rides
+     the base rule now) */
   .seatHead, .seatMoney, .seatFoot {
     flex-wrap: wrap;
   }
@@ -1300,10 +1303,6 @@ p {
 
   #playerList {
     gap: 0.2rem;
-  }
-
-  .seat .seatName {
-    max-width: 4.5rem;
   }
 
   .seat .tinyCard {
