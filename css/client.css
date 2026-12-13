@@ -328,11 +328,12 @@ p {
 
 /* the player box is a side-by-side row: the hole cards hold the left, the
    action column stands to their right — one card wide and as tall. The
-   table's players stand in the seat quadrant's own section below. The box
-   is yours, and wears the quadrant's you-box treatment: the bolder accent
-   edge and the whisper of wash over the seat's dark-card language. It spans
+   table's players stand in the seat quadrant's own section below. It spans
    the full width of its row (.row packs to the left; the box takes it all),
-   with the identity-and-Leave arm pushed to its right edge */
+   with the identity-and-Leave arm pushed to its right edge. The quadrant's
+   own seat keeps the you-box treatment (the accent edge and the wash); the
+   player box wears no edge at all — just the dark face, the radius, and the
+   card shadow, so the cards and the actions sit on a plain dark panel */
 #playerBox {
   display: flex;
   align-items: center;
@@ -344,10 +345,8 @@ p {
   /* the seat's dark-card language: the flat grey read like a different app
      against the felt, the seats, and the gold plaque */
   background-color: var(--card-face);
-  background-image: linear-gradient(var(--you-wash), var(--you-wash));
-  border: 1px solid var(--accent);
   border-radius: 6px;
-  box-shadow: 0 0 0 1px var(--accent), var(--card-shadow);
+  box-shadow: var(--card-shadow);
 }
 
 /* the box's right arm, pushed to the far edge: your identity with its
@@ -703,12 +702,11 @@ p {
 }
 
 /* your own box stands out from the rest: a bolder accent edge ringed one
-   pixel out, with a whisper of the accent wash over the dark card face —
-   the player box (cards & actions) wears the same treatment, so the two
-   places that are yours read as one. The name and the stack step up in
-   size too, so yours reads first beside the others — em, so the phone's
-   and the landscape's smaller seats step them down with the box. The name
-   still stays white like every other's, at all times */
+   pixel out, with a whisper of the accent wash over the dark card face.
+   The name and the stack step up in size too, so yours reads first beside
+   the others — em, so the phone's and the landscape's smaller seats step
+   them down with the box. The name still stays white like every other's,
+   at all times */
 .seat.you {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent), var(--card-shadow);

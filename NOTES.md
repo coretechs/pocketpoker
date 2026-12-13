@@ -1,10 +1,21 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-your own seat reading first — 2026-12-13.)
+the player box lost its edge — 2026-12-13.)
 
 ## Where things stand
 
+- **The player box goes edgeless (2026-12-13)**: the cards-and-actions area
+  gives up `ca76da4`'s you-box treatment — no accent border, no one-pixel
+  ring, no wash — and takes no `--card-edge` fallback either, by request:
+  the dark card face, the radius, and the soft card shadow stand alone, so
+  the cards and the actions sit on a plain dark panel against the felt.
+  The quadrant's own seat box keeps the full treatment (accent edge, ring,
+  wash) along with its louder name and stack, so `--you-wash` lives on for
+  the seats. CSS only, no test churn: probed against the live server —
+  the playerBox computes to a `none 0px` border, no accent in its shadow,
+  no background image, face and shadow intact; the seat keeps edge, ring,
+  and wash; overflow clean at 1280 and 390.
 - **Your own seat box reads first (2026-12-13)**: the name and the chip
   count step up in size on your box — the name 1.25em and bold, the stack
   1.3em — riding the accent edge and wash that were already there. `em`,
