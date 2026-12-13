@@ -296,10 +296,10 @@ These cost debugging time; don't "simplify" them away:
 ## Next-time candidates
 
 - **Mobile polish backlog**: nine items from the 2026-12-12 phone audit,
-  below — M1–M7 are done (the two overflow zoom-outs, the form-control
+  below — M1–M8 are done (the two overflow zoom-outs, the form-control
   font, the tap targets, the phone player box, the landscape compression,
-  and the phone header); the admin page's zoom-out and the viewport small
-  print remain.
+  the phone header, and the admin page's zoom-out); only the viewport
+  small print (M9) remains.
 - **Replays / hand history**: the seeded RNG is the deterministic foundation,
   but nothing server-side uses it yet — rooms always
   deal from the crypto default, and there's no way to record or replay a
@@ -341,7 +341,7 @@ These cost debugging time; don't "simplify" them away:
 Audited with playwright-core at 390×844 (iPhone 14/15/16-class), 360×800
 (common Android), 320×568 (SE-class) and 844×390 landscape — screenshots
 and geometry probes from `/tmp/opencode/ppshots` (`mobile.js`,
-`probe2.js`–`probe11.js`, run against the server on :8442; each size joins
+`probe2.js`–`probe13.js`, run against the server on :8442; each size joins
 its own table so the seats don't collide, and both players leave at the
 end of each size — a re-run inside the 120-second seat grace (`graceMs`)
 otherwise collides by name, and a restarted server is the clean slate). The headline: the phone layout
@@ -419,9 +419,18 @@ priority order:
   and seated (probe11): the header measures 134–161px in the lobby and
   177px seated before, 126px and 102–126px now, no horizontal overflow
   anywhere, and the desktop's 82/52 is untouched.
-- **M8. The admin page zooms out to ≈600px.** The roster and sessions
-  tables are wider than any phone; wrap them in horizontal scroll
-  containers or stack the rows into cards. Low priority — back office.
+- ~~**M8. The admin page zooms out to ≈600px.**~~ — done (2026-12-12):
+  below 600px the gate's row wraps (the password field takes the width
+  it's owed, `#gateMsg` a line of its own — its overlap had also made
+  Sign in untappable by pointer), the toolbar wraps (the 22rem broadcast
+  input a full row, the buttons below), and each section becomes a
+  horizontal scroll container, so the roster's ≈400px min-content table
+  (wider with rows) scrolls inside its section instead of widening the
+  layout viewport. Verified at 390/360/320, gate and signed in
+  (probe12): the layout viewport is the screen's own width everywhere,
+  Sign in taps with a real pointer click at every size, the roster
+  section scrolls, and the desktop is untouched — the 60rem tables fit
+  without scrolling and the gate and toolbar keep their geometry.
 - **M9. Small viewport polish**: `100vh` → `100dvh` (iOS Safari's dynamic
   toolbars eat the difference), `env(safe-area-inset-*)` padding on the
   notched header/footer, and the felt's `border-radius: 50%` reads as a

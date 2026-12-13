@@ -115,3 +115,44 @@ button:disabled {
   color: var(--status-grey);
   font-size: 0.85rem;
 }
+
+/* Below ~600px the back office meets the phone. The gate's row (label,
+   password, Sign in, the message) overflows — the probe measured the Sign
+   in button's right edge at 379 on a 360px screen, and the row's overlap
+   made the button untappable by pointer. It wraps instead, the password
+   field taking the width it's owed. */
+@media (max-width: 600px) {
+  #gate .row {
+    flex-wrap: wrap;
+  }
+
+  #gate .row input {
+    flex: 1 1 8rem;
+    min-width: 0;
+  }
+
+  #gateMsg {
+    flex: 1 1 100%;
+  }
+
+  /* the toolbar too: the 22rem broadcast input and the two buttons measure
+     ≈370px, past every phone (the probe put Sign out's right edge at 386
+     on a 360px screen) — the input takes a row of its own, full width,
+     and the buttons fold onto the line below */
+  #toolbar {
+    flex-wrap: wrap;
+  }
+
+  #broadcastInput {
+    flex: 1 1 100%;
+  }
+
+  /* and the tables scroll inside their sections instead of widening the
+     whole layout viewport: a table's min-content is ≈400px empty and
+     wider with rows, past any phone, and one wide element zooms the app
+     out (the audit measured ≈600px). The scroll container is harmless on
+     the desktop, where every table fits its 60rem. */
+  #panel section {
+    overflow-x: auto;
+  }
+}
