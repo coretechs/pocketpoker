@@ -118,6 +118,27 @@ tr.stood td { opacity: 0.55; }
   gap: 0.5rem;
 }
 
+/* the tables section's create line: same shape as the stacks add line, but
+   longer — name, blinds, schedule, trigger, Create, and the hint */
+.tableAdd {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.tableAdd input[type="text"] {
+  width: 7rem;
+}
+
+.tableAdd #tableAddLevels {
+  width: 12rem;
+}
+
+.tableAdd input[type="number"] {
+  width: 4rem;
+}
+
 .actions {
   display: flex;
   gap: 0.4rem;

@@ -16,7 +16,9 @@ every open table with its players and blinds — pick one, or name a new table
 to open it. Pick names and join the same table, and "Back to lobby" returns
 to the multi-table view. The dealer (button holder) starts each hand, or the
 table auto-starts after a grace period. Blinds default to 10/25 and are
-configurable per table; buy-ins are 1000 chips.
+configurable per table, including an escalating schedule — a list of levels
+that climb every N hands or every N minutes; the admin's back office opens
+tables with them. Buy-ins are 1000 chips.
 
 The identity (`playerId`, name, table) lives in the browser's `localStorage`,
 so settled stacks survive restarts and follow the player across tabs. Two
@@ -28,9 +30,10 @@ profiles, or an incognito window.
 `/admin` (linked in the header) is the password-protected back office: the
 live roster of every seated player — players stood for busting stay listed,
 flagged — with real-time chip overrides and stand buttons, a table panel
-(force-start a hand, close empty tables), an announcement line that reaches
-every table's log, and the session view with each disconnected seat's grace
-countdown. The password comes from `ADMIN_PASSWORD` (default `admin`):
+(create a table with its blinds or an escalating schedule, force-start a
+hand, close empty tables, or delete one seated or not), an announcement line
+that reaches every table's log, and the session view with each disconnected
+seat's grace countdown. The password comes from `ADMIN_PASSWORD` (default `admin`):
 `ADMIN_PASSWORD=s3cret npm start`.
 
 ## Test & lint
@@ -103,9 +106,14 @@ Design rules:
   `table-full` (a seated player resuming their seat, and spectators, always
   get through).
 - Blinds 10/25 by default; each table takes its blinds from the lobby
-  options (`smallBlind`/`bigBlind`), overridable per room. Heads-up: the
-  button posts the small blind and acts first preflop; the other player
-  acts first postflop.
+  options (`smallBlind`/`bigBlind`), overridable per room. A table may
+  instead carry a **levels schedule** — `"10/25, 15/30, 20/40"` — whose
+  first pair opens it, climbing on a trigger: every N hands
+  (`{ unit: "rounds", every }`) or every N minutes of wall clock since the
+  room was born (`{ unit: "minutes", every }`, whole minutes by default).
+  The rise lands with the next hand and is logged; the last level holds.
+  Heads-up: the button posts the small blind and acts first preflop; the
+  other player acts first postflop.
 - Actions: fold, check, call, raise-to, all-in. Min-raise rules with reopen
   semantics; short all-ins don't reopen the action.
 - Exact side pots from commitment totals; folded money is dead and joins the
@@ -153,10 +161,17 @@ the socket.io ack.
 | message  | payload | notes |
 |----------|---------|-------|
 | `hello`  | `{ version }` | this boot's version (the package's plus the boot's stamp), pushed on every (re)connection; a client whose page first connected to a different version reloads itself, so a restarted server's CSS/JS changes reach open tabs |
-| `tables` | `[ { name, players, max, status, sb, bb } ]` | the lobby registry: every table on offer (`max` is the seat cap, 9); broadcast on connect-time requests and whenever players join or leave tables |
-| `state`  | `{ v, table, status, round, stage, sb, bb, button, dealer, spectator, stood, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null only for the viewer and at showdown, and `players[].mucked` flags a hand mucked out of the reveal; `you.legal` only for the actor, `you.muckable` for a live player at a real showdown; a spectator (`spectator: true`, `you: null`) gets no hole cards at all; a stood player's snapshot carries `stood: { chips, canSit }` — the sit-down view |
+| `tables` | `[ { name, players, max, status, sb, bb, escalation } ]` | the lobby registry: every table on offer (`max` is the seat cap, 9; `escalation` the table's schedule view, or `null`); broadcast on connect-time requests and whenever players join or leave tables |
+| `state`  | `{ v, table, status, round, stage, sb, bb, escalation, button, dealer, spectator, stood, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null only for the viewer and at showdown, and `players[].mucked` flags a hand mucked out of the reveal; `you.legal` only for the actor, `you.muckable` for a live player at a real showdown; a spectator (`spectator: true`, `you: null`) gets no hole cards at all; a stood player's snapshot carries `stood: { chips, canSit }` — the sit-down view |
 | `event`  | `{ at, text, kind }`             | log line: `join`, `leave`, `hand`, `street`, `action`, `result`, `chat` |
 | `error`  | `{ code, message }`              | also pushed on async failures (out-of-turn emits, being replaced) |
+
+The `escalation` view (on `tables` rows and `state` snapshots) is `null` for
+a static table; otherwise it carries `{ unit, every, levels, level, next }`:
+the schedule's pairs, the level in force, and `next` — `{ sb, bb, at, hand }`
+for the level ahead, `at` the wall-clock minute it opens (minutes tables) or
+`hand` the hand it opens at (rounds tables), `next: null` once the schedule's
+last level holds.
 
 ### error codes (in acks)
 
@@ -173,7 +188,7 @@ the socket.io ack.
 | `replaced` | *(error event)* the same playerId connected from another socket; the stepped-aside window returns to the lobby |
 | `table-gone` | *(error event)* the room the session was bound to went away (the admin stood the last seated player, the table closed); the window steps back to the lobby and the socket leaves the dead table's room with its session |
 | `bad-password` / `locked` / `not-admin` | admin protocol: wrong password, a lockout after repeated wrong passwords, or a socket that never signed in |
-| `not-found` | admin `setChips`/`stand`/`startTable`/`closeTable`: no such player or table |
+| `not-found` | admin `setChips`/`stand`/`startTable`/`closeTable`/`deleteTable`: no such player or table |
 | `not-empty` | admin `closeTable`: the table still holds players |
 
 ### Admin back office
@@ -189,9 +204,11 @@ protocol over the same socket bus, gated by the admin password
 | `adminRoster`   | `{}`                   | `{ ok, players }` — every seated player across the tables, plus players stood for busting (`status: "stood"`): `{ id, name, table, status, chips, wager, total, connected }` |
 | `adminSetChips` | `{ playerId, chips }`  | overrides a player's stack (whole chips ≥ 0): seated, mid-hand or between, or stood — a stood player's re-seat picks the top-up up from the store |
 | `adminStand`    | `{ playerId }`         | stands a seated player up (the stack cashes out, mid-hand wagers become dead money; a disconnected seat's grace lapses at once) and keeps them on the roster as stood; a seatless session (a lapsed spectator, a stood socket) is simply dropped |
-| `adminTables`   | `{}`                   | `{ ok, tables }` — the registry: `{ name, players, max, status, sb, bb }` |
+| `adminTables`   | `{}`                   | `{ ok, tables }` — the registry: `{ name, players, max, status, sb, bb, escalation }` |
+| `adminCreateTable`| `{ name, smallBlind?, bigBlind?, levels?, escalation? }` | opens a named table (up to 32 characters) with its own config: bare blinds, a `levels` schedule (`"10/25, 15/30"` or `[[sb, bb], …]`), and an `escalation` trigger (`{ unit: "rounds"|"minutes", every }` — the schedule is required with it, whole rounds only, minutes may be fractional). A refused payload leaves no table behind; a taken name answers `exists` |
 | `adminStartTable`| `{ name }`            | starts a hand without the dealer gate; the room's own checks (waiting, two players, short stacks) still apply |
 | `adminCloseTable`| `{ name }`            | removes an empty table — its timers die with it, and the sessions bound to it are dropped; a table holding players refuses `not-empty` |
+| `adminDeleteTable`| `{ name }`           | removes the table seated or not: the stacks settle to the file first, and the sweep drops the sessions and steps every bound window back to the lobby (`table-gone`) |
 | `adminBroadcast`| `{ text }`             | announces a line into every table's log ("The admin announces: …"), to seated, spectating, and stood sockets alike |
 | `adminSessions` | `{}`                   | `{ ok, sessions }` — the session registry: `{ id, name, type, table, connected, graceLeftMs }`, the held column counting a disconnected seat's grace down |
 
@@ -213,4 +230,9 @@ countdowns, and closing their table drops them.
 via `start({ options })`): `turnMs` 30000, `startMs` 5000, `resultMs` 8000,
 `graceMs` 120000, `logKeep` 100, `snapshotLog` 30, `smallBlind` 10,
 `bigBlind` 25. Blinds can also be set per table:
-`lobby.getOrCreate(name, { smallBlind, bigBlind })`.
+`lobby.getOrCreate(name, { smallBlind, bigBlind })` — and so can a schedule
+and its trigger: `lobby.getOrCreate(name, { levels, escalation })`, or
+`lobby.createTable(name, { smallBlind, bigBlind, levels, escalation })`,
+the admin's validated path (the page's create line speaks `adminCreateTable`
+in the same terms). `adminDeleteTable`/`lobby.deleteTable(name)` removes a
+table seated or not.

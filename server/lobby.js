@@ -70,8 +70,11 @@ class TableRoom {
 		this.lobby = null;          // set by the Lobby
 		this.table = new poker.Table(name, {
 			smallBlind: deps.options.smallBlind,
-			bigBlind: deps.options.bigBlind
+			bigBlind: deps.options.bigBlind,
+			levels: deps.options.levels,
+			escalation: deps.options.escalation
 		});
+		this.createdAt = Date.now();   // the time-based escalation's clock zero
 		this.status = "waiting";    // waiting | inhand | showdown
 		this.log = [];
 		this.lastResult = null;
@@ -94,6 +97,25 @@ class TableRoom {
 
 	dealer () {
 		return this.table.players.length ? this.table.players[this.table.button] : null;
+	}
+
+	// the escalation view for snapshots and the registry: null for a static
+	// table; otherwise the schedule, the level in force, and the next one —
+	// its opening hand (rounds) or its wall-clock minute (minutes). The level
+	// shown is the one applied at the last deal; a time-based table's next
+	// boundary can pass mid-hand, and the rise lands with the next hand.
+	escalationView () {
+		let t = this.table;
+		if(!t.levels || !t.escalation) return null;
+
+		let next = null;
+		if(t.level + 1 < t.levels.length) {
+			let pair = t.levels[t.level + 1];
+			next = { sb: pair[0], bb: pair[1], at: null, hand: null };
+			if(t.escalation.unit === "minutes") next.at = this.createdAt + (t.level + 1) * t.escalation.every * 60000;
+			else next.hand = (t.level + 1) * t.escalation.every + 1;
+		}
+		return { unit: t.escalation.unit, every: t.escalation.every, levels: t.levels, level: t.level, next: next };
 	}
 
 	seatOf (playerId) {
@@ -208,6 +230,7 @@ class TableRoom {
 			stage: t.stage,
 			sb: t.sb,
 			bb: t.bb,
+			escalation: this.escalationView(),
 			button: t.button,
 			dealer: dealer ? dealer.name : null,
 			spectator: spectator,
@@ -348,6 +371,22 @@ class TableRoom {
 
 		this.lastResult = null;
 		this.mucked.clear();
+
+		// the schedule's level for this hand: rounds count hands, minutes
+		// count wall clock since the room was created. The rise lands here —
+		// between hands the felt keeps the level the last hand posted.
+		let levelBefore = this.table.level,
+			esc = this.table.escalation,
+			idx = 0;
+		if(esc) {
+			idx = esc.unit === "minutes"
+				? Math.floor((Date.now() - this.createdAt) / (esc.every * 60000))
+				: Math.floor(this.table.round / esc.every);
+		}
+		this.table.setLevel(idx);
+		if(this.table.level > levelBefore) {
+			this.logLine("The blinds rise to " + this.table.sb + "/" + this.table.bb, "hand");
+		}
 
 		let before = this.table.players.map(p => p.name);
 		this.table.startHand();
@@ -657,6 +696,67 @@ class Lobby {
 		return room;
 	}
 
+	// the admin's create: a validated getOrCreate for a table that must not
+	// exist yet. The options are the table's own config — smallBlind/bigBlind,
+	// the levels schedule ("10/25, 15/30" or pairs), and the escalation
+	// trigger ({ unit: "rounds" | "minutes", every }) — each optional, each
+	// checked before the room is born so a bad payload never leaves a table
+	// behind. Unusable levels/escalation values are refused, not fallen back
+	// from: the admin's word deserves the error.
+	createTable (name, options) {
+		if(typeof name !== "string" || !name.trim() || name.trim().length > 32) {
+			return err("bad-payload", "name is required (up to 32 characters)");
+		}
+		name = name.trim();
+		if(this.rooms.has(name)) return err("exists", "a table named " + name + " already exists");
+
+		options = options || {};
+		let tableOptions = {};
+
+		for(let key of [ "smallBlind", "bigBlind" ]) {
+			if(options[key] === undefined) continue;
+			let value = options[key];
+			if(typeof value !== "number" || !isFinite(value) || value <= 0) {
+				return err("bad-payload", key + " must be a positive number");
+			}
+			tableOptions[key] = value;
+		}
+
+		if(options.levels !== undefined && options.levels !== null) {
+			let levels = poker.parseLevels(options.levels);
+			if(!levels) return err("bad-payload", "levels must read like \"10/25, 15/30\" — whole blinds, small no bigger than big");
+			tableOptions.levels = levels;
+		}
+
+		if(options.escalation !== undefined && options.escalation !== null) {
+			let esc = poker.parseEscalation(options.escalation);
+			if(!esc) return err("bad-payload", "escalation needs unit \"rounds\" or \"minutes\" and a positive every");
+			if(tableOptions.levels === undefined) {
+				return err("bad-payload", "escalation needs a levels schedule to climb");
+			}
+			tableOptions.escalation = esc;
+		}
+
+		this.getOrCreate(name, tableOptions);
+		this.broadcastTables();
+		return { ok: true, name: name };
+	}
+
+	// the admin's delete: the table goes whether it holds players or not.
+	// Their stacks settle to the file first (mid-hand wagers are dead money,
+	// the same cash-out a stand gives), and Lobby.remove's sweep drops the
+	// sessions and steps every bound window back to the lobby.
+	deleteTable (name) {
+		if(typeof name !== "string" || !name.trim()) return err("bad-payload", "name is required");
+
+		let room = this.rooms.get(name.trim());
+		if(!room) return err("not-found", "no such table");
+
+		room.persistStacks();
+		this.remove(room);
+		return { ok: true, players: room.table.players.length };
+	}
+
 	// a room's exit, one way or another: its timers die, and so do the
 	// sessions bound to it. The leave and grace paths delete the leaver's
 	// session before standUp, but the removal inside standUp (the last
@@ -699,7 +799,8 @@ class Lobby {
 			max: MAX_PLAYERS,
 			status: r.status,
 			sb: r.table.sb,
-			bb: r.table.bb
+			bb: r.table.bb,
+			escalation: r.escalationView()
 		}));
 	}
 

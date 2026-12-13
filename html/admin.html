@@ -44,6 +44,25 @@
 
 	<section id="tables">
 		<h2>Tables</h2>
+		<div class="tableAdd">
+			<label for="tableAddName">Name:</label>
+			<input type="text" id="tableAddName" maxlength="32" autocomplete="off" />
+			<label for="tableAddSb">SB:</label>
+			<input type="number" id="tableAddSb" min="1" step="1" placeholder="10" title="Small blind (used when no levels schedule is given)" />
+			<label for="tableAddBb">BB:</label>
+			<input type="number" id="tableAddBb" min="1" step="1" placeholder="25" title="Big blind (used when no levels schedule is given)" />
+			<label for="tableAddLevels">Levels:</label>
+			<input type="text" id="tableAddLevels" autocomplete="off" spellcheck="false" placeholder="10/25, 15/30, 20/40" title="The blinds schedule — the first pair is the opening level" />
+			<label for="tableAddUnit">Escalate:</label>
+			<select id="tableAddUnit" title="Every how many…">
+				<option value="">static</option>
+				<option value="rounds">rounds</option>
+				<option value="minutes">minutes</option>
+			</select>
+			<input type="number" id="tableAddEvery" min="1" step="1" placeholder="every" title="…every N rounds, or N minutes (default 1)" />
+			<button id="tableAddCreate">Create</button>
+			<span class="msg">A new table, seated or not. Delete removes one with its players.</span>
+		</div>
 		<table>
 			<thead>
 				<tr><th>Table</th><th>Status</th><th>Players</th><th>Blinds</th><th></th></tr>

@@ -110,6 +110,25 @@ function renderHeader (s) {
 	// after it — one button for every view that has a table: your seat, the
 	// stood bench, and the watch alike. The lobby has nothing to leave.
 	DOM.tableInfo.textContent = seated ? s.table + "  ·  blinds " + s.sb + "/" + s.bb : "";
+	// an escalating table's header carries its place in the schedule and the
+	// next level: a ticking countdown when minutes drive it (renderTimers
+	// fills the data-countdown span), the opening hand's number when rounds do
+	if(seated && s.escalation) {
+		let esc = s.escalation,
+			more = el("span", "nextBlinds", "  ·  level " + (esc.level + 1) + "/" + esc.levels.length);
+		if(esc.next) {
+			more.append(", next " + esc.next.sb + "/" + esc.next.bb);
+			if(esc.next.at) {
+				let countdown = el("span", null, " in ");
+				let tick = el("span", null, "");
+				tick.dataset.countdown = esc.next.at;
+				countdown.append(tick);
+				more.append(countdown);
+			}
+			else more.append(" at hand " + esc.next.hand);
+		}
+		DOM.tableInfo.append(more);
+	}
 	DOM.leave.hidden = !seated;
 	// the identity arm in the player box is the fallback for the
 	// seated-without-a-seat views — stood and spectating — whose name carries
@@ -153,6 +172,12 @@ function renderLobby () {
 			blinds = el("span", "lobbyBlinds", "blinds " + t.sb + "/" + t.bb),
 			status = el("span", "lobbyStatus", full ? "full" : t.status === "inhand" ? "in hand" : t.status),
 			joinBtn = el("button", "btnQuiet", "Join");
+
+		// the escalating table's schedule rides the blinds cell's title
+		if(t.escalation) {
+			blinds.title = "Escalates every " + t.escalation.every + " " + t.escalation.unit + ": " +
+				t.escalation.levels.map(p => p[0] + "/" + p[1]).join(", ");
+		}
 
 		joinBtn.onclick = () => enterTableFromLobby(t.name);
 		joinBtn.disabled = full;

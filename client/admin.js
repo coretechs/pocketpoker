@@ -5,8 +5,9 @@
 // A standalone page beside the game client: it signs one socket in with the
 // admin password, then renders four keyed tables — players, tables,
 // sessions, stacks — and lets the admin override a stack, stand or drop a
-// session, start or close a table, edit the stacks file (a ghost's stack
-// found and cleared, or a new one planted), and announce to every table.
+// session, create a table with its blinds config, start, close, or delete
+// one, edit the stacks file (a ghost's stack found and cleared, or a new one
+// planted), and announce to every table.
 // The views refresh on server pushes, after every action, and on a
 // two-second poll — rows update in place so a number input never loses focus
 // or the admin's typed value.
@@ -33,7 +34,14 @@ const DOM = {
 	stacksBody: document.getElementById("stacksBody"),
 	stackAddId: document.getElementById("stackAddId"),
 	stackAddChips: document.getElementById("stackAddChips"),
-	stackAddSet: document.getElementById("stackAddSet")
+	stackAddSet: document.getElementById("stackAddSet"),
+	tableAddName: document.getElementById("tableAddName"),
+	tableAddSb: document.getElementById("tableAddSb"),
+	tableAddBb: document.getElementById("tableAddBb"),
+	tableAddLevels: document.getElementById("tableAddLevels"),
+	tableAddUnit: document.getElementById("tableAddUnit"),
+	tableAddEvery: document.getElementById("tableAddEvery"),
+	tableAddCreate: document.getElementById("tableAddCreate")
 };
 
 const STATUS_TEXT = { waiting: "waiting", inhand: "in hand", showdown: "showdown", stood: "stood" };
@@ -148,6 +156,12 @@ function clearViews () {
 	DOM.broadcastInput.value = "";
 	DOM.stackAddId.value = "";
 	DOM.stackAddChips.value = "";
+	DOM.tableAddName.value = "";
+	DOM.tableAddSb.value = "";
+	DOM.tableAddBb.value = "";
+	DOM.tableAddLevels.value = "";
+	DOM.tableAddUnit.value = "";
+	DOM.tableAddEvery.value = "";
 }
 
 function signOut () {
@@ -271,7 +285,59 @@ function renderRoster (players) {
 	}
 }
 
-// ---- the tables: registry, force-start, close ----
+// ---- the tables: registry, force-start, close, create, delete ----
+
+function createTable () {
+	let name = DOM.tableAddName.value.trim(),
+		levels = DOM.tableAddLevels.value.trim(),
+		unit = DOM.tableAddUnit.value,
+		payload = { name: name };
+
+	if(!name) {
+		DOM.adminMsg.textContent = "⚠ the table name is required";
+		return;
+	}
+
+	// a levels schedule carries its own opening pair; bare blinds are the
+	// no-schedule path and are sent as given (the server defaults them)
+	if(levels) payload.levels = levels;
+	else {
+		let sb = DOM.tableAddSb.value.trim(),
+			bb = DOM.tableAddBb.value.trim();
+		for(let [ key, raw ] of [ [ "smallBlind", sb ], [ "bigBlind", bb ] ]) {
+			if(!raw) continue;
+			let value = Number(raw);
+			if(!Number.isFinite(value) || value <= 0) {
+				DOM.adminMsg.textContent = "⚠ the blinds must be positive numbers";
+				return;
+			}
+			payload[key] = value;
+		}
+	}
+
+	// a trigger needs the schedule it climbs (the server says so too)
+	if(unit) {
+		let raw = DOM.tableAddEvery.value.trim(),
+			every = raw === "" ? 1 : Number(raw);
+		if(!Number.isFinite(every) || every <= 0 || (unit === "rounds" && !Number.isInteger(every))) {
+			DOM.adminMsg.textContent = "⚠ every must be a positive number" + (unit === "rounds" ? " of whole rounds" : "");
+			return;
+		}
+		payload.escalation = { unit: unit, every: every };
+	}
+
+	emit("adminCreateTable", payload).then(ack => {
+		if(report(ack, "Created " + name)) {
+			DOM.tableAddName.value = "";
+			DOM.tableAddSb.value = "";
+			DOM.tableAddBb.value = "";
+			DOM.tableAddLevels.value = "";
+			DOM.tableAddUnit.value = "";
+			DOM.tableAddEvery.value = "";
+			refresh();
+		}
+	});
+}
 
 function buildTableRow () {
 	let tr = document.createElement("tr"),
@@ -291,11 +357,16 @@ function buildTableRow () {
 	close.title = "Close the table — it must hold no players";
 	close.onclick = () => doTableAction("adminCloseTable", tr.dataset.name, "Closed " + tr.dataset.name);
 
+	let del = document.createElement("button");
+	del.textContent = "Delete";
+	del.title = "Delete the table even with players seated — their stacks settle to the file and their windows step back to the lobby";
+	del.onclick = () => doTableAction("adminDeleteTable", tr.dataset.name, "Deleted " + tr.dataset.name);
+
 	buttonCell.classList.add("actions");
-	buttonCell.append(start, close);
+	buttonCell.append(start, close, del);
 	tr.append(name, status, players, blinds, buttonCell);
 
-	return { tr: tr, name: name, status: status, players: players, blinds: blinds, start: start, close: close };
+	return { tr: tr, name: name, status: status, players: players, blinds: blinds, start: start, close: close, del: del };
 }
 
 function doTableAction (msg, name, okText) {
@@ -321,7 +392,15 @@ function renderTables (tables) {
 		row.name.textContent = t.name;
 		row.status.textContent = STATUS_TEXT[t.status] || t.status;
 		row.players.textContent = t.players;
+		// an escalating table shows where in its schedule it stands; the
+		// schedule itself rides the cell's title
 		row.blinds.textContent = t.sb + "/" + t.bb;
+		if(t.escalation) {
+			row.blinds.textContent += " (" + (t.escalation.level + 1) + "/" + t.escalation.levels.length + ")";
+			row.blinds.title = "Escalates every " + t.escalation.every + " " + t.escalation.unit + ": " +
+				t.escalation.levels.map(p => p[0] + "/" + p[1]).join(", ");
+		}
+		else row.blinds.title = "";
 		// the server re-validates; these are the same gates it applies
 		row.start.disabled = !(t.status === "waiting" && t.players >= 2);
 		row.close.disabled = t.players !== 0;
@@ -519,6 +598,13 @@ DOM.stackAddSet.onclick = () => {
 	});
 };
 DOM.stackAddChips.onkeydown = e => { if(e.key === "Enter") DOM.stackAddSet.click(); };
+
+// the tables section's create line: name, blinds, schedule, trigger — Enter
+// in any text field creates
+DOM.tableAddCreate.onclick = () => createTable();
+for(let input of [ DOM.tableAddName, DOM.tableAddSb, DOM.tableAddBb, DOM.tableAddLevels, DOM.tableAddEvery ]) {
+	input.onkeydown = e => { if(e.key === "Enter") createTable(); };
+}
 
 // ---- the toolbar: announcement, sign-out ----
 

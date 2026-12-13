@@ -298,6 +298,57 @@ test("blinds: server options flow through to the room and the hand", async t => 
 	assert.equal(s.players.reduce((sum, p) => sum + p.chips, 0), 3000, "chips conserved");
 });
 
+test("blinds: the schedule escalates hand by hand over the wire", async t => {
+	let srv = await boot({ startMs: 60000, turnMs: 5000, resultMs: 120 }, undefined, "s3cret");
+	let admin = await makePlayer(srv, "adm", "Adm"),
+		p0 = await makePlayer(srv, "p0", "Player0"),
+		p1 = await makePlayer(srv, "p1", "Player1");
+	t.after(() => shutdown(srv, [ admin, p0, p1 ]));
+
+	let ack = await admin.emit("adminLogin", { password: "s3cret" });
+	assert.equal(ack.ok, true);
+	ack = await admin.emit("adminCreateTable", { name: "Esc", levels: "10/25, 20/40", escalation: { unit: "rounds", every: 1 } });
+	assert.equal(ack.ok, true);
+
+	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "Esc" });
+	assert.equal(ack.ok, true);
+	await p0.seated();
+	ack = await p1.emit("join", { playerId: "p1", name: "Player1", tableName: "Esc" });
+	assert.equal(ack.ok, true);
+	await p1.seated();
+
+	// the waiting snapshot carries the schedule's opening level and its next
+	let s = p0.latest();
+	assert.equal(s.sb, 10);
+	assert.equal(s.escalation.level, 0);
+	assert.equal(s.escalation.next.sb, 20);
+	assert.equal(s.escalation.next.hand, 2);
+
+	// hand one deals at the opening level
+	ack = await p0.emit("start", {});
+	assert.equal(ack.ok, true);
+	s = await p0.until(x => x.status === "inhand" && x.round === 1, "hand one deals");
+	assert.equal(s.sb, 10);
+	assert.ok(p0.events.some(e => /Hand #1 — blinds 10\/25/.test(e.text)), "hand one announces the opening blinds");
+
+	await driveToHandOver([p0, p1]);
+	await p0.until(x => x.status === "waiting", "the table waits again");
+
+	// hand two climbs as it deals: the force-start applies the level
+	ack = await admin.emit("adminStartTable", { name: "Esc" });
+	assert.equal(ack.ok, true);
+	s = await p0.until(x => x.status === "inhand" && x.round === 2, "hand two deals");
+	assert.equal(s.sb, 20, "the risen blinds post");
+	assert.equal(s.bb, 40);
+	assert.equal(s.escalation.level, 1);
+	assert.equal(s.escalation.next, null, "the schedule's end holds");
+	// heads-up: the button (p1, the seat the button moved to) posts the small
+	assert.equal(s.players.find(p => p.id === "p1").wager, 20);
+	assert.equal(s.players.find(p => p.id === "p0").wager, 40);
+	assert.ok(p0.events.some(e => e.text === "The blinds rise to 20/40"), "the rise is logged");
+	assert.ok(p0.events.some(e => /Hand #2 — blinds 20\/40/.test(e.text)), "hand two announces the risen blinds");
+});
+
 test("action: authorization and payload validation", async t => {
 	let srv = await boot({ startMs: 5000, turnMs: 5000 });
 	let [p0, p1] = await joinAll(srv, 2);
@@ -776,7 +827,7 @@ test("lobby: listTables answers the registry, broadcasts track join and leave", 
 	await p0.seated();
 
 	let list = await p1.tablesUntil(l => l.length === 1, "the table appears in the lobby");
-	assert.deepEqual(list[0], { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25 });
+	assert.deepEqual(list[0], { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null });
 
 	// p1 joins the same table: the seat count moves for the watchers
 	ack = await p1.join();
@@ -795,7 +846,7 @@ test("lobby: listTables answers the registry, broadcasts track join and leave", 
 	let names = list.map(x => x.name).sort();
 	assert.deepEqual(names, [ "High Table", "House Table" ]);
 	assert.deepEqual(list.find(x => x.name === "High Table"),
-		{ name: "High Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25 });
+		{ name: "High Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null });
 
 	// the list on demand matches the broadcast
 	ack = await p2.emit("listTables", {});
@@ -1150,6 +1201,69 @@ test("admin: stands, tables, broadcasts, sessions, and sign-out", async t => {
 	assert.equal(ack.ok, true);
 	ack = await admin.emit("adminRoster", {});
 	assert.equal(ack.code, "not-admin");
+});
+
+test("admin: createTable opens a configured table, deleteTable sweeps its players", async t => {
+	let srv = await boot({ startMs: 60000 }, undefined, "s3cret");
+	let admin = await makePlayer(srv, "adm", "Adm");
+	t.after(() => shutdown(srv, [ admin ]));
+
+	let ack = await admin.emit("adminLogin", { password: "s3cret" });
+	assert.equal(ack.ok, true);
+
+	// the create: name, blinds, schedule, and trigger — one payload
+	ack = await admin.emit("adminCreateTable", { name: "  High Rollers  ", smallBlind: 25, bigBlind: 50, levels: "10/25, 20/40, 30/60", escalation: { unit: "rounds", every: 2 } });
+	assert.equal(ack.ok, true);
+	assert.equal(ack.name, "High Rollers", "the name is trimmed");
+
+	ack = await admin.emit("adminTables", {});
+	let row = ack.tables.find(x => x.name === "High Rollers");
+	assert.ok(row, "the table is on offer");
+	assert.equal(row.sb + "/" + row.bb, "10/25", "the schedule's first pair opens it, not the bare blinds");
+	assert.equal(row.escalation.level, 0);
+	assert.equal(row.escalation.next.hand, 3);
+
+	// the refusals
+	ack = await admin.emit("adminCreateTable", { name: "High Rollers" });
+	assert.equal(ack.code, "exists");
+	ack = await admin.emit("adminCreateTable", {});
+	assert.equal(ack.code, "bad-payload");
+	ack = await admin.emit("adminCreateTable", { name: "X", levels: "nope" });
+	assert.equal(ack.code, "bad-payload");
+	ack = await admin.emit("adminCreateTable", { name: "X", escalation: { unit: "hours", every: 1 } });
+	assert.equal(ack.code, "bad-payload");
+	ack = await admin.emit("adminDeleteTable", { name: "Nowhere" });
+	assert.equal(ack.code, "not-found");
+	ack = await admin.emit("adminDeleteTable", {});
+	assert.equal(ack.code, "bad-payload");
+	ack = await admin.emit("adminTables", {});
+	assert.equal(ack.tables.some(x => x.name === "X"), false, "the refused creates left nothing behind");
+
+	// players take seats at the created table; the delete sweeps them out
+	let p0 = await makePlayer(srv, "p0", "Player0"),
+		p1 = await makePlayer(srv, "p1", "Player1");
+	t.after(() => shutdown(srv, [ p0, p1 ]));
+
+	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "High Rollers" });
+	assert.equal(ack.ok, true);
+	await p0.seated();
+	ack = await p1.emit("join", { playerId: "p1", name: "Player1", tableName: "High Rollers" });
+	assert.equal(ack.ok, true);
+	await p1.seated();
+
+	ack = await admin.emit("adminDeleteTable", { name: "High Rollers" });
+	assert.equal(ack.ok, true);
+	assert.equal(ack.players, 2);
+
+	ack = await admin.emit("adminTables", {});
+	assert.equal(ack.tables.some(x => x.name === "High Rollers"), false, "the table is gone");
+	ack = await admin.emit("adminSessions", {});
+	assert.equal(ack.sessions.some(x => x.id === "p0" || x.id === "p1"), false, "the seated sessions went with it");
+
+	// the swept players' windows are told, and step back to the lobby
+	for(let i = 0; i < 50 && !(p0.errors.length && p1.errors.length); i++) await sleep(10);
+	assert.ok(p0.errors.some(e => e.code === "table-gone"), "p0's window is told");
+	assert.ok(p1.errors.some(e => e.code === "table-gone"), "p1's window is told");
 });
 
 test("stand: the last seated player's stand sweeps the room's sessions to the lobby", async t => {

@@ -23,6 +23,53 @@ function blindOr (value, fallback) {
 	return typeof value === "number" && isFinite(value) && value > 0 ? value : fallback;
 }
 
+// the blinds schedule: "10/25, 15/30, 20/40" or an array of [sb, bb] pairs.
+// Every pair is two positive whole blinds with the small no bigger than the
+// big; anything else — including a single pair's worth of garbage — is null,
+// so the table stays static. The first pair is the table's opening level.
+function parseLevels (value) {
+	let pairs = null;
+	if(typeof value === "string") {
+		pairs = value.split(",");
+	}
+	else if(Array.isArray(value)) {
+		pairs = value;
+	}
+	else return null;
+
+	let levels = [];
+	for(let pair of pairs) {
+		let sb, bb;
+		if(typeof pair === "string") {
+			let m = pair.trim().match(/^(\d+)\s*\/\s*(\d+)$/);
+			if(!m) return null;
+			sb = Number(m[1]);
+			bb = Number(m[2]);
+		}
+		else if(Array.isArray(pair) && pair.length === 2) {
+			sb = pair[0];
+			bb = pair[1];
+		}
+		else return null;
+
+		if(!Number.isInteger(sb) || !Number.isInteger(bb) || sb < 1 || bb < sb) return null;
+		levels.push([ sb, bb ]);
+	}
+	return levels.length ? levels : null;
+}
+
+// the escalation trigger: { unit: "rounds" | "minutes", every: number }.
+// Rounds count hands and must be whole; minutes may be any positive number
+// (tests shrink a minute to milliseconds). Unusable values are null.
+function parseEscalation (value) {
+	if(!value || typeof value !== "object") return null;
+	let unit = value.unit === "rounds" || value.unit === "minutes" ? value.unit : null,
+		every = value.every;
+	if(!unit || typeof every !== "number" || !isFinite(every) || every <= 0) return null;
+	if(unit === "rounds" && !Number.isInteger(every)) return null;
+	return { unit: unit, every: every };
+}
+
 class Table {
 	constructor (tableName, options) {
 		options = options || {};
@@ -32,6 +79,18 @@ class Table {
 		this.button = 0;
 		this.sb = blindOr(options.smallBlind, DEFAULT_BLINDS.smallBlind);
 		this.bb = blindOr(options.bigBlind, DEFAULT_BLINDS.bigBlind);
+		// the blinds schedule and its trigger: levels["0"] is the opening
+		// level, so a table with a schedule opens on it whatever sb/bb said.
+		// The level index lives on the table and moves only via setLevel —
+		// the room decides when (hands or wall clock) and calls it before
+		// each hand.
+		this.levels = parseLevels(options.levels);
+		this.escalation = this.levels ? parseEscalation(options.escalation) : null;
+		this.level = 0;
+		if(this.levels) {
+			this.sb = this.levels[0][0];
+			this.bb = this.levels[0][1];
+		}
 		// optional seed for deterministic shuffles (replays); unset -> crypto RNG.
 		// The seeded source persists across resets so hand sequences stay deterministic.
 		this.rng = rng.createRng(options.seed);
@@ -215,6 +274,16 @@ class Table {
 		this.reset();
 		this.round++;
 		this.button = this.players.length ? (this.button + 1) % this.players.length : 0;
+	}
+
+	// move to a level of the schedule (clamped to its ends); the posted
+	// blinds follow. A static table (no schedule) stays wherever it is.
+	setLevel (idx) {
+		if(!this.levels) return this.level;
+		this.level = Math.max(0, Math.min(this.levels.length - 1, idx));
+		this.sb = this.levels[this.level][0];
+		this.bb = this.levels[this.level][1];
+		return this.level;
 	}
 
 	blinds () {
@@ -404,5 +473,7 @@ class Player {
 module.exports = {
 	Table: Table,
 	Player: Player,
-	DEFAULT_BLINDS: DEFAULT_BLINDS
+	DEFAULT_BLINDS: DEFAULT_BLINDS,
+	parseLevels: parseLevels,
+	parseEscalation: parseEscalation
 };

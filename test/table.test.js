@@ -108,6 +108,62 @@ test("blinds: no or unusable options fall back to 10/25", () => {
 	assert.equal(u.bb, 25);
 });
 
+test("levels: parseLevels reads the schedule's pairs", () => {
+	assert.deepEqual(poker.parseLevels("10/25, 15/30, 20/40"), [ [10, 25], [15, 30], [20, 40] ]);
+	assert.deepEqual(poker.parseLevels(" 10/25 , 15/30 "), [ [10, 25], [15, 30] ]);
+	assert.deepEqual(poker.parseLevels([ [10, 25], [15, 30] ]), [ [10, 25], [15, 30] ]);
+	assert.deepEqual(poker.parseLevels("10/25"), [ [10, 25] ]);
+	assert.equal(poker.parseLevels(""), null);
+	assert.equal(poker.parseLevels(null), null);
+	assert.equal(poker.parseLevels(42), null);
+	assert.equal(poker.parseLevels("10/25, oops"), null, "one bad pair sinks the schedule");
+	assert.equal(poker.parseLevels("25/10"), null, "the small blind outranks the big");
+	assert.equal(poker.parseLevels("0/25"), null);
+	assert.equal(poker.parseLevels("10.5/25"), null, "blinds are whole chips");
+	assert.equal(poker.parseLevels([]), null);
+});
+
+test("levels: parseEscalation reads the trigger", () => {
+	assert.deepEqual(poker.parseEscalation({ unit: "rounds", every: 10 }), { unit: "rounds", every: 10 });
+	assert.deepEqual(poker.parseEscalation({ unit: "minutes", every: 1 }), { unit: "minutes", every: 1 });
+	assert.equal(poker.parseEscalation({ unit: "rounds", every: 1.5 }), null, "rounds count whole hands");
+	assert.equal(poker.parseEscalation({ unit: "hours", every: 1 }), null);
+	assert.equal(poker.parseEscalation({ unit: "rounds" }), null);
+	assert.equal(poker.parseEscalation({ unit: "rounds", every: 0 }), null);
+	assert.equal(poker.parseEscalation(null), null);
+	assert.equal(poker.parseEscalation("rounds"), null);
+});
+
+test("levels: the schedule's first pair opens the table, setLevel moves it", () => {
+	let t = new Table("test", { levels: "10/25, 20/40, 30/60", escalation: { unit: "rounds", every: 2 }, smallBlind: 999, bigBlind: 999 });
+	assert.deepEqual(t.levels, [ [10, 25], [20, 40], [30, 60] ]);
+	assert.equal(t.sb, 10, "the schedule's first pair opens the table, whatever sb/bb said");
+	assert.equal(t.bb, 25);
+	assert.equal(t.level, 0);
+
+	assert.equal(t.setLevel(1), 1);
+	assert.equal(t.sb, 20);
+	assert.equal(t.bb, 40);
+	assert.equal(t.setLevel(9), 2, "clamped to the schedule's end");
+	assert.equal(t.setLevel(-3), 0);
+
+	// the posted blinds follow the level: heads-up, the button posts the small
+	let t2 = makeTable(["P0", "P1"], null, { levels: "10/25, 20/40", escalation: { unit: "rounds", every: 1 } });
+	t2.button = 0;
+	t2.setLevel(1);
+	t2.blinds();
+	assert.deepEqual(t2.players.map(p => p.wager), [20, 40], "heads-up: the button posts the level's small blind");
+
+	// static tables and garbage stay as they are
+	let s = new Table("test", { smallBlind: 15, bigBlind: 30 });
+	assert.equal(s.levels, null);
+	assert.equal(s.escalation, null);
+	assert.equal(s.setLevel(2), 0, "a static table has nowhere to climb");
+	assert.equal(s.sb, 15);
+	assert.equal(new Table("g", { levels: "nope" }).levels, null);
+	assert.equal(new Table("e", { escalation: { unit: "rounds", every: 2 } }).escalation, null, "a trigger needs a schedule");
+});
+
 test("leave: button shifts when a player before it leaves", () => {
 	let t = makeTable(["P0", "P1", "P2", "P3", "P4"]);
 	t.button = 3;

@@ -6,7 +6,9 @@
 // and adminSetChips overrides a stack — persisted, logged, and synced to the
 // table in real time. The rest of the toolkit: adminStand stands (or drops)
 // a player, adminTables/adminStartTable/adminCloseTable manage the rooms,
-// adminBroadcast announces into every table's log, adminSessions lists the
+// adminCreateTable opens a named table with its own blinds config,
+// adminDeleteTable removes one seated or not, adminBroadcast announces into
+// every table's log, adminSessions lists the
 // session registry with its grace countdowns, adminStacks/adminSetStack/
 // adminDeleteStack browse and edit the raw stacks file (a live id's write
 // rides lobby.setChips so the felt follows; a ghost's is a plain store
@@ -167,6 +169,24 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 
 		socket.on("adminCloseTable", gated((payload, ack) => {
 			let result = lobby.closeTable(payload && payload.name);
+			if(result.ok) push();
+			done(ack, result);
+		}));
+
+		// the admin's create: a named table with its own blinds config —
+		// smallBlind/bigBlind, a levels schedule, and an escalation trigger.
+		// The lobby validates and refuses a name that already exists.
+		socket.on("adminCreateTable", gated((payload, ack) => {
+			let result = lobby.createTable(payload && payload.name, payload);
+			if(result.ok) push();
+			done(ack, result);
+		}));
+
+		// the admin's delete: the table goes with its players seated — their
+		// stacks settle to the file, and the sweep steps their windows back
+		// to the lobby
+		socket.on("adminDeleteTable", gated((payload, ack) => {
+			let result = lobby.deleteTable(payload && payload.name);
 			if(result.ok) push();
 			done(ack, result);
 		}));

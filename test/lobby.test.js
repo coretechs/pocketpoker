@@ -64,6 +64,137 @@ test("lobby: getOrCreate takes per-table blinds overrides", () => {
 	assert.equal(lobby.getOrCreate("Loose"), loose, "the room is reused on later joins");
 });
 
+test("lobby: createTable validates the payload and configures the room", () => {
+	let lobby = fakeLobby();
+
+	let result = lobby.createTable("Esc", { levels: "10/25, 20/40", escalation: { unit: "rounds", every: 2 } });
+	assert.equal(result.ok, true);
+	assert.equal(result.name, "Esc");
+	let room = lobby.get("Esc");
+	assert.deepEqual(room.table.levels, [ [10, 25], [20, 40] ]);
+	assert.equal(room.table.sb, 10, "the schedule's first pair opens the table");
+	assert.equal(room.table.bb, 25);
+	assert.deepEqual(room.escalationView(), {
+		unit: "rounds", every: 2, levels: [ [10, 25], [20, 40] ], level: 0,
+		next: { sb: 20, bb: 40, at: null, hand: 3 }
+	});
+
+	// the refusals: each leaves no table behind
+	assert.equal(lobby.createTable("Esc", {}).code, "exists");
+	assert.equal(lobby.createTable("  ").code, "bad-payload");
+	assert.equal(lobby.createTable("x".repeat(33)).code, "bad-payload");
+	assert.equal(lobby.createTable("Bad", { levels: "nope" }).code, "bad-payload");
+	assert.equal(lobby.createTable("Bad", { smallBlind: -1 }).code, "bad-payload");
+	assert.equal(lobby.createTable("Bad", { escalation: { unit: "rounds", every: 2 } }).code, "bad-payload", "a trigger needs a schedule");
+	assert.equal(lobby.get("Bad"), undefined);
+
+	// bare blinds, no schedule: a static room
+	assert.equal(lobby.createTable("Plain", { smallBlind: 5, bigBlind: 10 }).ok, true);
+	assert.equal(lobby.get("Plain").table.sb, 5);
+	assert.equal(lobby.get("Plain").escalationView(), null);
+	assert.equal(lobby.list().find(t => t.name === "Plain").escalation, null);
+});
+
+test("lobby: the escalating room's level follows the hands", () => {
+	let lobby = fakeLobby();
+	lobby.createTable("Esc", { levels: "10/25, 20/40, 30/60", escalation: { unit: "rounds", every: 1 } });
+	let room = lobby.get("Esc");
+	seat(lobby, room, "a", "Ann");
+	seat(lobby, room, "b", "Bo");
+
+	room.beginHand();
+	assert.equal(room.table.level, 0);
+	assert.equal(room.table.sb, 10);
+	assert.ok(!room.log.some(e => /rise/.test(e.text)), "the opening hand posts the first level");
+
+	// hand over hand, every hand climbs a level, and the rise is logged
+	let blinds = [ [10, 25], [20, 40], [30, 60] ];
+	for(let target of [ 1, 2 ]) {
+		room.status = "showdown";
+		room.nextHand();
+		room.beginHand();
+		assert.equal(room.table.level, target);
+		assert.equal(room.table.sb, blinds[target][0]);
+		assert.equal(room.table.bb, blinds[target][1]);
+		assert.ok(room.log.some(e => e.text === "The blinds rise to " + blinds[target][0] + "/" + blinds[target][1]), "the rise is logged");
+	}
+
+	// the schedule's end holds: the last level never climbs past itself
+	room.status = "showdown";
+	room.nextHand();
+	room.beginHand();
+	assert.equal(room.table.level, 2);
+	assert.equal(room.table.bb, 60);
+	assert.equal(room.escalationView().next, null, "the last level announces no next");
+});
+
+test("lobby: the minutes trigger escalates on the wall clock", async () => {
+	let lobby = fakeLobby();
+	// a level every 0.002 minutes — 120ms, a minute shrunk for the test
+	lobby.createTable("Clock", { levels: "10/25, 20/40", escalation: { unit: "minutes", every: 0.002 } });
+	let room = lobby.get("Clock");
+	seat(lobby, room, "a", "Ann");
+	seat(lobby, room, "b", "Bo");
+
+	room.beginHand();
+	assert.equal(room.table.level, 0);
+	let view = room.escalationView();
+	assert.equal(view.next.at - room.createdAt, 120, "the next level's deadline is a minute off the room's birth");
+	assert.equal(view.next.hand, null, "the clock's next is a time, not a hand");
+
+	await new Promise(r => setTimeout(r, 130));
+	room.status = "showdown";
+	room.nextHand();
+	room.beginHand();
+	assert.equal(room.table.level, 1, "the clock carried the blinds up");
+	assert.equal(room.table.bb, 40);
+});
+
+test("lobby: the snapshot carries the escalation view", () => {
+	let lobby = fakeLobby();
+	lobby.createTable("Esc", { levels: "10/25, 20/40", escalation: { unit: "minutes", every: 1 } });
+	let s = lobby.get("Esc").snapshot("nobody");
+	assert.deepEqual(s.escalation.levels, [ [10, 25], [20, 40] ]);
+	assert.equal(s.escalation.level, 0);
+	assert.equal(s.escalation.next.hand, null);
+	assert.ok(s.escalation.next.at > Date.now());
+
+	// a static table's snapshot carries no view at all
+	assert.equal(lobby.getOrCreate("House Table").snapshot("nobody").escalation, null);
+});
+
+test("lobby: deleteTable takes the table with its players seated", () => {
+	let saved = new Map(),
+		emitted = [],
+		io = {
+			to: id => ({ emit: (msg, data) => emitted.push([ id, msg, data ]) }),
+			emit: () => {},
+			sockets: { sockets: new Map() }
+		},
+		sessions = new Sessions(),
+		lobby = new Lobby({ io: io, sessions: sessions, options: Object.assign({}, DEFAULTS), stacks: { get: () => undefined, set: (id, chips) => saved.set(id, chips), save: () => {} } });
+
+	let room = lobby.getOrCreate("House Table");
+	seat(lobby, room, "a", "Ann");
+	seat(lobby, room, "b", "Bo");
+	room.table.players[0].chips = 123;
+
+	let result = lobby.deleteTable("House Table");
+	assert.equal(result.ok, true);
+	assert.equal(result.players, 2, "the seated came along for the ride");
+	assert.equal(lobby.get("House Table"), undefined);
+	assert.equal(saved.get("a"), 123, "the stacks settle to the file before the sweep");
+
+	// the sweep: the sessions go, and every bound window is told
+	assert.equal(sessions.get("a"), undefined);
+	assert.equal(sessions.get("b"), undefined);
+	assert.ok(emitted.some(e => e[0] === "sock-a" && e[1] === "error" && e[2].code === "table-gone"));
+	assert.ok(emitted.some(e => e[0] === "sock-b" && e[1] === "error" && e[2].code === "table-gone"));
+
+	assert.equal(lobby.deleteTable("Nope").code, "not-found");
+	assert.equal(lobby.deleteTable("").code, "bad-payload");
+});
+
 test("lobby: the state snapshot exposes the table blinds", () => {
 	let lobby = fakeLobby({ smallBlind: 15, bigBlind: 30 });
 	let s = lobby.getOrCreate("Odd").snapshot("nobody");
@@ -85,8 +216,8 @@ test("lobby: list() carries name, players, status, and blinds", () => {
 
 	let houseRow = list.find(t => t.name === "House Table"),
 		highRow = list.find(t => t.name === "High Table");
-	assert.deepEqual(houseRow, { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25 });
-	assert.deepEqual(highRow, { name: "High Table", players: 2, max: 9, status: "waiting", sb: 25, bb: 50 });
+	assert.deepEqual(houseRow, { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null });
+	assert.deepEqual(highRow, { name: "High Table", players: 2, max: 9, status: "waiting", sb: 25, bb: 50, escalation: null });
 });
 
 test("lobby: broadcastTables pushes the registry to every socket", () => {
@@ -100,7 +231,7 @@ test("lobby: broadcastTables pushes the registry to every socket", () => {
 	lobby.broadcastTables();
 	assert.equal(emitted.length, 1);
 	assert.equal(emitted[0][0], "tables");
-	assert.deepEqual(emitted[0][1], [ { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25 } ]);
+	assert.deepEqual(emitted[0][1], [ { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null } ]);
 
 	// emptying and removing the room reaches the watchers too
 	room.status = "waiting";

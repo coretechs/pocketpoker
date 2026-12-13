@@ -1,10 +1,41 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the hello-and-reload — 2026-12-13.)
+the escalating blinds — 2026-12-13.)
 
 ## Where things stand
 
+- **Escalating blinds (2026-12-13)**: the backlog's last blinds option, as a
+  per-table schedule. `poker.js` grew `parseLevels` (a `"10/25, 15/30"`
+  string or `[sb, bb]` pairs — whole blinds, small no bigger than big, one
+  bad pair sinks the schedule) and `parseEscalation`
+  (`{ unit: "rounds" | "minutes", every }` — rounds whole, minutes any
+  positive number so a test can shrink a minute to milliseconds). A `Table`
+  with `levels` opens on the schedule's first pair (whatever `sb`/`bb`
+  said) and carries `levels`/`escalation`/`level`; `setLevel(idx)` clamps
+  and moves the posted blinds, and `blinds()` posts them as ever — the
+  engine never decides when. The room does: `beginHand` computes the level
+  (hands: `floor(round / every)`; minutes: wall clock since the room's
+  `createdAt`) and the rise is logged ("The blinds rise to 20/40") before
+  the hand's own line. The last level holds. The schedule's view rides the
+  snapshot and the registry as one `escalation` field — `{ unit, every,
+  levels, level, next }`, `next` carrying the next level's opening hand or
+  wall-clock minute (`at`), `null` at the schedule's end — and the header
+  draws it: "level 2/3, next 30/60 in 42s" (the countdown rides the generic
+  `data-countdown` tick) or "…at hand 3"; the lobby row carries the
+  schedule as the blinds cell's title.
+- **The admin creates and deletes tables (2026-12-13)**: `adminCreateTable`
+  — name, bare blinds, a `levels` schedule, and an `escalation` trigger —
+  validates through `Lobby.createTable` (a refused payload leaves no table
+  behind; a taken name answers `exists`), and `adminDeleteTable` removes a
+  table seated or not: `Lobby.deleteTable` settles the stacks first
+  (`persistStacks`, the same cash-out a stand gives — mid-hand wagers are
+  dead money), then `Lobby.remove`'s sweep drops the sessions and steps
+  every bound window back to the lobby on `table-gone`. The empty-only
+  Close stays beside it. The page's Tables section grows a create line
+  (name, SB/BB, schedule, trigger with a 1-minute default) and every row a
+  Delete button; an escalating row's blinds cell reads "20/40 (2/3)" with
+  the schedule in its title.
 - **All five refactoring phases are done**: engine → betting/sidepots →
   server state machine + protocol v1 → client rebuild → quality pass.
 - **Every Phase 5 extra and every open design decision has shipped** since
@@ -618,8 +649,10 @@ These cost debugging time; don't "simplify" them away:
   but nothing server-side uses it yet — rooms always
   deal from the crypto default, and there's no way to record or replay a
   hand. `Table { seed }` + a per-room seed would unlock it.
-- **Escalating blinds**: the last un-taken blinds option — per-table
-  config shipped; escalating per round/level has not.
+- ~~**Escalating blinds**~~ — done (2026-12-13): the per-table levels
+  schedule with its rounds/minutes trigger shipped — `Table { levels,
+  escalation }` + `setLevel`, the room's `beginHand` picking the level, and
+  the admin's create line carrying the config. See the entry above.
 - ~~**Cross-tab identity (the big one)**~~ — done (2026-12-12): the identity
   moved from `sessionStorage` to `localStorage`, so persisted stacks work
   across tabs, windows, and restarts. The admin page's `adminPassword`

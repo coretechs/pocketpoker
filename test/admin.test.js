@@ -234,6 +234,89 @@ test("admin: the tables panel starts, closes, and follows pushes", async () => {
 	assert.equal(button(h.tableRows()[0], "Start").disabled, true, "one player cannot start");
 });
 
+test("admin: the tables panel creates tables and deletes them seated or not", async () => {
+	let h = await harness();
+	let $ = h.$;
+
+	let tables = [
+		{ name: "Esc Table", players: 1, status: "waiting", sb: 20, bb: 40,
+			escalation: { unit: "rounds", every: 2, levels: [ [10, 25], [20, 40], [30, 60] ], level: 1, next: { sb: 30, bb: 60, at: null, hand: 5 } } },
+		{ name: "House Table", players: 2, status: "waiting", sb: 10, bb: 25, escalation: null }
+	];
+	fake.acks.adminLogin = { ok: true, players: [] };
+	fake.acks.adminTables = () => ({ ok: true, tables: tables });
+	fake.acks.adminCreateTable = payload => payload.name === "Nope" ?
+		{ ok: false, code: "exists", message: "a table named Nope already exists" } :
+		{ ok: true, name: payload.name };
+
+	$("adminPassword").value = "s3cret";
+	$("adminLogin").click();
+	await settle();
+
+	let rows = h.tableRows();
+	assert.equal(rows.length, 2);
+
+	// the escalating row shows its place in the schedule; the schedule itself
+	// rides the cell's title
+	assert.equal(rows[0].querySelectorAll("td")[3].textContent, "20/40 (2/3)");
+	assert.match(rows[0].querySelectorAll("td")[3].title, /10\/25, 20\/40, 30\/60/);
+	assert.equal(rows[1].querySelectorAll("td")[3].textContent, "10/25");
+	assert.equal(rows[1].querySelectorAll("td")[3].title, "");
+
+	// the delete goes out for a seated table too — the button never waits
+	assert.equal(button(rows[0], "Delete").disabled, false);
+	button(rows[0], "Delete").click();
+	await settle();
+	assert.deepEqual(fake.sent.find(x => x.msg === "adminDeleteTable").payload, { name: "Esc Table" });
+	assert.equal($("adminMsg").textContent, "Deleted Esc Table");
+
+	// the create line: name, schedule, and trigger
+	$("tableAddName").value = "  Big Stack  ";
+	$("tableAddLevels").value = "10/25, 20/40";
+	$("tableAddUnit").value = "rounds";
+	$("tableAddEvery").value = "3";
+	$("tableAddCreate").click();
+	await settle();
+	assert.deepEqual(fake.sent.filter(x => x.msg === "adminCreateTable").pop().payload, {
+		name: "Big Stack",
+		levels: "10/25, 20/40",
+		escalation: { unit: "rounds", every: 3 }
+	});
+	assert.equal($("adminMsg").textContent, "Created Big Stack");
+	assert.equal($("tableAddName").value, "", "the line clears for the next table");
+
+	// bare blinds travel as numbers; no schedule, no trigger
+	$("tableAddName").value = "Plain";
+	$("tableAddSb").value = "25";
+	$("tableAddBb").value = "50";
+	$("tableAddCreate").click();
+	await settle();
+	assert.deepEqual(fake.sent.filter(x => x.msg === "adminCreateTable").pop().payload, { name: "Plain", smallBlind: 25, bigBlind: 50 });
+
+	// minutes with no count means one-minute intervals — the default the hint promises
+	$("tableAddName").value = "Clock";
+	$("tableAddLevels").value = "10/25, 20/40";
+	$("tableAddUnit").value = "minutes";
+	$("tableAddCreate").click();
+	await settle();
+	assert.deepEqual(fake.sent.filter(x => x.msg === "adminCreateTable").pop().payload.escalation, { unit: "minutes", every: 1 });
+
+	// a nameless create never leaves the page
+	fake.sent.length = 0;
+	$("tableAddName").value = "  ";
+	$("tableAddCreate").click();
+	await settle();
+	assert.equal(fake.sent.some(x => x.msg === "adminCreateTable"), false);
+	assert.match($("adminMsg").textContent, /name is required/);
+
+	// the server's refusal rides the message line
+	$("tableAddName").value = "Nope";
+	$("tableAddCreate").click();
+	await settle();
+	assert.match($("adminMsg").textContent, /already exists/);
+	$("tableAddName").value = "";
+});
+
 test("admin: the sessions view counts down the grace and ends it on demand", async () => {
 	let h = await harness();
 	let $ = h.$;

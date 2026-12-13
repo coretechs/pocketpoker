@@ -73,7 +73,7 @@ function seat (id, name, extra) {
 function snap (over) {
 	return Object.assign({
 		v: 1, table: "House Table", status: "waiting", round: 1, stage: 0,
-		sb: 10, bb: 25, button: 0, dealer: "Ada", board: [],
+		sb: 10, bb: 25, escalation: null, button: 0, dealer: "Ada", board: [],
 		pot: { inPot: 0, inFront: 0, total: 0 },
 		players: [], turn: null, turnEndsAt: null, startsAt: null,
 		log: [], result: null, you: null, stood: null
@@ -1120,6 +1120,63 @@ test("lobby: the table list drives the pre-join view", async () => {
 	assert.equal(h.local.getItem("playerName"), null);
 	assert.equal(h.$("lobby").hidden, false);
 	assert.equal(h.$("main").hidden, true);
+});
+
+test("render: the escalating table's header carries its schedule", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.initDom();
+
+	// minutes mode: the level, the next pair, and a countdown that ticks
+	let at = Date.now() + 42000;
+	h.applyState(snap({
+		sb: 20, bb: 40,
+		players: [ seat("you", "You"), seat("ada", "Ada") ],
+		escalation: { unit: "minutes", every: 1, levels: [ [10, 25], [20, 40], [30, 60] ], level: 1, next: { sb: 30, bb: 60, at: at, hand: null } }
+	}));
+	h.render();
+
+	let info = h.$("tableInfo");
+	assert.equal(info.textContent, "House Table  ·  blinds 20/40  ·  level 2/3, next 30/60 in ");
+	let tick = info.querySelector("[data-countdown]");
+	assert.ok(tick, "the countdown rides the header");
+	assert.equal(Number(tick.dataset.countdown), at);
+	h.renderTimers();
+	assert.equal(tick.textContent, "42s");
+
+	// rounds mode: the next level's opening hand, no countdown
+	h.applyState(snap({
+		players: [ seat("you", "You"), seat("ada", "Ada") ],
+		escalation: { unit: "rounds", every: 2, levels: [ [10, 25], [20, 40] ], level: 0, next: { sb: 20, bb: 40, at: null, hand: 3 } }
+	}));
+	h.render();
+	assert.equal(h.$("tableInfo").textContent, "House Table  ·  blinds 10/25  ·  level 1/2, next 20/40 at hand 3");
+	assert.equal(h.$("tableInfo").querySelector("[data-countdown]"), null);
+
+	// the schedule's end holds: the level count and nothing else
+	h.applyState(snap({
+		sb: 30, bb: 60,
+		players: [ seat("you", "You"), seat("ada", "Ada") ],
+		escalation: { unit: "rounds", every: 2, levels: [ [10, 25], [30, 60] ], level: 1, next: null }
+	}));
+	h.render();
+	assert.equal(h.$("tableInfo").textContent, "House Table  ·  blinds 30/60  ·  level 2/2");
+
+	// the lobby row's blinds cell carries the schedule as its title
+	reset(h.S);
+	h.applyTables([ {
+		name: "High Table", players: 1, status: "waiting", sb: 10, bb: 25,
+		escalation: { unit: "minutes", every: 5, levels: [ [10, 25], [15, 30] ], level: 0, next: null }
+	} ]);
+	h.render();
+	let blinds = h.$("lobbyList").querySelector(".lobbyBlinds");
+	assert.equal(blinds.textContent, "blinds 10/25");
+	assert.equal(blinds.title, "Escalates every 5 minutes: 10/25, 15/30");
+
+	// a static table's row and header stay bare
+	h.applyTables([ { name: "House Table", players: 2, status: "inhand", sb: 10, bb: 25, escalation: null } ]);
+	h.render();
+	assert.equal(h.$("lobbyList").querySelector(".lobbyBlinds").title, "");
 });
 
 test("lobby: an empty registry offers the create hint; updates re-render", async () => {
