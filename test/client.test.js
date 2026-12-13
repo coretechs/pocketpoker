@@ -1016,6 +1016,28 @@ test("chat: its own pane beside the game log, newest first, plain text", async (
 	assert.equal(h.$("messages").children[0].textContent, "Ada wins 175");
 });
 
+test("lobby: the registry arrives on connect, not only on broadcasts", async () => {
+	let h = await harness();
+	reset(h.S);
+
+	// the connect's listTables ack fills the registry: a page loaded onto a
+	// running server sees its tables without waiting for the next change to
+	// push one
+	fake.reply = { ok: true, tables: [ { name: "House Table", players: 2, status: "inhand", sb: 10, bb: 25 } ] };
+	fake.handlers.connect();
+	await settle();
+	fake.reply = null;
+	assert.equal(h.S.tables.length, 1);
+	assert.equal(h.S.tables[0].name, "House Table");
+
+	// a bare ok (no registry on it) leaves the list empty rather than stale
+	reset(h.S);
+	h.applyTables([ { name: "Old Table", players: 1, status: "waiting", sb: 10, bb: 25 } ]);
+	fake.handlers.connect();
+	await settle();
+	assert.deepEqual(h.S.tables, []);
+});
+
 test("lobby: the table list drives the pre-join view", async () => {
 	let h = await harness();
 	reset(h.S);

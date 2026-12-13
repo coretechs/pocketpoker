@@ -24,8 +24,13 @@ function flushPending () {
 
 socket.on("connect", () => {
 	applyConnection(true);
-	// the lobby registry arrives on connect and with every table change
-	emit("listTables", {});
+	// the lobby registry arrives on connect and with every table change —
+	// the connect's own answer is the ack, not a broadcast: a page loaded
+	// onto a running server must see its tables without waiting for the
+	// next join, leave, or status change to push one
+	emit("listTables", {}).then(ack => {
+		if(ack && ack.ok) applyTables(ack.tables);
+	});
 	// a stored identity resumes its seat automatically; the buffered
 	// intents ride along behind it — a refused resume would refuse them
 	// not-seated all the same, so they are dropped instead
