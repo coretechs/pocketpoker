@@ -234,13 +234,17 @@ test("header: the connection lamp, the table info, chat, and the leave", async (
 	assert.equal(h.$("connLabel").textContent, "Connected");
 	assert.ok(!h.$("conn").classList.contains("off"));
 
-	// seated: the table info fills the middle, and the identity and the
-	// Leave button ride the player box's right arm
+	// seated: the table info fills the middle; the player box's identity-
+	// and-Leave arm stands down, and your own seat box carries the way out
 	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
 	h.render();
 	assert.equal(h.$("tableInfo").textContent, "House Table  ·  blinds 10/25");
-	assert.equal(h.$("playerName").textContent, "You");
-	assert.equal(h.$("leave").textContent, "Leave");
+	assert.equal(h.$("playerMeta").hidden, true, "the box's arm stands down for a seat");
+	let myRow = [ ...h.$("playerList").children ].find(r => r.classList.contains("you")),
+		adaRow = [ ...h.$("playerList").children ].find(r => !r.classList.contains("you"));
+	assert.equal(myRow.querySelector(".seatLeave").hidden, false, "Leave rides my seat box");
+	assert.equal(myRow.querySelector(".seatLeave").textContent, "Leave");
+	assert.equal(adaRow.querySelector(".seatLeave").hidden, true, "and theirs alone");
 	assert.equal(h.$("chatRow").hidden, false);
 
 	// chat wiring
@@ -261,8 +265,8 @@ test("header: the connection lamp, the table info, chat, and the leave", async (
 	// in the queue for the resume — its own test below covers that)
 	h.applyConnection(true);
 
-	// leave: the seat clears back to the lobby
-	h.$("leave").click();
+	// leave: the seat clears back to the lobby — the seat box's button
+	myRow.querySelector(".seatLeave").click();
 	await settle();
 	assert.ok(fake.sent.some(e => e.msg === "leave"));
 	assert.equal(h.S.snapshot, null);
@@ -769,10 +773,12 @@ test("seats: the cards hold the left and the data stacks to their right", async 
 	assert.equal(ada.querySelector(".seatMoney .seatChips").textContent, "800");
 	assert.ok(ada.querySelector(".seatFoot .seatStatus"));
 
-	// the foot row carries the status (and the swap button) — the cards
-	// lead the box itself, hard left, never shifted by what the status shows
+	// the foot row carries the status (and the swap button, and the hidden
+	// Leave — yours alone when the box is yours) — the cards lead the box
+	// itself, hard left, never shifted by what the status shows
 	let foot = [ ...ada.querySelector(".seatFoot").children ].map(e => e.className.split(" ")[0]);
-	assert.deepEqual(foot, [ "seatStatus", "seatSwap" ]);
+	assert.deepEqual(foot, [ "seatStatus", "seatSwap", "seatLeave" ]);
+	assert.equal(ada.querySelector(".seatFoot .seatLeave").hidden, true, "an opponent's box has no way out");
 
 	// the money row: the street wager, plus the hand total once it differs
 	assert.equal(ada.querySelector(".seatWager").textContent, "bet 30");
@@ -909,7 +915,8 @@ test("spectator: the watch view without seat or cards, and leaving it", async ()
 	h.render();
 
 	assert.equal(h.$("playerName").textContent, "Wendy (spectating)");
-	assert.equal(h.$("leave").textContent, "Leave", "the way out rides the box's arm");
+	assert.equal(h.$("playerMeta").hidden, false, "the seatless keep the box's arm");
+	assert.equal(h.$("leave").textContent, "Leave", "the arm carries the way out");
 
 	// board + pot render; the action box stays empty, the hint rides the status line
 	assert.equal(h.$("gameCards").querySelectorAll("img").length, 3);

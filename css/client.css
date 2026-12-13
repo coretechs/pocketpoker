@@ -603,6 +603,14 @@ p {
   min-height: 1.4rem;
 }
 
+/* your own box's way out: the Leave button holds the foot row's right
+   end — the place the swap button would, the two never sharing a box */
+.seatLeave {
+  margin-left: auto;
+  min-height: 1.4rem;
+  padding: 0 0.4rem;
+}
+
 /* the dealer button: a small cream disc pinned beside the dealer's seat,
    standing in for the physical button on the felt */
 .dealerFlag {
@@ -1067,6 +1075,7 @@ p {
   button,
   input,
   .seatSwap,
+  .seatLeave,
   .lobbyTable button {
     min-height: 2.75rem;
   }
@@ -1210,8 +1219,11 @@ p {
     height: 35px;
   }
 
-  .seatSwap {
+  .seatSwap, .seatLeave {
     min-height: 2rem;
+  }
+
+  .seatSwap {
     min-width: 2rem;
   }
 
