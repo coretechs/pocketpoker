@@ -575,90 +575,53 @@ p {
 
 /* seat states */
 
-/* the acting seat: a strobing neon palette — the outline, the glow, the name
-   and a wash over the card face all cycle through the neons together, so the
-   seat on the clock flares until the action moves on */
+/* the acting seat: a slow strobe between red and green — the outline, the
+   glow, and a wash over the card face all swing together, so the seat on
+   the clock pulses until the action moves on. The name stays white like
+   everyone else's, at all times */
 .seat.turn {
   background-color: rgba(10, 16, 14, 0.9);
-  outline: 1px solid #ff2bd6;
-  animation: turnStrobe 1.6s linear infinite;
+  outline: 1px solid #ff2e2e;
+  animation: turnStrobe 3s linear infinite;
 }
 
 @keyframes turnStrobe {
   0% {
-    outline-color: #ff2bd6;
-    background-image: linear-gradient(rgba(255, 43, 214, 0.16), rgba(255, 43, 214, 0.16));
-    box-shadow: 0 0 10px 2px rgba(255, 43, 214, 0.7), var(--card-shadow);
+    outline-color: #ff2e2e;
+    background-image: linear-gradient(rgba(255, 46, 46, 0.16), rgba(255, 46, 46, 0.16));
+    box-shadow: 0 0 10px 2px rgba(255, 46, 46, 0.7), var(--card-shadow);
   }
-  20% {
-    outline-color: #2ff4ff;
-    background-image: linear-gradient(rgba(47, 244, 255, 0.16), rgba(47, 244, 255, 0.16));
-    box-shadow: 0 0 10px 2px rgba(47, 244, 255, 0.7), var(--card-shadow);
-  }
-  40% {
-    outline-color: #63ff5c;
-    background-image: linear-gradient(rgba(99, 255, 92, 0.16), rgba(99, 255, 92, 0.16));
-    box-shadow: 0 0 10px 2px rgba(99, 255, 92, 0.7), var(--card-shadow);
-  }
-  60% {
-    outline-color: #ffb02e;
-    background-image: linear-gradient(rgba(255, 176, 46, 0.16), rgba(255, 176, 46, 0.16));
-    box-shadow: 0 0 10px 2px rgba(255, 176, 46, 0.7), var(--card-shadow);
-  }
-  80% {
-    outline-color: #b46bff;
-    background-image: linear-gradient(rgba(180, 107, 255, 0.16), rgba(180, 107, 255, 0.16));
-    box-shadow: 0 0 10px 2px rgba(180, 107, 255, 0.7), var(--card-shadow);
+  50% {
+    outline-color: #39ff14;
+    background-image: linear-gradient(rgba(57, 255, 20, 0.16), rgba(57, 255, 20, 0.16));
+    box-shadow: 0 0 10px 2px rgba(57, 255, 20, 0.7), var(--card-shadow);
   }
   100% {
-    outline-color: #ff2bd6;
-    background-image: linear-gradient(rgba(255, 43, 214, 0.16), rgba(255, 43, 214, 0.16));
-    box-shadow: 0 0 10px 2px rgba(255, 43, 214, 0.7), var(--card-shadow);
+    outline-color: #ff2e2e;
+    background-image: linear-gradient(rgba(255, 46, 46, 0.16), rgba(255, 46, 46, 0.16));
+    box-shadow: 0 0 10px 2px rgba(255, 46, 46, 0.7), var(--card-shadow);
   }
-}
-
-/* the name strobes in step with the box */
-.seat.turn .seatName {
-  animation: turnStrobeName 1.6s linear infinite;
-}
-
-@keyframes turnStrobeName {
-  0%   { color: #ff2bd6; }
-  20%  { color: #2ff4ff; }
-  40%  { color: #63ff5c; }
-  60%  { color: #ffb02e; }
-  80%  { color: #b46bff; }
-  100% { color: #ff2bd6; }
 }
 
 /* no flash for anyone who'd rather not: hold a single neon instead */
 @media (prefers-reduced-motion: reduce) {
-  .seat.turn,
-  .seat.turn .seatName {
-    animation: none;
-  }
   .seat.turn {
-    outline-color: #2ff4ff;
-    box-shadow: 0 0 10px 2px rgba(47, 244, 255, 0.7), var(--card-shadow);
-    background-image: linear-gradient(rgba(47, 244, 255, 0.16), rgba(47, 244, 255, 0.16));
-  }
-  .seat.turn .seatName {
-    color: #2ff4ff;
+    animation: none;
+    outline-color: #39ff14;
+    box-shadow: 0 0 10px 2px rgba(57, 255, 20, 0.7), var(--card-shadow);
+    background-image: linear-gradient(rgba(57, 255, 20, 0.16), rgba(57, 255, 20, 0.16));
   }
 }
 
 /* your own box stands out from the rest: a bolder accent edge ringed one
    pixel out, with a whisper of the accent wash over the dark card face —
    the player box (cards & actions) wears the same treatment, so the two
-   places that are yours read as one */
+   places that are yours read as one. The name stays white like every
+   other's, at all times */
 .seat.you {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent), var(--card-shadow);
   background-image: linear-gradient(var(--you-wash), var(--you-wash));
-}
-
-.seat.you .seatName {
-  color: var(--accent);
 }
 
 .seat.folded {
@@ -671,14 +634,14 @@ p {
 }
 
 /* the hand's winner, from the result until the round resets: the box's edge
-   and name go bold green, and a Winner title floats above the box */
+   goes bold green and a Winner title floats above the box — the name stays
+   white, just bolded */
 .seat.winner {
   border-color: var(--chip-green);
   box-shadow: 0 0 0 1px var(--chip-green), var(--card-shadow);
 }
 
 .seat.winner .seatName {
-  color: var(--chip-green);
   font-weight: bold;
 }
 
