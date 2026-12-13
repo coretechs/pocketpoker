@@ -5,7 +5,7 @@
 // player id, and only when their content signature changes.
 
 import { STATE, togglePeek } from "./state.js";
-import { join, leave, chat, start, act, sit, muck } from "./actions.js";
+import { join, leave, chat, start, act, muck } from "./actions.js";
 
 const DOM = {
 	playerName: document.getElementById("playerName"),
@@ -456,9 +456,9 @@ function renderSeats (s) {
 
 	// my own box always leads the quadrant: the display order lifts my seat
 	// to the front, while the snapshot's seat index rides with the player
-	// unchanged — the dealer flag, the blind pills, and the swap target all
-	// key off it, not off the box's position. A spectator (or the stood
-	// view) holds no seat here, and the order stands as the snapshot has it.
+	// unchanged — the dealer flag and the blind pills key off it, not off
+	// the box's position. A spectator (or the stood view) holds no seat
+	// here, and the order stands as the snapshot has it.
 	let order = s.players.map((p, idx) => ({ p: p, idx: idx })),
 		me = order.findIndex(o => o.p.id === STATE.playerId);
 	if(me > 0) order.unshift(order.splice(me, 1)[0]);
@@ -492,8 +492,8 @@ function buildSeat () {
 	// the list is up), then the hole cards hold the left in their own
 	// column, and all the data stacks to their right in the data column —
 	// identity, money, status. The turn clock rides to the right of the
-	// name in the head row; the status (folded, all in, offline) and the
-	// swap button close the foot row — the way out lives in the header now.
+	// name in the head row; the status (folded, all in, offline) closes
+	// the foot row — the way out lives in the header now.
 	let row = el("div", "seat"),
 		winner = el("span", "winnerFlag", "Winner"),
 		cards = el("span", "seatCards"),
@@ -508,8 +508,7 @@ function buildSeat () {
 		wager = el("span", "seatWager"),
 		total = el("span", "seatTotal"),
 		foot = el("div", "seatFoot"),
-		status = el("span", "seatStatus"),
-		swap = el("button", "seatSwap btnQuiet", "⇄");
+		status = el("span", "seatStatus");
 
 	flag.hidden = true;
 	flag.title = "Dealer button";
@@ -518,15 +517,13 @@ function buildSeat () {
 	timer.hidden = true;
 	timer.setAttribute("role", "timer");
 	timer.setAttribute("aria-label", "Time left to act");
-	swap.hidden = true;
-	swap.title = "Swap seats with this player";
 
 	head.append(flag, name, timer, blind);
 	money.append(chips, wager, total);
-	foot.append(status, swap);
+	foot.append(status);
 	data.append(head, money, foot);
 	row.append(winner, cards, data);
-	return { row: row, head: head, name: name, timer: timer, flag: flag, winner: winner, blind: blind, chips: chips, wager: wager, total: total, data: data, foot: foot, status: status, cards: cards, swap: swap, cardSig: null };
+	return { row: row, head: head, name: name, timer: timer, flag: flag, winner: winner, blind: blind, chips: chips, wager: wager, total: total, data: data, foot: foot, status: status, cards: cards, cardSig: null };
 }
 
 // seat indices posting the blinds, mirroring Table.blinds() in poker.js: a
@@ -576,7 +573,6 @@ function updateSeat (refs, s, p, idx) {
 	if(s.turn === p.id) cls += " turn";
 	if(wins) cls += " winner";
 	refs.row.className = cls;
-	refs.row.dataset.seat = idx;
 
 	refs.status.textContent = "";
 	if(p.folded) refs.status.append("folded");
@@ -589,11 +585,6 @@ function updateSeat (refs, s, p, idx) {
 	let clock = s.turn === p.id && s.turnEndsAt ? s.turnEndsAt : null;
 	refs.timer.hidden = !clock;
 	if(clock) refs.timer.dataset.countdown = clock;
-
-	// seat swap between hands (a spectator has no seat to swap)
-	let canSwap = !s.spectator && s.status === "waiting" && p.id !== STATE.playerId;
-	refs.swap.hidden = !canSwap;
-	refs.swap.onclick = () => sit(Number(refs.row.dataset.seat));
 
 	// hole cards: revealed at showdown, backs while the hand is live
 	let cardSig = s.status === "showdown" && p.hand && p.hand.length === 2 ? p.hand.join(",")

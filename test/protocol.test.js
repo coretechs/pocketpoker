@@ -1,8 +1,8 @@
 // test/protocol.test.js — server integration: real sockets, real rooms.
 //
 // Fake clients drive protocol v1 against a booted server: join/state sync,
-// authorization, auto-start, turn timers, reconnect, mid-hand leaves, seat
-// swaps, and the disconnect grace period.
+// authorization, auto-start, turn timers, reconnect, mid-hand leaves, and
+// the disconnect grace period.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -549,26 +549,6 @@ test("join: the table holds nine — a tenth fresh joiner is refused", async t =
 	let house = ack.tables.find(x => x.name === "House Table");
 	assert.equal(house.players, 9);
 	assert.equal(house.max, 9);
-});
-
-test("sit: seats swap between hands, not during one", async t => {
-	let srv = await boot({ startMs: 5000 });
-	let [p0, p1] = await joinAll(srv, 2);
-	t.after(() => shutdown(srv, [p0, p1]));
-
-	let ack = await p0.emit("sit", { seat: 1 });
-	assert.equal(ack.ok, true);
-	let s = await p0.until(x => x.players[0].id === "p1", "seats swapped");
-	assert.equal(s.button, 1, "the button follows its player");
-	assert.equal(s.dealer, "Player0", "still the dealer after the swap");
-
-	ack = await p0.emit("start", {});
-	assert.equal(ack.ok, true);
-	await p0.until(x => x.status === "inhand", "hand starts");
-
-	ack = await p0.emit("sit", { seat: 0 });
-	assert.equal(ack.ok, false);
-	assert.equal(ack.code, "in-hand");
 });
 
 test("grace: a seat held through a disconnect is stood when it lapses", async t => {

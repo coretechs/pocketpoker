@@ -478,26 +478,6 @@ class TableRoom {
 		else this.sync();
 	}
 
-	// ---- seating ----
-
-	// swap seats with the player at `seat` (between hands only, so the betting
-	// turn indices never need repair)
-	swapSeats (playerId, seat) {
-		if(this.status !== "waiting") return err("in-hand", "seats can only be swapped between hands");
-		let idx = this.seatOf(playerId);
-		if(idx < 0) return err("not-seated", "you are not seated");
-		if(!Number.isInteger(seat) || seat < 0 || seat >= this.table.players.length) return err("bad-seat", "no such seat");
-		if(seat === idx) return { ok: true };
-
-		let me = this.table.players[idx].name,
-			them = this.table.players[seat].name;
-
-		if(!this.table.switchSeats(playerId, this.table.players[seat].id)) return err("swap-failed", "the seat swap failed");
-		this.logLine(me + " and " + them + " swap seats", "info");
-		this.sync();
-		return { ok: true };
-	}
-
 	// ---- actions ----
 
 	// validate + apply one player action; returns { ok } or { ok, code, message }

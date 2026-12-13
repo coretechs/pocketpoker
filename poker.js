@@ -256,20 +256,6 @@ class Table {
 		return true;
 	}
 
-	switchSeats (playerId1, playerId2) {
-		let idx1 = this.players.findIndex(p => p.id === playerId1),
-			idx2 = this.players.findIndex(p => p.id === playerId2);
-
-		if(idx1 < 0 || idx2 < 0 || idx1 === idx2) return 0;
-
-		let temp = this.players[idx1];
-		this.players[idx1] = this.players[idx2];
-		this.players[idx2] = temp;
-		if(this.button === idx1) this.button = idx2;
-		else if(this.button === idx2) this.button = idx1;
-		return 1;
-	}
-
 	nextRound () {
 		this.reset();
 		this.round++;

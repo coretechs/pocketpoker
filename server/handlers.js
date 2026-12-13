@@ -1,7 +1,7 @@
 // server/handlers.js — protocol v1: validated socket handlers.
 //
 // client → server: joinLobby, listTables, join (optional spectator flag),
-// leave, sit, start, action, muck, chat
+// leave, start, action, muck, chat
 // server → client: hello (this boot's version), state (sanitized snapshot),
 // tables (lobby registry), event (log line), error (the un-acked pushes only)
 //
@@ -152,17 +152,6 @@ function wire (io, lobby, sessions, options, version) {
 
 			if(room) room.standUp(s.id);
 			lobby.broadcastTables();
-			done(ack, { ok: true });
-		});
-
-		socket.on("sit", (payload, ack) => {
-			let s = me(),
-				room = s && lobby.get(s.tableName);
-			if(!room) return fail(socket, ack, "not-seated", "you are not at a table");
-
-			let seat = payload && Number.isInteger(payload.seat) ? payload.seat : NaN;
-			let result = room.swapSeats(s.id, seat);
-			if(!result.ok) return fail(socket, ack, result.code, result.message);
 			done(ack, { ok: true });
 		});
 

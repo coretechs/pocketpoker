@@ -74,7 +74,7 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   ├── betting.test.js    turn order, min-raises, short shoves units
 │   ├── pots.test.js       side-pot construction units
 │   ├── rng.test.js        seeded RNG determinism, deck shuffle
-│   ├── table.test.js      table flow, payouts, stands, seat swaps
+│   ├── table.test.js      table flow, payouts, stands
 │   ├── lobby.test.js      lobby registry, per-room blinds, snapshots
 │   ├── stacks.test.js     chip-stack store edge cases
 │   ├── persistence.test.js stacks surviving server restarts, over sockets
@@ -152,7 +152,6 @@ the socket.io ack.
 | `listTables` | `{}`                          | same registry request: `{ ok, tables }` |
 | `join`    | `{ playerId, name, tableName?, spectator? }` | seats (or resumes) the player; `spectator: true` joins as a watcher with no seat; default table "House Table"; joining an unknown table name opens it |
 | `leave`   | `{}`                             | stands the player and records their cash-out stack; mid-hand wagers become dead money |
-| `sit`     | `{ seat }`                       | swaps seats with another player, between hands only |
 | `start`   | `{}`                             | dealer-only; starts the hand now |
 | `action`  | `{ type, to? }`                  | `type`: fold/check/call/raise/allin; `to`: raise target (total wager) |
 | `muck`    | `{ muck }`                       | the showdown's choice: `true` mucks your hand out of the reveal, `false` shows it again; a live player at a real showdown only |
@@ -179,14 +178,13 @@ last level holds.
 
 | code | meaning |
 |------|---------|
-| `bad-payload` / `bad-action` / `bad-seat` | validation failures |
+| `bad-payload` / `bad-action` | validation failures |
 | `name-taken` | another player sits under that name |
 | `table-full` | `join`: the table holds nine players and the joiner takes a fresh seat |
 | `not-seated` | the player has no table |
 | `not-dealer` / `too-few` / `in-hand` | `start` refusals |
 | `disconnected` | `start` refusal: a seat is held by the disconnect grace; the hand waits for the reconnect (the message names the seat) |
 | `not-your-turn` / `no-hand` / `rejected` | `action` refusals (engine rejected the wager) |
-| `swap-failed` | `sit` could not complete the swap |
 | `replaced` | *(error event)* the same playerId connected from another socket; the stepped-aside window returns to the lobby |
 | `table-gone` | *(error event)* the room the session was bound to went away (the admin stood the last seated player, the table closed); the window steps back to the lobby and the socket leaves the dead table's room with its session |
 | `bad-password` / `locked` / `not-admin` | admin protocol: wrong password, a lockout after repeated wrong passwords, or a socket that never signed in |

@@ -578,7 +578,7 @@ test("showdown: the muck/show buttons replace the action column", async () => {
 	assert.match(line.textContent, /Next hand soon…/);
 });
 
-test("seats: rows, flags, classes, status, swap, reorder, removal", async () => {
+test("seats: rows, flags, classes, status, reorder, removal", async () => {
 	let h = await harness();
 	reset(h.S);
 	let list = h.$("playerList");
@@ -621,18 +621,6 @@ test("seats: rows, flags, classes, status, swap, reorder, removal", async () => 
 	assert.ok(blindOf(cy).className.includes("bb"));
 	assert.equal(blindOf(you).hidden, true);
 	assert.equal(blindOf(ada).hidden, true);
-
-	// between hands: everyone else can be swapped with
-	assert.equal(you.querySelector(".seatSwap").hidden, true);
-	assert.equal(ada.querySelector(".seatSwap").hidden, false);
-	ada.querySelector(".seatSwap").click();
-	await settle();
-	assert.deepEqual(fake.sent[fake.sent.length - 1], { msg: "sit", payload: { seat: 1 } });
-
-	// mid-hand the swap controls disappear
-	h.applyState(snap({ status: "inhand", button: 1, players: [ seat("you", "You"), seat("ada", "Ada"), seat("bo", "Bo") ] }));
-	h.render();
-	assert.equal(rows()[1].querySelector(".seatSwap").hidden, true);
 
 	// my own box leads, the rest follow the snapshot's order; a left seat
 	// loses its row (here the snapshot's Bo-first order still yields to it)
@@ -779,11 +767,11 @@ test("seats: the cards hold the left and the data stacks to their right", async 
 	assert.equal(ada.querySelector(".seatMoney .seatChips").textContent, "800");
 	assert.ok(ada.querySelector(".seatFoot .seatStatus"));
 
-	// the foot row carries the status and the swap button — the way out
-	// lives in the header now — and the cards lead the box itself, hard
-	// left, never shifted by what the status shows
+	// the foot row carries the status alone — the way out lives in the
+	// header — and the cards lead the box itself, hard left, never shifted
+	// by what the status shows
 	let foot = [ ...ada.querySelector(".seatFoot").children ].map(e => e.className.split(" ")[0]);
-	assert.deepEqual(foot, [ "seatStatus", "seatSwap" ]);
+	assert.deepEqual(foot, [ "seatStatus" ]);
 
 	// the money row: the street wager, plus the hand total once it differs
 	assert.equal(ada.querySelector(".seatWager").textContent, "bet 30");
@@ -940,10 +928,6 @@ test("spectator: the watch view without seat or cards, and leaving it", async ()
 	assert.equal(rows[0].querySelector(".seatCards img").src.endsWith("images/b1fv.svg"), true);
 	assert.equal(rows[1].querySelectorAll(".seatCards img").length, 0, "a folded seat shows none");
 	assert.ok(!rows[0].querySelector(".seatName").textContent.includes("(you)"));
-
-	// no seat swap controls for a watcher
-	assert.equal(rows[0].querySelector(".seatSwap").hidden, true);
-	assert.equal(rows[1].querySelector(".seatSwap").hidden, true);
 
 	// showdown: the server sends no hands to a spectator, so nothing is revealed
 	h.applyState(snap({

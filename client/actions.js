@@ -102,10 +102,6 @@ export function leave () {
 	});
 }
 
-export function sit (seat) {
-	return intent("sit", { seat: seat });
-}
-
 export function start () {
 	return intent("start", {});
 }

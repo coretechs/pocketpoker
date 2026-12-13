@@ -1,4 +1,4 @@
-// test/table.test.js — table flow: blinds, deals, payouts, stands, seat swaps.
+// test/table.test.js — table flow: blinds, deals, payouts, stands.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -190,24 +190,6 @@ test("leave: unknown player", () => {
 	let t = makeTable(["P0", "P1"]);
 	assert.equal(t.leave("Nobody"), 0);
 	assert.equal(t.players.length, 2);
-});
-
-test("switchSeats: swaps players and follows the button", () => {
-	let t = makeTable(["P0", "P1", "P2"]);
-	t.button = 1;
-	assert.equal(t.switchSeats(0, 2), 1);
-	assert.deepEqual(t.players.map(p => p.name), ["P2", "P1", "P0"]);
-	assert.equal(t.button, 1, "button untouched when seats around it swap");
-	t.switchSeats(1, 2);
-	assert.equal(t.button, 0, "button follows its player");
-	assert.equal(t.players[t.button].id, 1);
-});
-
-test("switchSeats: unknown id is a no-op", () => {
-	let t = makeTable(["P0", "P1", "P2"]);
-	assert.equal(t.switchSeats(0, 99), 0);
-	assert.deepEqual(t.players.map(p => p.name), ["P0", "P1", "P2"]);
-	assert.equal(Object.keys(t.players).length, 3, "no stray -1 property");
 });
 
 test("nextRound: empty table does not NaN the button", () => {

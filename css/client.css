@@ -50,9 +50,9 @@ p {
 }
 
 /* utility buttons — the page's second tier, quieter than the poker-button
-   action row: the lobby's Join and Spec and the seats' swap live here. The
-   quiet chrome only — the corners come from the base's button rule, as on
-   every button in the app */
+   action row: the lobby's Join and Spec live here. The quiet chrome only —
+   the corners come from the base's button rule, as on every button in the
+   app */
 .btnQuiet {
   padding: 0.05rem 0.5rem;
   border: 1px solid var(--card-edge);
@@ -700,11 +700,6 @@ p {
   margin-right: 2px;
 }
 
-.seatSwap {
-  margin-left: auto;
-  min-height: 1.4rem;
-}
-
 /* the dealer button: a small cream disc pinned beside the dealer's seat,
    standing in for the physical button on the felt */
 .dealerFlag {
@@ -1161,20 +1156,15 @@ p {
 
   /* tap targets: everything thumb-sized — the audit measured the action
      buttons 156×32, the presets 49×32, the slider 29px tall, the chat
-     "Say" 39×32, the seat swap 29×24 and the header buttons 128×35. The
-     id/class rules that set smaller minimums get their own override. The
-     fields join the set (the base's 1.8rem floor was the zoom guard's,
-     not a thumb's) — the chat row is button-tall already, so its input
-     grows into the row, not past it. */
+     "Say" 39×32 and the header buttons 128×35. The id/class rules that
+     set smaller minimums get their own override. The fields join the set
+     (the base's 1.8rem floor was the zoom guard's, not a thumb's) — the
+     chat row is button-tall already, so its input grows into the row, not
+     past it. */
   button,
   input,
-  .seatSwap,
   .lobbyTable button {
     min-height: 2.75rem;
-  }
-
-  .seatSwap {
-    min-width: 2.75rem;
   }
 
   /* the raise slider gets a real track and a grabbable thumb instead of
@@ -1310,14 +1300,6 @@ p {
   .seat .tinyCard {
     width: 24px;
     height: 35px;
-  }
-
-  .seatSwap {
-    min-height: 2rem;
-  }
-
-  .seatSwap {
-    min-width: 2rem;
   }
 
   /* the player box keeps its side-by-side shape, shrunken: the cards about
