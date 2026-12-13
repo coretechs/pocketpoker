@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-all seven of the connection audit's items shipped, 2026-12-13.)
+the disconnected-seat start gate shipped, 2026-12-13.)
 
 ## Where things stand
 
@@ -275,6 +275,28 @@ all seven of the connection audit's items shipped, 2026-12-13.)
   test's single channel), the C test's dangling state now grown directly
   (the lobby's own paths sweep it real), and each was checked to fail
   against the unfixed code. 168 tests, lint clean.
+- **The disconnected-seat start gate (2026-12-13)**: a hand no longer deals
+  to a disconnected seat — the bug the live run reported: the table
+  auto-started (and the dealer's and admin's starts sailed through) with the
+  other player held by the grace, the game running with one live player
+  against a seat the turn timer played for them. `TableRoom` grew the start
+  gate itself — `canStart()`: waiting, two seats, every socket live — and
+  `beginHand`, `scheduleStart`, the dealer's `start`, and the admin's
+  `startTable` all funnel through it; `startRefusal()` names the gate's
+  reason, so the refusals read "the hand waits for Bob to reconnect"
+  (`disconnected`) instead of a misleading "too-few" against two seated
+  players. The disconnect handler cancels an armed countdown the moment the
+  seat goes down (`cancelStart`, extracted from `standUp`'s waiting branch —
+  the F fix's code), and the reconnect re-arms it through the join's own
+  `scheduleStart`. The waiting table's hint names the away seat ("Waiting
+  for Bob to reconnect…", render.js's mirrored `listJoin`). Pinned by the
+  protocol test (the countdown dies with the disconnect, nothing deals past
+  the old firing time, the dealer's and the admin's starts refuse by name,
+  the reconnect re-arms and the hand starts), a room-level gate test, and
+  the client test's hint case; the protocol test was checked to fail against
+  the unfixed server. The room tests seat their dealers through a `seat()`
+  helper — an unbound player reads as disconnected and holds the start.
+  170 tests, lint clean.
 
 ## Gotchas worth remembering
 

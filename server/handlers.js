@@ -165,8 +165,11 @@ function wire (io, lobby, sessions, options) {
 				room = s && lobby.get(s.tableName);
 			if(!room) return fail(socket, ack, "not-seated", "you are not at a table");
 
-			if(room.status !== "waiting") return fail(socket, ack, "in-hand", "a hand is already in progress");
-			if(room.table.players.length < 2) return fail(socket, ack, "too-few", "at least two players are needed");
+			// the room's own start gate, named: in-hand, too-few, or the
+			// away seat the hand waits for — a disconnected seat holds its
+			// grace, and a hand never deals to it
+			let refusal = room.startRefusal();
+			if(refusal) return fail(socket, ack, refusal.code, refusal.message);
 
 			let dealer = room.dealer();
 			if(!dealer || dealer.id !== s.id) return fail(socket, ack, "not-dealer", "only the dealer can start a hand");
@@ -219,6 +222,12 @@ function wire (io, lobby, sessions, options) {
 				lobby.broadcastTables();
 				return;
 			}
+
+			// the seat just went down: an armed auto-start dies with it —
+			// the start gate waits for every socket, so the waiting table
+			// stops advertising a start it cannot make. The reconnect
+			// re-arms it (the join's own scheduleStart).
+			room.cancelStart();
 
 			room.sync(); // show the seat as disconnected
 

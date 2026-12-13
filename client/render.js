@@ -178,6 +178,13 @@ function enterTableFromLobby (tableName) {
 	else DOM.playerInput.focus();
 }
 
+// "Ann", "Ann and Bob", "Ann, Bob and Cal" — the server log's join, mirrored
+// so the waiting hint reads the way the start refusal does
+function listJoin (names) {
+	if(names.length < 3) return names.join(" and ");
+	return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+}
+
 // a countdown span: the clock ticks in place (renderTimers), and the role +
 // label give assistive tech a name for it — the text alone is just "12s"
 function countdownSpan (endsAt, label) {
@@ -192,7 +199,8 @@ function renderDealer (s) {
 	let box = DOM.dealerButtons,
 		dealer = s && s.players.length ? s.players[s.button] : null,
 		mine = !!(dealer && dealer.id === STATE.playerId),
-		sig = s ? [ s.status, s.players.length, dealer ? dealer.id : "", s.startsAt ? 1 : 0 ].join(":") : "none";
+		away = s && s.status === "waiting" ? s.players.filter(p => !p.connected).map(p => p.name) : [],
+		sig = s ? [ s.status, s.players.length, dealer ? dealer.id : "", s.startsAt ? 1 : 0, away.join(",") ].join(":") : "none";
 
 	if(sig === dealerSig) return;
 	dealerSig = sig;
@@ -211,7 +219,11 @@ function renderDealer (s) {
 		}
 	}
 	else if(s.status === "waiting") {
-		box.append(el("span", "hint", "Waiting for players…"));
+		// a held-away seat names itself: the start waits for the reconnect
+		// (the grace holds the seat), not for a player
+		box.append(el("span", "hint", away.length
+			? "Waiting for " + listJoin(away) + " to reconnect…"
+			: "Waiting for players…"));
 		if(s.players.length >= 2 && s.startsAt) {
 			box.append(el("span", "hint", " auto-starts in "));
 			box.append(countdownSpan(s.startsAt, "Time until the hand starts"));

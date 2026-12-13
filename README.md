@@ -114,7 +114,10 @@ Design rules:
   hands, or the table auto-starts (`startMs`); each turn has an action timer
   (`turnMs`, timeout checks if it can, else folds); results hold for
   `resultMs`; a disconnected seat is held for `graceMs`, then stood (mid-hand
-  street wagers become dead money, indices repaired).
+  street wagers become dead money, indices repaired). A hand never deals to a
+  disconnected seat: the start — dealer, auto-start timer, or admin
+  force-start — waits for every socket, and the waiting table names the seat
+  it waits for.
 - A player stood for busting keeps their connection: the table view offers a
   **Sit down** button once the stack covers the big blind — an admin top-up
   syncs it live — and sitting down is a plain re-join that resumes the
@@ -156,6 +159,7 @@ the socket.io ack.
 | `table-full` | `join`: the table holds nine players and the joiner takes a fresh seat |
 | `not-seated` | the player has no table |
 | `not-dealer` / `too-few` / `in-hand` | `start` refusals |
+| `disconnected` | `start` refusal: a seat is held by the disconnect grace; the hand waits for the reconnect (the message names the seat) |
 | `not-your-turn` / `no-hand` / `rejected` | `action` refusals (engine rejected the wager) |
 | `swap-failed` | `sit` could not complete the swap |
 | `replaced` | *(error event)* the same playerId connected from another socket; the stepped-aside window returns to the lobby |

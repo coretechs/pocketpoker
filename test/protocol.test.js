@@ -501,6 +501,54 @@ test("stand: the auto-start countdown dies with the second player", async t => {
 	assert.equal(s.startsAt, null, "the countdown stays dead");
 });
 
+test("start: the hand waits for a disconnected seat, and the reconnect re-arms", async t => {
+	// startMs long enough that the armed countdown survives the joinAll
+	// round trips until the disconnect lands
+	let srv = await boot({ startMs: 800, turnMs: 5000 }, undefined, "s3cret");
+	let [p0, p1] = await joinAll(srv, 2);
+	t.after(() => shutdown(srv, [p0, p1]));
+
+	// the auto-start is armed with both seats live
+	await p0.until(x => !!x.startsAt, "the countdown arms");
+
+	// p1 drops: the countdown dies with the seat going down — the same sync
+	// that marks the seat disconnected carries no startsAt
+	p1.socket.disconnect();
+	let s = await p0.until(x => x.players.find(p => p.id === "p1").connected === false, "p1 shows disconnected");
+	assert.equal(s.startsAt, null, "the disconnect kills the armed countdown");
+
+	// and it stays dead: past the armed timer's firing time, the gate holds
+	await sleep(1000);
+	s = p0.latest();
+	assert.equal(s.status, "waiting", "the away seat holds the start");
+	assert.ok(p0.events.every(e => !/Hand #/.test(e.text)), "no hand was dealt to the away seat");
+
+	// the dealer's start refuses against the away seat, naming it
+	let ack = await p0.emit("start", {});
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "disconnected");
+	assert.match(ack.message, /the hand waits for Player1 to reconnect/);
+
+	// the admin's force-start carries the same gate
+	let admin = await makePlayer(srv, "adm", "Adm");
+	t.after(() => admin.socket.disconnect());
+	ack = await admin.emit("adminLogin", { password: "s3cret" });
+	assert.equal(ack.ok, true);
+	ack = await admin.emit("adminStartTable", { name: "House Table" });
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "disconnected");
+
+	// the reconnect re-arms the countdown, and the hand starts on its own
+	let p1b = await makePlayer(srv, "p1", "Player1");
+	t.after(() => p1b.socket.disconnect());
+	ack = await p1b.join();
+	assert.equal(ack.ok, true);
+	await p1b.until(x => !!x.startsAt, "the countdown re-arms");
+	s = await p1b.until(x => x.status === "inhand", "the hand starts", 3000);
+	assert.equal(s.players.length, 2);
+	assert.ok(s.players.every(p => p.connected), "every seat live for the deal");
+});
+
 test("replaced: a second socket under the same identity takes the seat", async t => {
 	let srv = await boot({ startMs: 5000 }, undefined, "s3cret");
 	let p0 = await makePlayer(srv, "p0", "Player0");

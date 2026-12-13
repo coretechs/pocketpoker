@@ -17,6 +17,15 @@ function fakeLobby (options) {
 	return new Lobby({ io: fakeIo(), sessions: new Sessions(), options: Object.assign({}, DEFAULTS, options) });
 }
 
+// joinPlayer plus a bound session: the start gate counts connected seats,
+// so a room test that deals must seat through here — an unbound player
+// reads as disconnected and holds the start
+function seat (lobby, room, id, name) {
+	let p = room.joinPlayer(id, name);
+	lobby.deps.sessions.bind(id, name, "sock-" + id, room.name);
+	return p;
+}
+
 test("lobby: rooms default to 10/25 blinds", () => {
 	let lobby = fakeLobby();
 	let room = lobby.getOrCreate("House Table");
@@ -104,8 +113,8 @@ test("lobby: broadcastTables pushes the registry to every socket", () => {
 test("lobby: a spectator snapshot carries no hole cards, not even at showdown", () => {
 	let lobby = fakeLobby();
 	let room = lobby.getOrCreate("Watch");
-	room.joinPlayer("a", "Ann");
-	room.joinPlayer("b", "Bob");
+	seat(lobby, room, "a", "Ann");
+	seat(lobby, room, "b", "Bob");
 	room.beginHand();
 
 	// mid-hand: the owner sees her cards, the rest of the table does not
@@ -132,8 +141,8 @@ test("lobby: a spectator snapshot carries no hole cards, not even at showdown", 
 test("lobby: a folded player's snapshot carries no hand, never the Fold sentinel", () => {
 	let lobby = fakeLobby();
 	let room = lobby.getOrCreate("Fold");
-	room.joinPlayer("a", "Ann");
-	room.joinPlayer("b", "Bob");
+	seat(lobby, room, "a", "Ann");
+	seat(lobby, room, "b", "Bob");
 	room.beginHand();
 
 	// whoever holds the turn folds; heads-up that ends the hand at once
@@ -175,8 +184,8 @@ function showdown (room, setup) {
 test("lobby: a split result names every winner with their own amount", () => {
 	let lobby = fakeLobby();
 	let room = lobby.getOrCreate("Split");
-	room.joinPlayer("a", "Ann");
-	room.joinPlayer("b", "Bob");
+	seat(lobby, room, "a", "Ann");
+	seat(lobby, room, "b", "Bob");
 	room.beginHand();
 
 	let last = showdown(room, t => {
@@ -193,9 +202,9 @@ test("lobby: a split result names every winner with their own amount", () => {
 test("lobby: side pots to different winners still read as a split", () => {
 	let lobby = fakeLobby();
 	let room = lobby.getOrCreate("Side");
-	room.joinPlayer("a", "Ann");
-	room.joinPlayer("b", "Bob");
-	room.joinPlayer("c", "Cal");
+	seat(lobby, room, "a", "Ann");
+	seat(lobby, room, "b", "Bob");
+	seat(lobby, room, "c", "Cal");
 	room.beginHand();
 
 	// Ann wins the main pot, Bob the side pot outright, Cal folded: no single
@@ -280,11 +289,34 @@ test("lobby: a busted rejoiner is stood instead of dealing a one-player hand", (
 	assert.equal(room.table.betting, null, "nothing was dealt");
 	assert.ok(room.log.some(l => /Ann is out of chips and stands/.test(l.text)), "the stand is logged");
 
-	// a real second player still gets a hand
+	// a real second player still gets a hand — the start gate's other half,
+	// every seat connected
+	lobby.deps.sessions.bind("b", "Bob", "sock-b", room.name);
 	room.joinPlayer("c", "Cy");
+	lobby.deps.sessions.bind("c", "Cy", "sock-c", room.name);
 	assert.equal(room.beginHand(), true);
 	assert.equal(room.status, "inhand");
 	assert.equal(room.table.players.length, 2);
+});
+
+test("lobby: the start gate holds a disconnected seat, and names it", () => {
+	let lobby = fakeLobby();
+	let room = lobby.getOrCreate("House Table");
+	seat(lobby, room, "a", "Ann");
+	room.joinPlayer("b", "Bob");    // no session: the seat reads as disconnected
+
+	assert.equal(room.beginHand(), false, "a hand never deals to an away seat");
+	assert.equal(room.status, "waiting");
+	assert.equal(room.table.betting, null, "nothing was dealt");
+
+	let refusal = room.startRefusal();
+	assert.equal(refusal.code, "disconnected");
+	assert.match(refusal.message, /the hand waits for Bob to reconnect/);
+
+	// the reconnect satisfies the gate, and the hand starts
+	lobby.deps.sessions.bind("b", "Bob", "sock-b", room.name);
+	assert.equal(room.startRefusal(), null);
+	assert.equal(room.beginHand(), true);
 });
 
 test("lobby: a mid-hand leaver's cash-out stack is what the rejoin resumes", () => {
@@ -299,6 +331,8 @@ test("lobby: a mid-hand leaver's cash-out stack is what the rejoin resumes", () 
 	let room = lobby.getOrCreate("House Table");
 	room.joinPlayer("p", "P");       // the 1000 buy-in persists at the seat
 	room.joinPlayer("q", "Q");
+	lobby.deps.sessions.bind("p", "P", "sock-p", room.name);
+	lobby.deps.sessions.bind("q", "Q", "sock-q", room.name);
 	room.beginHand();                // heads-up: p (the button) posts the SB
 	room.applyAction("p", "call");   // p completes to the BB: 25 committed
 

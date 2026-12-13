@@ -280,6 +280,39 @@ class TableRoom {
 		return e ? { chips: e.chips, canSit: e.chips >= this.table.bb } : null;
 	}
 
+	// the start gate: waiting, two or more seats, and every seat connected.
+	// A hand never deals to a disconnected seat — the grace holds it — so the
+	// start waits for the reconnect (or the lapse, which stands the seat and
+	// drops the count below two). The dealer's start, the admin's force-
+	// start, and the auto-start timer all funnel through here.
+	canStart () {
+		if(this.status !== "waiting" || this.table.players.length < 2) return false;
+		return this.table.players.every(p => this.isConnected(p.id));
+	}
+
+	// the start gate's refusal, named: null when the table is startable,
+	// the reason otherwise — the dealer's start and the admin's force-start
+	// answer with it, so an away seat reads as what it is instead of a
+	// misleading "too-few" against two seated players
+	startRefusal () {
+		if(this.status !== "waiting") return err("in-hand", "a hand is already in progress");
+		if(this.table.players.length < 2) return err("too-few", "at least two players are needed");
+
+		let away = this.table.players.filter(p => !this.isConnected(p.id)).map(p => p.name);
+		if(away.length) return err("disconnected", "the hand waits for " + listJoin(away) + " to reconnect");
+		return null;
+	}
+
+	// the auto-start countdown, off: the timer dies with startsAt, and the
+	// next join or stand re-arms it through scheduleStart. A stale timer
+	// would keep the table advertising "auto-starts in Xs" until it finally
+	// fired into a gate that refuses it
+	cancelStart () {
+		clearTimeout(this.startTimer);
+		this.startTimer = null;
+		this.startsAt = null;
+	}
+
 	// dealer "start" intent and the auto-start timer both funnel here
 	beginHand () {
 		if(this.status !== "waiting") return false;
@@ -294,11 +327,9 @@ class TableRoom {
 			return false;
 		}
 
-		clearTimeout(this.startTimer);
-		this.startTimer = null;
-		this.startsAt = null;
+		this.cancelStart();
 
-		if(this.table.players.length < 2) {
+		if(!this.canStart()) {
 			this.sync();
 			if(this.lobby) this.lobby.broadcastTables();
 			return false;
@@ -326,7 +357,7 @@ class TableRoom {
 
 	scheduleStart () {
 		if(this.status !== "waiting" || this.startTimer) return;
-		if(this.table.players.length < 2) {
+		if(!this.canStart()) {
 			this.startsAt = null;
 			return;
 		}
@@ -562,11 +593,7 @@ class TableRoom {
 			// the countdown dies with the second player: a stale timer would
 			// keep the lone table advertising "auto-starts in Xs" until it
 			// finally fired and beginHand cleared it
-			if(this.table.players.length < 2) {
-				clearTimeout(this.startTimer);
-				this.startTimer = null;
-				this.startsAt = null;
-			}
+			if(this.table.players.length < 2) this.cancelStart();
 			if(this.table.players.length >= 2 && this.status === "waiting") this.scheduleStart();
 			else this.sync();
 		}
@@ -748,14 +775,15 @@ class Lobby {
 	}
 
 	// admin force-start: the dealer's start intent without the dealer gate —
-	// the room's own checks (waiting status, two-player count, short stacks)
-	// all still apply
+	// the room's own checks (waiting status, two-player count, connected
+	// seats, short stacks) all still apply
 	startTable (name) {
 		if(typeof name !== "string" || !name.trim()) return err("bad-payload", "name is required");
 
 		let room = this.get(name.trim());
 		if(!room) return err("not-found", "no such table");
-		if(room.status !== "waiting") return err("in-hand", "a hand is already in progress");
+		let refusal = room.startRefusal();
+		if(refusal) return refusal;
 		if(!room.beginHand()) return err("too-few", "at least two players are needed");
 		return { ok: true };
 	}

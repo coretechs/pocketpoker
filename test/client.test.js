@@ -280,6 +280,17 @@ test("dealer: start button for the dealer, hints otherwise", async () => {
 	assert.match(box.textContent, /Waiting for players…/);
 	assert.ok(box.querySelector("[data-countdown]"));
 
+	// a held-away seat: the countdown is dead and the hint names who the
+	// table waits for, not "players"
+	h.applyState(snap({
+		players: [ seat("you", "You"), seat("ada", "Ada", { connected: false }) ],
+		button: 1, startsAt: null
+	}));
+	h.render();
+	assert.equal(box.querySelectorAll("button").length, 0);
+	assert.match(box.textContent, /Waiting for Ada to reconnect…/);
+	assert.equal(box.querySelector("[data-countdown]"), null);
+
 	// alone at the table: no countdown yet
 	h.applyState(snap({ players: [ seat("you", "You") ], startsAt: Date.now() + 5000 }));
 	h.render();
