@@ -357,12 +357,21 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 
 	let slider = () => box.querySelector(".raiseSlider");
 	let label = () => box.querySelector(".raiseLabel");
+	let raiseBtn = () => [ ...box.querySelectorAll("button") ].find(b => b.className.includes("btnRaise"));
 	let press = name => [ ...box.querySelectorAll("button") ].find(b => b.textContent === name).click();
 
 	assert.ok(slider());
 	assert.equal(slider().min, "150");
 	assert.equal(slider().max, "950");
 	assert.equal(label().textContent, "Raise to 150");
+
+	// the slider, the presets, and All in live in the raise component — one
+	// bordered unit — with the Raise button outside it, reading "Raise"
+	let raiseBox = box.querySelector(".raiseBox");
+	assert.ok(raiseBox);
+	assert.equal(raiseBox.querySelector(".raiseSlider"), slider());
+	assert.deepEqual([ ...raiseBox.querySelectorAll("button") ].map(b => b.textContent), [ "½ pot", "¾ pot", "Pot", "All in" ]);
+	assert.ok(!raiseBox.querySelector(".btnRaise"));
 
 	slider().value = "400";
 	slider().dispatchEvent(new h.dom.window.Event("input"));
@@ -389,7 +398,14 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 	assert.deepEqual((await click("Fold")).payload, { type: "fold" });
 	press("½ pot");
 	assert.deepEqual((await click("Raise")).payload, { type: "raise", to: 225 }, "raise follows the preset");
-	assert.deepEqual((await click("All in")).payload, { type: "allin" });
+
+	// All in never fires on its own: it winds the slider to the max, the
+	// Raise button's face turns ALL IN, and that button commits the shove
+	press("All in");
+	assert.equal(slider().value, "950", "All in sets the slider to the max");
+	assert.equal(label().textContent, "Raise to 950");
+	assert.equal(raiseBtn().textContent, "ALL IN", "the Raise button becomes ALL IN at the max");
+	assert.deepEqual((await click("ALL IN")).payload, { type: "allin" }, "the ALL IN button commits the all-in");
 	assert.deepEqual((await click("Call 100")).payload, { type: "call" });
 
 	// presets stay inside the legal range: a huge pot clamps to raiseMax…
@@ -402,6 +418,7 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 	h.render();
 	press("Pot");
 	assert.equal(slider().value, "300", "clamped to raiseMax");
+	assert.equal(raiseBtn().textContent, "ALL IN", "a clamp to the max still turns the button ALL IN");
 
 	// …and a tiny pot to raiseTo
 	h.applyState(snap({
@@ -413,8 +430,9 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 	h.render();
 	press("½ pot");
 	assert.equal(slider().value, "400", "clamped to raiseTo");
+	assert.equal(raiseBtn().textContent, "Raise", "off the max, the button reads Raise again");
 
-	// short stack: no raise range, no presets, all-in is just a call
+	// short stack: no raise range, no component, all-in is just a call
 	h.applyState(snap({
 		status: "inhand", stage: 1, turn: "you",
 		players: [ seat("you", "You", { chips: 30, wager: 0 }), seat("ada", "Ada", { wager: 100 }) ],
@@ -423,6 +441,8 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 	h.render();
 	assert.deepEqual(buttons(), [ "Call 30", "All in", "Fold" ]);
 	assert.equal(box.querySelector(".raiseSlider"), null);
+	assert.equal(box.querySelector(".raiseBox"), null, "no raise range, no component");
+	assert.deepEqual((await click("All in")).payload, { type: "allin" }, "the lone All in still fires");
 });
 
 test("actions: the status line carries the hints while it is not my turn", async () => {

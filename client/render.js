@@ -284,10 +284,12 @@ function renderActions (s) {
 
 	// the action column stands beside the hole cards, one card wide and as
 	// tall: Check *or* Call (the engine offers exactly one of the two, never
-	// both) opens it, then — when the stack can raise — Raise, the slider with
-	// its running amount above, and the pot-fraction presets; All in follows,
-	// and Fold closes the column. Short of a raise range the middle rows
-	// simply drop out and All in is just a call.
+	// both) opens it, then — when the stack can raise — Raise, and below them
+	// the raise component: the slider with its running caption, the
+	// pot-fraction presets, and All in. All in only winds the slider to the
+	// top; the Raise button commits, its face turning ALL IN once the slider
+	// rides the max. Fold closes the column. Short of a raise range the
+	// component drops out and All in is a plain all-in call.
 	if(legal.check) box.append(actionButton("Check", () => act("check"), "btnCheck"));
 	if(legal.call) box.append(actionButton("Call " + legal.callAmount, () => act("call"), "btnCall"));
 
@@ -301,12 +303,25 @@ function renderActions (s) {
 		slider.value = legal.raiseTo;
 
 		let label = el("span", "raiseLabel", "Raise to " + slider.value);
-		slider.oninput = () => { label.textContent = "Raise to " + slider.value; };
+
+		// the commit button: Raise at the slider's amount, ALL IN at the top
+		// of the range — the all-in intent, which the engine reads as the
+		// shove it is
+		let raiseBtn = actionButton("Raise", () =>
+			Number(slider.value) >= Number(slider.max) ? act("allin") : act("raise", Number(slider.value)),
+			"btnRaise");
+
+		// the caption and the button's face both follow the slider
+		let syncRaise = () => {
+			label.textContent = "Raise to " + slider.value;
+			raiseBtn.textContent = Number(slider.value) >= Number(slider.max) ? "ALL IN" : "Raise";
+		};
+		slider.oninput = syncRaise;
 
 		// quick-raise presets: a fraction of the pot plus the call, kept within the legal range
 		let setRaise = value => {
 			slider.value = value;
-			label.textContent = "Raise to " + value;
+			syncRaise();
 		};
 		let presetButton = (text, fraction) => {
 			let b = el("button", "btnPreset", text);
@@ -314,18 +329,25 @@ function renderActions (s) {
 			return b;
 		};
 
-		box.append(actionButton("Raise", () => act("raise", Number(slider.value)), "btnRaise"));
-
+		// the raise component: the controls that decide how much goes in —
+		// the slider, the presets, and All in — in one bordered unit. All in
+		// never fires on its own; it sets the slider to the max and lets the
+		// Raise button above turn ALL IN and do the committing
+		let raiseBox = el("div", "raiseBox");
 		let sliderRow = el("div", "btnRow sliderRow");
 		sliderRow.append(label, slider);
-		box.append(sliderRow);
-
 		let presetRow = el("div", "btnRow");
 		presetRow.append(presetButton("½ pot", 0.5), presetButton("¾ pot", 0.75), presetButton("Pot", 1));
-		box.append(presetRow);
+		let allin = el("button", "btnAllin", "All in");
+		allin.onclick = () => setRaise(legal.raiseMax);
+		raiseBox.append(sliderRow, presetRow, allin);
+
+		box.append(raiseBtn, raiseBox);
+	}
+	else {
+		box.append(actionButton("All in", () => act("allin"), "btnAllin"));
 	}
 
-	box.append(actionButton("All in", () => act("allin"), "btnAllin"));
 	box.append(actionButton("Fold", () => act("fold"), "btnFold"));
 }
 

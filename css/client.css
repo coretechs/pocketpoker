@@ -383,12 +383,25 @@ p {
   text-align: center;
 }
 
+/* the raise component: the controls that decide how much goes in — the
+   slider and its caption, the pot presets, and All in — in one bordered
+   unit under the Raise button, its rows stretched to the box's width */
+.raiseBox {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--card-edge);
+  border-radius: 4px;
+  background-color: rgba(255, 255, 255, 0.04);
+}
+
 /* The action buttons carry a class per role — render.js's actionButton()
    names them (btnFold, btnCall, btnCheck, btnPreset, btnRaise, btnAllin,
    sitDown, btnMuck, btnShow) — so the colours below never guess a button's
-   place in the column, which stacks as: Check *or* Call, Raise, the slider
-   and its caption, the presets, All in, Fold (or, at a showdown, the lone
-   Muck/Show). They wear the header's plain button
+   place in the column, which stacks as: Check *or* Call, Raise, the raise
+   component (the slider and its caption, the presets, All in), Fold (or, at
+   a showdown, the lone Muck/Show). They wear the header's plain button
    chrome — Join Table and friends — each in its flat role colour. */
 
 #playerButtons button {
@@ -1007,20 +1020,20 @@ p {
     white-space: nowrap;
   }
 
-  /* the slider and preset rows span both columns; the Sit down button and
-     the "need N chips" note take a full row of their own */
-  #playerButtons .btnRow,
+  /* the slider and the preset rows' rows sit inside the raise component
+     now; the Sit down button and the "need N chips" note take a full row
+     of their own */
   #playerButtons .sitDown,
   #playerButtons .hint {
     grid-column: 1 / -1;
   }
 
-  /* the full raise stack folds from four rows to three: Check/Call, Raise
-     and All in share the first; the slider spans the second's left two
-     columns with Fold at its right; the presets close the third. The
-     :has hook is the raise stack itself — without a Raise button (no
-     range, or the stood view) the two-column auto-placement above stands.
-     Every cell keeps its 2.75rem tap height; at 320 the columns run ≈97px. */
+  /* the full raise stack folds to two rows: Check/Call, Raise, and Fold
+     share the first; the raise component — slider, presets, All in — takes
+     the full-width second. The :has hook is the raise stack itself —
+     without a Raise button (no range, or the stood view) the two-column
+     auto-placement above stands. Every cell keeps its 2.75rem tap height;
+     at 320 the columns run ≈97px. */
   #playerButtons:has(.btnRaise) {
     grid-template-columns: repeat(3, 1fr);
   }
@@ -1033,12 +1046,15 @@ p {
     grid-area: 1 / 2;
   }
 
-  #playerButtons:has(.btnRaise) .btnAllin {
+  #playerButtons:has(.btnRaise) .btnFold {
     grid-area: 1 / 3;
   }
 
+  #playerButtons:has(.btnRaise) .raiseBox {
+    grid-area: 2 / 1 / 3 / -1;    /* the component closes the grid */
+  }
+
   #playerButtons:has(.btnRaise) .sliderRow {
-    grid-area: 2 / 1 / 3 / 3;
     flex-direction: row;          /* the caption rides beside the track,
                                      not above it — one 2.75rem row */
     align-items: center;
@@ -1052,14 +1068,6 @@ p {
   #playerButtons:has(.btnRaise) .raiseSlider {
     flex: 1 1 0;
     min-width: 0;
-  }
-
-  #playerButtons:has(.btnRaise) .btnFold {
-    grid-area: 2 / 3;
-  }
-
-  #playerButtons:has(.btnRaise) .btnRow:not(.sliderRow) {
-    grid-area: 3 / 1 / 4 / -1;    /* the preset trio */
   }
 
   /* the presets run full-width thirds now — the 0.68rem micro-type was for
