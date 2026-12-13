@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-pot plaque centered below the board — 2026-12-13.)
+quadrant's grid follows the player count — 2026-12-13.)
 
 ## Where things stand
 
@@ -81,6 +81,19 @@ pot plaque centered below the board — 2026-12-13.)
   relative` that only anchored the corner, and the phone (`flex-wrap`,
   static re-positioning) and landscape (corner undo) queries lose their
   pot rules — one shape means nothing to undo.
+- **The quadrant's grid follows the player count (2026-12-13)**: the
+  browser layout was a fixed three columns whatever the table's size.
+  `renderSeats` now stamps the snapshot's player count on the quadrant
+  (`#playerList`'s `data-n`, cleared with the snapshot), and the CSS picks
+  the shape per breakpoint off the stamp: above the line an even count lays
+  out in two columns, an odd one in three — capped at the player count, so
+  a lone seat is its own row, not a lonely box in a three-wide grid (a
+  full nine still reads 3×3). On the phone the quadrant restacks to one
+  row per player up to four, two columns from five on; the phone rules
+  carry the `:is([data-n=…])` specificity of the base's scheme so every
+  stamp is answered on both sides of the line and nothing leaks across.
+  The quadrant test pins the stamp (the count on the element, the empty
+  string standing down with the table).
 - **The log and chat split (2026-12-13)**: the footer's one feed became two
   sections. `STATE.chat` is a feed of its own — `applyState` splits the
   server's single log tail by kind, `applyEvent` routes live lines the same

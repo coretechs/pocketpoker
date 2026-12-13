@@ -419,15 +419,28 @@ p {
 
 /* the seat quadrant: its own section above the chat — between the player
    box and the footer on every layout, never sharing a row with the cards
-   or the controls. A three-column grid of seat boxes: at a full nine the
-   quadrant reads as a 3×3 grid, and shorter tables simply fill fewer
-   cells. No scrolling and no reparenting — one home, one shape; the phone
-   and landscape queries below only compact the boxes. */
+   or the controls. The grid's column scheme follows the table's size:
+   renderSeats stamps the player count as data-n, and the rules below lay
+   it out per breakpoint — an even count reads as two columns, an odd one
+   as three, capped at the player count (a lone seat is its own row). No
+   scrolling and no reparenting — one home; the phone and landscape queries
+   below restack and compact the boxes. */
 #playerList {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 0.3rem;
   margin-top: 0.5rem;
+}
+
+/* an even count lays out in two columns — 2, 4, 6, or 8 players */
+#playerList:is([data-n="2"], [data-n="4"], [data-n="6"], [data-n="8"]) {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+/* the cap on the odd rule: one player is a single-column row, not a lone
+   box in a three-wide grid */
+#playerList[data-n="1"] {
+  grid-template-columns: 1fr;
 }
 
 /* seats: compact boxes with the hole cards holding the left in their own
@@ -793,9 +806,18 @@ p {
     font-size: 0.85rem;
   }
 
-  /* the seat quadrant keeps its three-column grid — its own full-width
-     row below the hole cards on the phone, exactly as above the line —
-     only the gap tightens with the rest of the stack */
+  /* the seat quadrant restacks for the phone's own row: one row per
+     player up to four, two columns from five on. The rules carry the
+     :is([data-n=…]) specificity of the base's scheme so every stamp is
+     answered here and nothing leaks across the breakpoint */
+  #playerList:is([data-n="1"], [data-n="2"], [data-n="3"], [data-n="4"]) {
+    grid-template-columns: 1fr;
+  }
+
+  #playerList:is([data-n="5"], [data-n="6"], [data-n="7"], [data-n="8"], [data-n="9"]) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
   #playerList {
     gap: 0.25rem;
   }

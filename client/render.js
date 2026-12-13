@@ -359,6 +359,11 @@ function renderSeats (s) {
 	// while there is no table, up with the first snapshot
 	box.hidden = !s;
 
+	// the grid's column scheme follows the table's size: client.css picks
+	// the shape per breakpoint off this stamp, and the render never has to
+	// know the rules
+	box.dataset.n = s ? s.players.length : "";
+
 	if(!s) {
 		seatEls.clear();
 		box.innerHTML = "";

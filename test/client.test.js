@@ -785,16 +785,19 @@ test("seat quadrant: its own section above the chat, hidden until seated", async
 	h.render();
 	assert.equal(h.$("playerList").hidden, false);
 	assert.equal(h.$("playerList").children.length, 2);
+	assert.equal(h.$("playerList").dataset.n, "2", "the grid's shape rides the count");
 
 	let nine = snap({ players: Array.from({ length: 9 }, (_, i) => seat("p" + i, "P" + i)) });
 	h.applyState(nine);
 	h.render();
-	assert.equal(h.$("playerList").children.length, 9, "the 3×3 grid takes a full table");
+	assert.equal(h.$("playerList").children.length, 9, "the grid takes a full table");
+	assert.equal(h.$("playerList").dataset.n, "9");
 
 	h.$("leave").click();
 	await settle();
 	h.render();
 	assert.equal(h.$("playerList").hidden, true, "back to the lobby, the quadrant stands down");
+	assert.equal(h.$("playerList").dataset.n, "", "the stale count goes with it");
 });
 
 test("spectator: the spectate intent, and the watch view without seat or cards", async () => {
