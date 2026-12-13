@@ -439,10 +439,9 @@ p {
   flex: 1 1 0;   /* and its row's full height beneath the caption */
 }
 
-/* the slider's running amount: a small caption over the track, no longer a
-   trailing label beside it */
+/* the slider's running amount: a caption over the track, no longer a
+   trailing label beside it — the action buttons' own size, inherited */
 .raiseLabel {
-  font-size: 0.72rem;
   line-height: 1.2;   /* pins the caption's height, so the column's fit
                          arithmetic holds across font stacks */
   text-align: center;
@@ -532,13 +531,13 @@ p {
 }
 
 /* pot-fraction presets: muted slate so the gold Raise pops. Three share the
-   column's width, evenly, and run compact — small type, tight padding */
+   column's width, evenly, and run tight — padding compact, type the action
+   buttons' own size, inherited */
 #playerButtons button.btnPreset {
   flex: 1;
   color: #cfd8dc;
   background-color: #2c3c44;
   padding: 0.1rem;
-  font-size: 0.68rem;
 }
 
 /* Raise: gold — dark text on gold, matching the pot plaque */
@@ -1128,8 +1127,10 @@ p {
 
   /* the cells run ≈97px at 320 — a "Call 1234" at the full size would
      wrap and grow its row, so the grid's buttons step down a touch and
-     hold one line */
-  #playerButtons button {
+     hold one line; the slider's caption steps with them, matching the
+     buttons it rides beside */
+  #playerButtons button,
+  #playerButtons .raiseLabel {
     font-size: 0.9rem;
     white-space: nowrap;
   }
@@ -1149,12 +1150,6 @@ p {
   #playerButtons .raiseSlider {
     flex: 1 1 0;
     min-width: 0;
-  }
-
-  /* the presets run full-width thirds now — the 0.68rem micro-type was for
-     fitting the 156px column, not for reading */
-  #playerButtons button.btnPreset {
-    font-size: 0.85rem;
   }
 
   /* tap targets: everything thumb-sized — the audit measured the action
