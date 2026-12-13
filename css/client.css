@@ -575,9 +575,76 @@ p {
 
 /* seat states */
 
+/* the acting seat: a strobing neon palette — the outline, the glow, the name
+   and a wash over the card face all cycle through the neons together, so the
+   seat on the clock flares until the action moves on */
 .seat.turn {
-  background-color: rgba(17, 68, 68, 0.9);
-  outline: 1px solid var(--accent);
+  background-color: rgba(10, 16, 14, 0.9);
+  outline: 1px solid #ff2bd6;
+  animation: turnStrobe 1.6s linear infinite;
+}
+
+@keyframes turnStrobe {
+  0% {
+    outline-color: #ff2bd6;
+    background-image: linear-gradient(rgba(255, 43, 214, 0.16), rgba(255, 43, 214, 0.16));
+    box-shadow: 0 0 10px 2px rgba(255, 43, 214, 0.7), var(--card-shadow);
+  }
+  20% {
+    outline-color: #2ff4ff;
+    background-image: linear-gradient(rgba(47, 244, 255, 0.16), rgba(47, 244, 255, 0.16));
+    box-shadow: 0 0 10px 2px rgba(47, 244, 255, 0.7), var(--card-shadow);
+  }
+  40% {
+    outline-color: #63ff5c;
+    background-image: linear-gradient(rgba(99, 255, 92, 0.16), rgba(99, 255, 92, 0.16));
+    box-shadow: 0 0 10px 2px rgba(99, 255, 92, 0.7), var(--card-shadow);
+  }
+  60% {
+    outline-color: #ffb02e;
+    background-image: linear-gradient(rgba(255, 176, 46, 0.16), rgba(255, 176, 46, 0.16));
+    box-shadow: 0 0 10px 2px rgba(255, 176, 46, 0.7), var(--card-shadow);
+  }
+  80% {
+    outline-color: #b46bff;
+    background-image: linear-gradient(rgba(180, 107, 255, 0.16), rgba(180, 107, 255, 0.16));
+    box-shadow: 0 0 10px 2px rgba(180, 107, 255, 0.7), var(--card-shadow);
+  }
+  100% {
+    outline-color: #ff2bd6;
+    background-image: linear-gradient(rgba(255, 43, 214, 0.16), rgba(255, 43, 214, 0.16));
+    box-shadow: 0 0 10px 2px rgba(255, 43, 214, 0.7), var(--card-shadow);
+  }
+}
+
+/* the name strobes in step with the box */
+.seat.turn .seatName {
+  animation: turnStrobeName 1.6s linear infinite;
+}
+
+@keyframes turnStrobeName {
+  0%   { color: #ff2bd6; }
+  20%  { color: #2ff4ff; }
+  40%  { color: #63ff5c; }
+  60%  { color: #ffb02e; }
+  80%  { color: #b46bff; }
+  100% { color: #ff2bd6; }
+}
+
+/* no flash for anyone who'd rather not: hold a single neon instead */
+@media (prefers-reduced-motion: reduce) {
+  .seat.turn,
+  .seat.turn .seatName {
+    animation: none;
+  }
+  .seat.turn {
+    outline-color: #2ff4ff;
+    box-shadow: 0 0 10px 2px rgba(47, 244, 255, 0.7), var(--card-shadow);
+    background-image: linear-gradient(rgba(47, 244, 255, 0.16), rgba(47, 244, 255, 0.16));
+  }
+  .seat.turn .seatName {
+    color: #2ff4ff;
+  }
 }
 
 /* your own box stands out from the rest: a bolder accent edge ringed one
