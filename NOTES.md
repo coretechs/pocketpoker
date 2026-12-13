@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
-Progress snapshot and gotchas for the next session. (Last updated after the
-showdown's muck/show choice — 2026-12-13.)
+Progress snapshot and gotchas for the next session. (Last updated after
+your box leads the quadrant — 2026-12-13.)
 
 ## Where things stand
 
@@ -446,6 +446,17 @@ showdown's muck/show choice — 2026-12-13.)
   (the intent over real sockets, both views, the log lines, the payload
   validation), and a client test (the button, its intents, the seat flag,
   the plain hint without the flag). 176 tests, lint clean.
+- **Your box leads the quadrant (2026-12-13)**: the seat quadrant draws the
+  player's own info box first, whatever the seat order — `renderSeats`
+  lifts `STATE.playerId`'s player to the front of the display order, and
+  the snapshot's seat index rides with the player unchanged (the dealer
+  flag, the blind pills, and the swap target all key off the seat, not
+  the box's place). A spectator holds no seat, and the order stands as
+  the snapshot has it. The fewest-moves insert keeps its rule — rows in
+  their slot are untouched. The seat test pins the pin (a Bo-first
+  snapshot still yields to your box, the dealer flag holding its seat),
+  and the no-re-appended test's reorder case now moves through the other
+  seats.
 
 ## Gotchas worth remembering
 

@@ -383,8 +383,17 @@ function renderSeats (s) {
 		return;
 	}
 
+	// my own box always leads the quadrant: the display order lifts my seat
+	// to the front, while the snapshot's seat index rides with the player
+	// unchanged — the dealer flag, the blind pills, and the swap target all
+	// key off it, not off the box's position. A spectator (or the stood
+	// view) holds no seat here, and the order stands as the snapshot has it.
+	let order = s.players.map((p, idx) => ({ p: p, idx: idx })),
+		me = order.findIndex(o => o.p.id === STATE.playerId);
+	if(me > 0) order.unshift(order.splice(me, 1)[0]);
+
 	let seen = new Set();
-	s.players.forEach((p, idx) => {
+	order.forEach(({ p, idx }, slot) => {
 		seen.add(p.id);
 		let refs = seatEls.get(p.id);
 		if(!refs) {
@@ -396,7 +405,7 @@ function renderSeats (s) {
 		// detaches and re-inserts it, restarting its card fade-in — an
 		// unrelated render (the peek toggle, a log line) would flicker the
 		// seats' small cards. A row already in its slot is left untouched.
-		if(box.children[idx] !== refs.row) box.insertBefore(refs.row, box.children[idx] || null);
+		if(box.children[slot] !== refs.row) box.insertBefore(refs.row, box.children[slot] || null);
 	});
 
 	for(let [id, refs] of seatEls) {

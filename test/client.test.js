@@ -597,17 +597,25 @@ test("seats: rows, flags, classes, status, swap, reorder, removal", async () => 
 	h.render();
 	assert.equal(rows()[1].querySelector(".seatSwap").hidden, true);
 
-	// seat order follows the snapshot; a left seat loses its row
+	// my own box leads, the rest follow the snapshot's order; a left seat
+	// loses its row (here the snapshot's Bo-first order still yields to it)
 	h.applyState(snap({
 		button: 2,
 		players: [ seat("bo", "Bo"), seat("you", "You"), seat("ada", "Ada") ]
 	}));
 	h.render();
-	assert.deepEqual(rows().map(nameOf), [ "Bo", "You (you)", "Ada" ]);
+	assert.deepEqual(rows().map(nameOf), [ "You (you)", "Bo", "Ada" ]);
+	assert.equal(ada.querySelector(".dealerFlag").hidden, false, "the dealer flag rides the seat (index 2), not the box's place");
+	assert.equal(bo.querySelector(".dealerFlag").hidden, true);
 
 	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
 	h.render();
 	assert.deepEqual(rows().map(nameOf), [ "You (you)", "Ada" ]);
+
+	// a spectator holds no seat: the order stands as the snapshot has it
+	h.applyState(snap({ spectator: true, players: [ seat("ada", "Ada"), seat("bo", "Bo") ] }));
+	h.render();
+	assert.deepEqual(rows().map(nameOf), [ "Ada", "Bo" ]);
 
 	// heads-up: the button posts the small blind, the other seat the big one
 	assert.equal(blindOf(rows()[0]).textContent, "SB");
@@ -694,14 +702,15 @@ test("seats: the list is not re-appended when nothing moves", async () => {
 	assert.equal(h.S.peek, true, "the big cards toggled face-up");
 	assert.equal(moves, 0, "an unchanged ring is left alone");
 
-	// a real reorder still moves: the swapped seat order re-inserts the row
+	// a real reorder still moves: my box stays pinned first, so the move
+	// has to come from the others — Bo cuts in ahead of Ada
 	h.applyState(inhand({
-		players: [ seat("ada", "Ada"), seat("you", "You") ],
-		you: { seat: 1, hand: [ "As", "Kh" ], legal: null }
+		players: [ seat("you", "You"), seat("bo", "Bo"), seat("ada", "Ada") ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: null }
 	}));
 	h.render();
 	assert.ok(moves > 0, "the reorder moved rows");
-	assert.deepEqual([ ...list.children ].map(r => r.querySelector(".seatName").textContent), [ "Ada", "You (you)" ]);
+	assert.deepEqual([ ...list.children ].map(r => r.querySelector(".seatName").textContent), [ "You (you)", "Bo", "Ada" ]);
 });
 
 test("seats: the cards hold the left and the data stacks to their right", async () => {
