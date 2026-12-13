@@ -1012,19 +1012,26 @@ p {
     gap: 0.25rem;
   }
 
-  /* the seats keep their cards-left, data-right shape a step smaller: the
-     data column shrinks inside the cell and its rows wrap as they must —
-     the name ellipsizes as the money grows */
+  /* the seats keep their cards-left, data-right shape a step smaller — and
+     a step up from before: the cards and the data beside them read larger,
+     the data column shrinking inside the cell and its rows wrapping as they
+     must — the name ellipsizes as the money grows */
   .seat {
     flex-wrap: wrap;
     gap: 0.3rem;
     padding: 0.15rem 0.4rem;
-    font-size: 0.8rem;
+    font-size: 0.96rem;
   }
 
   .seat .tinyCard {
-    width: 30px;
-    height: 44px;
+    width: 36px;
+    height: 53px;
+  }
+
+  /* the total's face is set in absolute rem on the base rule — it steps
+     up with the box here so nothing in the info stays behind */
+  .seat .seatTotal {
+    font-size: 1.02rem;
   }
 
   /* the data column takes what's left beside the cards — basis 0, so it
