@@ -1016,6 +1016,25 @@ test("chat: its own pane beside the game log, newest first, plain text", async (
 	assert.equal(h.$("messages").children[0].textContent, "Ada wins 175");
 });
 
+test("links: the page's foot carries the Admin and GitHub links, centred", async () => {
+	let h = await harness();
+
+	// the header holds no links any more — the lamp, the table info, and
+	// the leave
+	let header = [ ...h.$("header").querySelector(".row").children ].map(e => e.id);
+	assert.deepEqual(header, [ "conn", "tableInfo", "leave" ]);
+
+	// the foot's last row closes the page: the two links with a separator
+	// between them, the admin's and the repository's
+	let foot = [ ...h.$("footer").children ].map(e => e.id);
+	assert.equal(foot[foot.length - 1], "links", "the links close the page");
+	let links = [ ...h.$("links").children ];
+	assert.deepEqual(links.map(e => e.tagName.toLowerCase() + ":" + e.textContent),
+		[ "a:Admin", "span:·", "a:GitHub" ]);
+	assert.equal(links[0].getAttribute("href"), "/admin");
+	assert.equal(links[2].getAttribute("href"), "https://github.com/coretechs/pocketpoker");
+});
+
 test("lobby: the registry arrives on connect, not only on broadcasts", async () => {
 	let h = await harness();
 	reset(h.S);

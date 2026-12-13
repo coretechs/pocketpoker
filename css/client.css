@@ -92,11 +92,19 @@ p {
 
 /* the sections: the connection lamp holds the left, the table info the
    middle with the Leave button riding right after it (the one way out, up
-   with the first snapshot), the links the right — the two outer arms share
-   the slack equally, so the middle stays centred whatever the sides weigh */
+   with the first snapshot), and an empty arm mirrors the lamp's on the
+   right — the two share the slack equally, so the middle stays centred
+   whatever the sides weigh. The links ride the page's foot now. */
 #header .row {
   gap: 0.5rem;
   align-items: center;
+}
+
+/* the header's right arm: an empty mirror of the connection lamp's, so
+   the table info and the Leave keep the centre without links to weigh it */
+#header .row::after {
+  content: "";
+  flex: 1 1 0;
 }
 
 #conn {
@@ -130,12 +138,6 @@ p {
   flex: 0 1 auto;
   font-weight: bold;
   text-align: center;
-}
-
-#links {
-  flex: 1 1 0;
-  align-items: center;
-  justify-content: flex-end;
 }
 
 /* --- lobby --- */
@@ -804,6 +806,20 @@ p {
 .logChat { color: #ccffcc; }
 .logAction, .logStreet { color: #bbbbbb; }
 .logHand, .logJoin, .logLeave { color: #888888; }
+
+/* the page's foot: the Admin and GitHub links, centred under the feeds
+   with a separator between them */
+#links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.linkSep {
+  color: #999999;
+}
 
 /* --- responsive --- */
 
