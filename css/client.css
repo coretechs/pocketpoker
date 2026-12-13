@@ -1,6 +1,6 @@
 /* client.css — the game page. Sections, in page order:
    shell & layout · header · lobby · felt & cards · player box & action
-   buttons · seat quadrant · log & chat · responsive.
+   buttons · seat list · log & chat · responsive.
    base.css (linked first) carries the shared shell: the monospace-on-black
    body, the input and button minimums, the design tokens, and [hidden]. */
 
@@ -243,7 +243,7 @@ p {
 }
 
 .tinyCard {
-  width: 52px;   /* the seat cards read at a glance from the quadrant's
+  width: 52px;   /* the seat cards read at a glance from the seat list's
                     cells — 52 × 243/167, the deck's own ratio */
   height: 76px;
 }
@@ -264,13 +264,15 @@ p {
   margin-top: 0.5rem;
 }
 
-/* the player box is a side-by-side row: the hole cards hold the left, the
-   action column stands to their right — one card wide and as tall. The
-   table's players stand in the seat quadrant's own section below. */
+/* the player box is a side-by-side row that takes the entire row's width:
+   the hole cards hold the left, the action column stands to their right —
+   one card wide and as tall — and the seat list (the table's players)
+   fills what's left, to the right of the actions. */
 #playerBox {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  flex: 1 1 auto;      /* the whole row — the seat list rides inside it */
   gap: 0.8rem;
   min-width: 150px;
   padding: 0.4rem;
@@ -418,21 +420,23 @@ p {
   background-color: #303030;
 }
 
-/* --- seat quadrant --- */
+/* --- seat list --- */
 
-/* the seat quadrant: its own section above the chat — between the player
-   box and the footer on every layout, never sharing a row with the cards
-   or the controls. The grid's column scheme follows the table's size:
-   renderSeats stamps the player count as data-n, and the rules below lay
-   it out per breakpoint — an even count reads as two columns, an odd one
-   as three, capped at the player count (a lone seat is its own row). No
-   scrolling and no reparenting — one home; the phone and landscape queries
-   below restack and compact the boxes. */
+/* the seat list: the table's players, inside the player box to the right of
+   the action column, filling the row's remaining width. It grows off a basis
+   wide enough for a pair of seat boxes and wraps beneath the cards and
+   controls when the row gets too tight to hold it beside them. The grid's
+   column scheme follows the table's size: renderSeats stamps the player
+   count as data-n, and the rules below lay it out per breakpoint — an even
+   count reads as two columns, an odd one as three, capped at the player
+   count (a lone seat is its own row). No reparenting — one home; the phone
+   and landscape queries below restack and compact the boxes. */
 #playerList {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
+  flex: 1 1 16rem;
+  min-width: 0;
   gap: 0.3rem;
-  margin-top: 0.5rem;
 }
 
 /* an even count lays out in two columns — 2, 4, 6, or 8 players */
@@ -694,12 +698,13 @@ p {
 
 /* Below ~600px the seat list no longer fits to the right of the hole cards
    and the action column, and the felt's 8rem side padding squeezes the
-   board row: the felt's side padding shrinks, and the list slides in
-   between the cards and the buttons, the seats compacting to fit. */
+   board row: the felt's side padding shrinks, and the list wraps beneath
+   the cards and the action grid inside the box, the seats compacting to
+   fit. */
 @media (max-width: 600px) {
   /* the stack rides up: the section margins halve, so the header, band,
-     box, quadrant, and chat climb toward the fold together */
-  #main, #player, #playerList, #footer {
+     box, and chat climb toward the fold together */
+  #main, #player, #footer {
     margin-top: 0.25rem;
   }
 
@@ -809,7 +814,7 @@ p {
     font-size: 0.85rem;
   }
 
-  /* the seat quadrant restacks for the phone's own row: one row per
+  /* the seat list restacks for the phone's own row: one row per
      player up to four, two columns from five on. The rules carry the
      :is([data-n=…]) specificity of the base's scheme so every stamp is
      answered here and nothing leaks across the breakpoint */
@@ -899,8 +904,8 @@ p {
   }
 
   /* the player box is one wrapped row on the phone: the overlapped hole
-     cards hold the left, the compact seat list takes the space to their
-     right, and the action grid (width: 100% below) wraps beneath */
+     cards hold the left, the action grid (width: 100% below) takes the
+     next row, and the seat list wraps beneath them inside the box */
   #playerBox {
     flex-direction: row;
     flex-wrap: wrap;
@@ -1129,7 +1134,7 @@ p {
     min-height: 2rem;
   }
 
-  /* the seats tighten with the compressed stack; the quadrant keeps its
+  /* the seats tighten with the compressed stack; the list keeps its
      grid, only its gap shrinking with the row above */
   .seat {
     gap: 0.25rem;
