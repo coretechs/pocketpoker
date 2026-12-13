@@ -436,6 +436,7 @@ p {
 
 .raiseSlider {
   width: 100%;   /* the full column width */
+  flex: 1 1 0;   /* and its row's full height beneath the caption */
 }
 
 /* the slider's running amount: a small caption over the track, no longer a
@@ -450,11 +451,11 @@ p {
 /* the raise component: the controls that decide how much goes in — the
    slider and its caption, the pot presets, and All in — in one bordered
    unit. It is the action area's right column, taking the slack so the
-   slider runs long, its rows centred and stretched to the unit's width */
+   slider runs long, its rows sharing the unit's height evenly and
+   running its full width */
 .raiseBox {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: 0.25rem;
   padding: 0.25rem;
   border: 1px solid var(--card-edge);
@@ -462,6 +463,25 @@ p {
   background-color: rgba(255, 255, 255, 0.04);
   flex: 1 1 auto;
   min-width: 0;
+}
+
+/* the fill, as the actions' column's: the unit's three rows — the slider
+   with its caption, the preset trio, and All in — take even shares of
+   its height, each running the unit's full width (its auto-height
+   foldings — the phone's row beneath, the landscape's — have no slack
+   to share and keep their content sizes). The bare rows wear the
+   buttons' own chrome transparent — a 2px border (the UA's own width,
+   what the buttons compute to) and the buttons' 0.1rem vertical
+   padding — so all three start level from the same basis: the buttons
+   are content-box here, and All in's real border and padding would
+   otherwise start it 7.2px ahead of the bare rows. Box-sizing does
+   not help — Chromium resolves a flex basis outside it */
+.raiseBox > * {
+  flex: 1 1 0;
+  border-top: 2px solid transparent;
+  border-bottom: 2px solid transparent;
+  padding-top: 0.1rem;
+  padding-bottom: 0.1rem;
 }
 
 /* The action buttons carry a class per role — render.js's actionButton()

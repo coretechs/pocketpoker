@@ -1,10 +1,27 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the actions' column fills its container — 2026-12-13.)
+the raise component fills its unit too — 2026-12-13.)
 
 ## Where things stand
 
+- **The raise component fills its unit too (2026-12-13)**: the right
+  column takes the actions' column's treatment — the slider row, the
+  preset trio, and All in share the unit's height evenly and run its
+  full width (`flex: 1 1 0` on `.raiseBox > *`, the unit's
+  `justify-content: center` going with it), the slider filling its row's
+  height beneath its caption. Leveling the shares took a wrinkle: the
+  buttons here are content-box, and All in's border and padding sat atop
+  its zero basis, starting it 7.2px ahead of the two bare rows — and
+  box-sizing does not help, Chromium resolving a flex basis outside it.
+  So the bare rows wear the buttons' own chrome transparent (a 2px
+  border — the UA's own width — and the buttons' 0.1rem vertical
+  padding), and all three start level: 70px rows at 1280, the presets
+  filling their row's 62.8px content. The auto-height foldings keep
+  their shapes — the phone's rows content-sized with the 44px taps, the
+  landscape's slider row on its 9rem basis; overflow clean at all three.
+  CSS only, no test churn: probed against the live server on the actor's
+  turn. 192 tests, lint clean.
 - **The actions' column fills its container (2026-12-13)**: the Check
   *or* Call, Raise, and Fold buttons were content-sized (32px each, the
   stack centred in the column's 228px) — they take the container whole
