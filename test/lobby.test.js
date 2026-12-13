@@ -757,6 +757,62 @@ test("lobby: setChips overrides the stack, persists it, and logs the table", () 
 	assert.equal(lobby.setChips("a", undefined).code, "bad-payload");
 });
 
+test("lobby: resetAll clears the file and returns every live stack to the default", () => {
+	let saved = new Map([ [ "ghost", 40 ], [ "s", 5 ] ]);
+	let clears = 0, saves = 0;
+	let lobby = new Lobby({
+		io: fakeIo(),
+		sessions: new Sessions(),
+		stacks: {
+			get: id => saved.get(id),
+			set: ( id, v ) => { if(saved.get(id) === v) return false; saved.set(id, v); return true; },
+			clear: () => { clears++; saved.clear(); return true; },
+			save: () => saves++
+		},
+		options: Object.assign({}, DEFAULTS)
+	});
+	let house = lobby.getOrCreate("House Table");
+	house.joinPlayer("a", "Ann");     // the 1000 buy-in lands in the store
+	house.joinPlayer("b", "Bob");
+	house.table.getPlayer("a").chips = 900;
+	saved.set("a", 900);
+	house.table.getPlayer("b").chips = 1500;
+	saved.set("b", 1500);
+	house.stood.push({ id: "s", name: "Sid", chips: 5 });
+	let high = lobby.getOrCreate("High");
+	high.joinPlayer("c", "Cy");
+	high.table.getPlayer("c").chips = 300;
+	saved.set("c", 300);
+
+	let result = lobby.resetAll();
+	assert.deepEqual(result, { ok: true, chips: 1000, players: 4 }, "the count covers the seated and the stood");
+	assert.equal(clears, 1, "the file lost every entry");
+	assert.equal(saved.get("ghost"), undefined, "the ghost's entry is gone");
+	assert.equal(house.table.getPlayer("a").chips, 1000);
+	assert.equal(saved.get("a"), 1000, "the reset seats persist");
+	assert.equal(saved.get("b"), 1000);
+	assert.equal(house.stood[0].chips, 1000, "the stood entry is reset too");
+	assert.equal(saved.get("s"), 1000);
+	assert.equal(high.table.getPlayer("c").chips, 1000);
+	assert.equal(saves, 1, "the wipe is flushed once");
+	assert.ok(house.log.some(l => /The admin resets every stack to 1000 chips/.test(l.text)), "the table logs the reset");
+	assert.ok(high.log.some(l => /The admin resets every stack to 1000 chips/.test(l.text)));
+
+	// an empty room logs nothing of its own, and the count stays the players
+	lobby.getOrCreate("Empty");
+	let empty = lobby.get("Empty");
+	assert.deepEqual(lobby.resetAll(), { ok: true, chips: 1000, players: 4 });
+	assert.equal(empty.log.length, 0, "the empty room logs nothing");
+
+	// a lobby without a store still resets the live stacks
+	let bare = fakeLobby();
+	let room = bare.getOrCreate("Bare");
+	room.joinPlayer("x", "Xed");
+	room.table.getPlayer("x").chips = 70;
+	assert.deepEqual(bare.resetAll(), { ok: true, chips: 1000, players: 1 });
+	assert.equal(room.table.getPlayer("x").chips, 1000);
+});
+
 test("lobby: the roster flags stood players, and a re-seat supersedes the flag", () => {
 	let saved = new Map();
 	let lobby = new Lobby({

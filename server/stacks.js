@@ -4,7 +4,8 @@
 // the lobby records settled stacks (between hands) and a leaver's cash-out
 // stack (when they stand), flushing with a synchronous write. A missing or
 // corrupted file just starts empty. The admin's stacks browser rides on
-// list()/set()/del(): every settled stack, edited or cleared in place.
+// list()/set()/del(): every settled stack, edited or cleared in place — and
+// clear() wipes the whole file for the admin's reset-all.
 
 const fs = require("node:fs");
 
@@ -73,6 +74,15 @@ class StackStore {
 	del (playerId) {
 		if(!this.stacks.has(playerId)) return false;
 		this.stacks.delete(playerId);
+		this.dirty = true;
+		return true;
+	}
+
+	// wipe every entry at once — the admin's reset-all: ghosts and live
+	// stacks alike go; only a real wipe dirties the file
+	clear () {
+		if(!this.stacks.size) return false;
+		this.stacks.clear();
 		this.dirty = true;
 		return true;
 	}

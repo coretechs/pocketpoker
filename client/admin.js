@@ -7,7 +7,8 @@
 // sessions, stacks — and lets the admin override a stack, stand or drop a
 // session, create a table with its blinds config or a join password, start,
 // close, or delete one, edit the stacks file (a ghost's stack found and
-// cleared, or a new one planted), and announce to every table.
+// cleared, or a new one planted), announce to every table, and reset every
+// player's history and balance back to the default buy-in.
 // The views refresh on server pushes, after every action, and on a
 // two-second poll — rows update in place so a number input never loses focus
 // or the admin's typed value.
@@ -28,6 +29,7 @@ const DOM = {
 	broadcastInput: document.getElementById("broadcastInput"),
 	broadcastSend: document.getElementById("broadcastSend"),
 	signOut: document.getElementById("signOut"),
+	resetAll: document.getElementById("resetAll"),
 	rosterBody: document.getElementById("rosterBody"),
 	tablesBody: document.getElementById("tablesBody"),
 	sessionsBody: document.getElementById("sessionsBody"),
@@ -618,7 +620,7 @@ for(let input of [ DOM.tableAddName, DOM.tableAddSb, DOM.tableAddBb, DOM.tableAd
 	input.onkeydown = e => { if(e.key === "Enter") createTable(); };
 }
 
-// ---- the toolbar: announcement, sign-out ----
+// ---- the toolbar: announcement, reset-all, sign-out ----
 
 DOM.broadcastSend.onclick = () => {
 	let text = DOM.broadcastInput.value.trim();
@@ -631,6 +633,14 @@ DOM.broadcastSend.onclick = () => {
 	});
 };
 DOM.broadcastInput.onkeydown = e => { if(e.key === "Enter") DOM.broadcastSend.click(); };
+
+// the reset-all: the stacks file and every live stack go back to the default
+// buy-in — the ack carries the count, the views refresh behind it
+DOM.resetAll.onclick = () => {
+	emit("adminResetAll", {}).then(ack => {
+		if(report(ack, "Everyone is reset to " + (ack && ack.chips) + " chips")) refresh();
+	});
+};
 
 DOM.signOut.onclick = () => signOut();
 

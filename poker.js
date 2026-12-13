@@ -11,6 +11,9 @@ const cards = deck.cards;
 // blinds for tables created without options
 const DEFAULT_BLINDS = { smallBlind: 10, bigBlind: 25 };
 
+// the fresh stack a new player joins with
+const DEFAULT_CHIPS = 1000;
+
 // engine tracing: set DEBUG=1 to see wager/payout/stand details
 const DEBUG = !!process.env.DEBUG;
 
@@ -455,7 +458,7 @@ class Player {
 	constructor (id, name) {
 		this.id = id;
 		this.name = name;
-		this.chips = 1000;
+		this.chips = DEFAULT_CHIPS;
 		this.hand = [];
 		this.wager = 0;		// chips committed this street
 		this.total = 0;		// chips committed this hand (all streets)
@@ -499,6 +502,7 @@ module.exports = {
 	Table: Table,
 	Player: Player,
 	DEFAULT_BLINDS: DEFAULT_BLINDS,
+	DEFAULT_CHIPS: DEFAULT_CHIPS,
 	parseLevels: parseLevels,
 	parseEscalation: parseEscalation
 };

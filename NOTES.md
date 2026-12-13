@@ -1,9 +1,27 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-tables gained a join password — 2026-12-13.)
+the admin gained a reset-all — 2026-12-13.)
 
 ## Where things stand
+
+- **The admin gains a reset-all (2026-12-13)**: one toolbar button between
+  Announce and Sign out — `adminResetAll` over the protocol, `lobby.resetAll()`
+  behind it. The reset returns every player's history and balance to the
+  default buy-in: the stacks file loses every entry — ghosts and all — and
+  each seated and stood player's stack goes back to the engine's
+  `DEFAULT_CHIPS` (a new named constant, now what `Player` itself buys in
+  with), recorded in the store so the next settle, a re-seat, and a restart
+  all agree with it. Every room that holds players logs ("The admin resets
+  every stack to 1000 chips") and syncs, so the felt shows the fresh stacks
+  mid-hand or not; empty rooms log nothing. The tables, the sessions, and
+  any hand in flight live on — the reset chips, not the play. `StackStore`
+  grows `clear()` (only a real wipe dirties the file), and the page's button
+  reports the ack's count and refreshes the views. Tests: the store's wipe,
+  the lobby's reset across rooms, the stood list, and a storeless lobby, the
+  protocol's run over real sockets (the gate, the drift, the roster and
+  snapshot sync, the file's fresh stacks, the rejoin resuming the reset),
+  and the page's button with its not-admin turn. 212 tests, lint clean.
 
 - **Password-protected tables are an option (2026-12-13)**: a table can
   carry a join password, set where the table is born. The room carries it

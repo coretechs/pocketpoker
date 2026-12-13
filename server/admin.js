@@ -8,7 +8,8 @@
 // a player, adminTables/adminStartTable/adminCloseTable manage the rooms,
 // adminCreateTable opens a named table with its own blinds config,
 // adminDeleteTable removes one seated or not, adminBroadcast announces into
-// every table's log, adminSessions lists the
+// every table's log, adminResetAll wipes the stacks file and returns every
+// live stack to the default buy-in, adminSessions lists the
 // session registry with its grace countdowns, adminStacks/adminSetStack/
 // adminDeleteStack browse and edit the raw stacks file (a live id's write
 // rides lobby.setChips so the felt follows; a ghost's is a plain store
@@ -242,6 +243,15 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 			store.save();
 			push();
 			done(ack, { ok: true });
+		}));
+
+		// the admin's reset-all: the stacks file and every live stack go back
+		// to the default buy-in — ghosts cleared, seated and stood players
+		// reset — while the tables, the sessions, and the play in them live on
+		socket.on("adminResetAll", gated((payload, ack) => {
+			let result = lobby.resetAll();
+			if(result.ok) push();
+			done(ack, result);
 		}));
 
 		socket.on("disconnect", () => admins.delete(socket.id));

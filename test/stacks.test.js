@@ -1,8 +1,8 @@
 // test/stacks.test.js — the chip-stack store in isolation.
 //
 // Covers the load-side edge cases (missing file, corrupted file, junk entries),
-// the set/save/load round trip, and the admin browser's list()/del() surface.
-// Each store gets its own temp file.
+// the set/save/load round trip, and the admin browser's list()/del()/clear()
+// surface. Each store gets its own temp file.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -77,6 +77,27 @@ test("stacks: list sorts by id, and del removes, dirties, and persists", t => {
 
 	let reloaded = new StackStore(file);
 	assert.deepEqual(reloaded.list(), [ { id: "a0", chips: 100 }, { id: "p2", chips: 300 } ], "the removal reached the file");
+});
+
+test("stacks: clear wipes every entry and persists", t => {
+	let file = tempFile(t);
+	let store = new StackStore(file);
+
+	store.set("p0", 950);
+	store.set("p1", 1000);
+	store.save();
+
+	assert.equal(store.clear(), true);
+	assert.equal(store.get("p0"), undefined);
+	assert.deepEqual(store.list(), [], "the list empties");
+
+	assert.equal(store.save(), true, "the wipe reaches the disk");
+
+	let reloaded = new StackStore(file);
+	assert.deepEqual(reloaded.list(), [], "the reloaded file is empty");
+
+	assert.equal(store.clear(), false, "an empty clear dirties nothing");
+	assert.equal(store.save(), false);
 });
 
 test("stacks: junk entries are rejected on set and filtered on load", t => {

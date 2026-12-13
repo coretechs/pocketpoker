@@ -1165,6 +1165,56 @@ test("admin: the gate, the live roster, and chip overrides", async t => {
 	assert.equal(ack.code, "bad-payload");
 });
 
+test("admin: reset all returns every stack to the default buy-in", async t => {
+	let stacksPath = path.join(stacksDir, "stacks-reset.json");
+	let srv = await boot({ startMs: 5000, turnMs: 5000 }, stacksPath, "s3cret");
+	let [ p0, p1 ] = await joinAll(srv, 2);
+	let admin = await makePlayer(srv, "admin", "AdminSocket");
+	t.after(() => shutdown(srv, [ p0, p1, admin ]));
+
+	// the gate holds: an unsigned socket cannot reset
+	let ack = await admin.emit("adminResetAll", {});
+	assert.equal(ack.code, "not-admin");
+
+	ack = await admin.emit("adminLogin", { password: "s3cret" });
+	assert.equal(ack.ok, true);
+
+	// drift the stacks: overrides on the seats, a ghost planted in the file
+	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 2500 });
+	assert.equal(ack.ok, true);
+	ack = await admin.emit("adminSetChips", { playerId: "p1", chips: 400 });
+	assert.equal(ack.ok, true);
+	ack = await admin.emit("adminSetStack", { playerId: "ghost", chips: 40 });
+	assert.equal(ack.ok, true);
+	ack = await admin.emit("adminStacks", {});
+	assert.equal(ack.stacks.length, 3);
+
+	// the reset: every stack goes back to the default buy-in, live on the
+	// roster, on the felt, and in the log
+	let pushed = new Promise(resolve => admin.socket.once("adminRoster", resolve));
+	ack = await admin.emit("adminResetAll", {});
+	assert.deepEqual(ack, { ok: true, chips: 1000, players: 2 });
+
+	let roster = await pushed;
+	assert.deepEqual(roster.map(p => p.chips).sort(), [ 1000, 1000 ]);
+	await p0.until(s => s.players.find(p => p.id === "p0").chips === 1000, "the snapshot syncs");
+	await p1.until(s => s.players.find(p => p.id === "p1").chips === 1000, "the snapshot syncs");
+	assert.ok(p0.events.some(e => /The admin resets every stack to 1000 chips/.test(e.text)), "the reset is logged");
+
+	// the file holds the fresh stacks and nothing else — the ghost is gone
+	ack = await admin.emit("adminStacks", {});
+	assert.deepEqual(ack.stacks.map(e => [ e.id, e.chips ]), [ [ "p0", 1000 ], [ "p1", 1000 ] ]);
+	assert.deepEqual(JSON.parse(fs.readFileSync(stacksPath, "utf8")), { p0: 1000, p1: 1000 });
+
+	// and a rejoiner resumes the fresh stack, not the old settled one
+	ack = await p1.emit("leave", {});
+	assert.equal(ack.ok, true);
+	ack = await p1.join();
+	assert.equal(ack.ok, true);
+	let s = await p1.seated();
+	assert.equal(s.players.find(p => p.id === "p1").chips, 1000, "the re-seat picks up the reset stack");
+});
+
 test("admin: the login gate throttles repeated wrong passwords", async t => {
 	// a short lock keeps the test quick: three failures lock for 200ms
 	let srv = await boot({}, undefined, "s3cret", { maxFails: 3, lockMs: 200 });

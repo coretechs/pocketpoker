@@ -38,8 +38,9 @@ flagged — with real-time chip overrides and stand buttons, a table panel
 (create a table with its blinds, an escalating schedule, or a join password,
 force-start a hand, close empty tables, or delete one seated or not), an
 announcement line
-that reaches every table's log, and the session view with each disconnected
-seat's grace countdown. The password comes from `ADMIN_PASSWORD` (default `admin`):
+that reaches every table's log, the session view with each disconnected
+seat's grace countdown, and a Reset all button that wipes the stacks file and
+returns every live stack to the 1000-chip buy-in. The password comes from `ADMIN_PASSWORD` (default `admin`):
 `ADMIN_PASSWORD=s3cret npm start`.
 
 ## Test & lint
@@ -232,6 +233,7 @@ protocol over the same socket bus, gated by the admin password
 | `adminDeleteTable`| `{ name }`           | removes the table seated or not: the stacks settle to the file first, and the sweep drops the sessions and steps every bound window back to the lobby (`table-gone`) |
 | `adminBroadcast`| `{ text }`             | announces a line into every table's log ("The admin announces: …"), to seated, spectating, and stood sockets alike |
 | `adminSessions` | `{}`                   | `{ ok, sessions }` — the session registry: `{ id, name, type, table, connected, graceLeftMs }`, the held column counting a disconnected seat's grace down |
+| `adminResetAll`| `{}`                   | `{ ok, chips, players }` — resets every player's history and balance: the stacks file loses every entry (ghosts and all), and every seated and stood player's stack goes back to the default buy-in (1000), persisted, logged, and synced. The tables, the sessions, and any hand in flight live on |
 
 The override is the new settled truth: it persists to the stacks file, logs
 to the table ("The admin sets X to N chips"), and syncs every snapshot, so
@@ -244,6 +246,12 @@ mutations and whenever the registry changes; the page also polls all three
 views every two seconds. Spectators hold no chips and stay off the roster,
 but they do hold sessions — the sessions view lists them with their grace
 countdowns, and closing their table drops them.
+
+`adminResetAll` is the wholesale counterpart: the stacks file is wiped and
+every seated and stood stack returns to the default buy-in (the engine's
+`DEFAULT_CHIPS`, the newcomers' number), so the next settle, a re-seat, and
+a restart all agree with the reset — while the tables, the sessions, and any
+hand in flight carry on.
 
 ## Room options
 

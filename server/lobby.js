@@ -934,6 +934,38 @@ class Lobby {
 		return err("not-found", "no such player at any table");
 	}
 
+	// admin reset-all: every player's history and balance goes back to the
+	// default buy-in. The stacks file loses every entry — ghosts and all — and
+	// each seated and stood player takes the default chips, recorded in the
+	// store, so the next settle, a re-seat, and a restart all agree with the
+	// reset. Every room that holds players logs it and syncs, so the felt
+	// shows the fresh stacks. The tables, the sessions, and any hand in flight
+	// live on: this resets chips, not play.
+	resetAll () {
+		let store = this.deps.stacks,
+			count = 0;
+		if(store) store.clear();
+
+		for(let room of this.rooms.values()) {
+			let held = room.table.players.length + room.stood.length;
+			for(let p of room.table.players) {
+				p.chips = poker.DEFAULT_CHIPS;
+				if(store) store.set(p.id, p.chips);
+			}
+			for(let e of room.stood) {
+				e.chips = poker.DEFAULT_CHIPS;
+				if(store) store.set(e.id, e.chips);
+			}
+			count += held;
+			if(!held) continue;
+			room.logLine("The admin resets every stack to " + poker.DEFAULT_CHIPS + " chips", "info");
+			room.sync();
+		}
+
+		if(store) store.save();
+		return { ok: true, chips: poker.DEFAULT_CHIPS, players: count };
+	}
+
 	// admin stand: a seated player leaves the table on the admin's word —
 	// standUp cashes them out and repairs the seats, mid-hand or not — and
 	// joins the stood list, the same as a busted stander, so the sit-down
