@@ -575,37 +575,43 @@ p {
 
 /* seat states */
 
-/* the acting seat: a slow green pulse — the glow and the wash over the card
-   face breathe between a dim ember and a full neon flare under a steady green
-   outline, so the seat on the clock pulses until the action moves on. The
-   name stays white like everyone else's, at all times */
+/* the acting seat: a slow green pulse — the border, the glow, and the card
+   face all breathe together on one cycle, from a dim ember to a full neon
+   flare and back, so the seat on the clock pulses until the action moves on.
+   The face and the border animate as solid colours (not gradient washes) so
+   every browser interpolates them smoothly instead of snapping between
+   states. The name stays white like everyone else's, at all times */
 .seat.turn {
-  background-color: rgba(10, 16, 14, 0.9);
+  background-color: rgba(13, 30, 15, 0.92);
   outline: 1px solid #39ff14;
-  animation: turnStrobe 3s linear infinite;
+  animation: turnPulse 3s ease-in-out infinite;
 }
 
-@keyframes turnStrobe {
+@keyframes turnPulse {
   0% {
-    background-image: linear-gradient(rgba(57, 255, 20, 0.05), rgba(57, 255, 20, 0.05));
+    outline-color: #23a310;
+    background-color: rgba(13, 30, 15, 0.92);
     box-shadow: 0 0 4px 1px rgba(57, 255, 20, 0.35), var(--card-shadow);
   }
   50% {
-    background-image: linear-gradient(rgba(57, 255, 20, 0.22), rgba(57, 255, 20, 0.22));
+    outline-color: #39ff14;
+    background-color: rgba(26, 64, 28, 0.92);
     box-shadow: 0 0 14px 3px rgba(57, 255, 20, 0.85), var(--card-shadow);
   }
   100% {
-    background-image: linear-gradient(rgba(57, 255, 20, 0.05), rgba(57, 255, 20, 0.05));
+    outline-color: #23a310;
+    background-color: rgba(13, 30, 15, 0.92);
     box-shadow: 0 0 4px 1px rgba(57, 255, 20, 0.35), var(--card-shadow);
   }
 }
 
-/* no pulse for anyone who'd rather not: hold a single lit green instead */
+/* no pulse for anyone who'd rather not: hold the lit half of the pulse */
 @media (prefers-reduced-motion: reduce) {
   .seat.turn {
     animation: none;
+    outline-color: #39ff14;
+    background-color: rgba(26, 64, 28, 0.92);
     box-shadow: 0 0 10px 2px rgba(57, 255, 20, 0.7), var(--card-shadow);
-    background-image: linear-gradient(rgba(57, 255, 20, 0.16), rgba(57, 255, 20, 0.16));
   }
 }
 
