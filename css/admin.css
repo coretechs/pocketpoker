@@ -4,6 +4,9 @@
 
 body {
   padding: 0 0.5rem 0.5rem;
+  /* the home indicator's strip: the last table row keeps its breathing
+     room above it — env() resolves to 0 on every device but the notched */
+  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
 }
 
 #adminHeader {
@@ -11,6 +14,11 @@ body {
   align-items: baseline;
   gap: 1rem;
   padding: 0.3rem 0.5rem;
+  /* viewport-fit=cover runs the bar under the status bar (and the side
+     notch in landscape); the insets push the row back out */
+  padding-top: calc(0.3rem + env(safe-area-inset-top));
+  padding-left: max(0.5rem, env(safe-area-inset-left));
+  padding-right: max(0.5rem, env(safe-area-inset-right));
   margin: 0 -0.5rem 0.6rem;
   background-color: #111111;
 }

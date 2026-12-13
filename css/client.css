@@ -9,7 +9,11 @@
 body {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  min-height: 100vh;         /* the fallback for browsers without dvh */
+  /* dvh tracks iOS Safari's dynamic toolbars: 100vh is the viewport with
+     the toolbar stowed away, so the footer could end a swipe underneath
+     it — the dynamic unit follows what's actually on screen */
+  min-height: 100dvh;
 }
 
 input {
@@ -83,6 +87,12 @@ p {
 
 #header {
   padding: 0.3rem 0.5rem;
+  /* the notched phone: viewport-fit=cover runs the bar under the status
+     bar (and the side notch in landscape), and the insets push the row
+     back out — env() resolves to 0 on every device but the notched ones */
+  padding-top: calc(0.3rem + env(safe-area-inset-top));
+  padding-left: max(0.5rem, env(safe-area-inset-left));
+  padding-right: max(0.5rem, env(safe-area-inset-right));
   background-color: #111111;
 }
 
@@ -608,6 +618,11 @@ p {
 #footer {
   margin-top: 0.5rem;
   padding: 0 0.5rem 0.3rem;
+  /* the home indicator's strip: the log and the chat keep their
+     breathing room above it, and the landscape notch off the sides */
+  padding-bottom: calc(0.3rem + env(safe-area-inset-bottom));
+  padding-left: max(0.5rem, env(safe-area-inset-left));
+  padding-right: max(0.5rem, env(safe-area-inset-right));
 }
 
 /* the game status line — what the table is doing (waiting, spectating,
@@ -683,6 +698,10 @@ p {
 @media (max-width: 600px) {
   #main {
     padding: 4rem 2rem;
+    /* the felt's 50% radius reads as a tall ellipse at phone
+       proportions — the corners flatten instead: the table's wide
+       horizontal curve around a gentle vertical arc */
+    border-radius: 50% / 4rem;
   }
 
   /* the header's three columns stop fitting side by side: the links wrap
@@ -913,8 +932,13 @@ p {
     min-height: 2.2rem;
   }
 
+  /* the shorthand would squash the safe-area longhands above, so the
+     landscape header carries its own */
   #header {
     padding: 0.2rem 0.5rem;
+    padding-top: calc(0.2rem + env(safe-area-inset-top));
+    padding-left: max(0.5rem, env(safe-area-inset-left));
+    padding-right: max(0.5rem, env(safe-area-inset-right));
   }
 
   #header button {

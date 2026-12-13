@@ -295,11 +295,11 @@ These cost debugging time; don't "simplify" them away:
 
 ## Next-time candidates
 
-- **Mobile polish backlog**: nine items from the 2026-12-12 phone audit,
-  below — M1–M8 are done (the two overflow zoom-outs, the form-control
+- ~~**Mobile polish backlog**~~ — done (2026-12-12): all nine items from
+  the phone audit shipped — the two overflow zoom-outs, the form-control
   font, the tap targets, the phone player box, the landscape compression,
-  the phone header, and the admin page's zoom-out); only the viewport
-  small print (M9) remains.
+  the phone header, the admin page's zoom-out, and the viewport small
+  print (below).
 - **Replays / hand history**: the seeded RNG is the deterministic foundation,
   but nothing server-side uses it yet — rooms always
   deal from the crypto default, and there's no way to record or replay a
@@ -336,12 +336,12 @@ These cost debugging time; don't "simplify" them away:
   changes (path-to-regexp v8: `*` routes need a name, e.g. `/*splat`) if
   new routes are ever added.
 
-### Mobile backlog (from the 2026-12-12 phone audit)
+### ~~Mobile backlog (from the 2026-12-12 phone audit)~~ — all nine shipped (2026-12-12)
 
 Audited with playwright-core at 390×844 (iPhone 14/15/16-class), 360×800
 (common Android), 320×568 (SE-class) and 844×390 landscape — screenshots
 and geometry probes from `/tmp/opencode/ppshots` (`mobile.js`,
-`probe2.js`–`probe13.js`, run against the server on :8442; each size joins
+`probe2.js`–`probe14.js`, run against the server on :8442; each size joins
 its own table so the seats don't collide, and both players leave at the
 end of each size — a re-run inside the 120-second seat grace (`graceMs`)
 otherwise collides by name, and a restarted server is the clean slate). The headline: the phone layout
@@ -431,10 +431,22 @@ priority order:
   Sign in taps with a real pointer click at every size, the roster
   section scrolls, and the desktop is untouched — the 60rem tables fit
   without scrolling and the gate and toolbar keep their geometry.
-- **M9. Small viewport polish**: `100vh` → `100dvh` (iOS Safari's dynamic
-  toolbars eat the difference), `env(safe-area-inset-*)` padding on the
-  notched header/footer, and the felt's `border-radius: 50%` reads as a
-  tall ellipse at phone proportions — a flatter radius may suit portrait.
+- ~~**M9. Small viewport polish**~~ — done (2026-12-12): the body's
+  `min-height` takes `100dvh` behind a `100vh` fallback — iOS Safari's
+  dynamic toolbars make `100vh` the stowed-away viewport, so the footer
+  could end a swipe underneath it. Both pages' viewport metas take
+  `viewport-fit=cover`, and the client's header and footer and the
+  admin's header and body bottom carry `env(safe-area-inset-*)` padding
+  (`calc()` adds the top and bottom insets, `max()` keeps the base
+  padding off the notched sides; the landscape header's shorthand grew
+  its own longhands so it stops squashing them). The felt's
+  `border-radius: 50%` flattens to `50% / 4rem` below 600px — at phone
+  proportions it read as a tall ellipse; the landscape and desktop felts
+  keep the full ellipse. Verified (probe14): dvh computes to the live
+  viewport's height, the phone felt measures 50%/64px while landscape and
+  desktop keep 50%, and the env paddings resolve to their base values
+  un-notched; the probe9 re-run is identical, the full mobile sweep sits
+  at overflowX=0, and the admin re-run is unchanged.
 
 ### ~~UI cleanup backlog (from the 2026-12-12 audit)~~ — all fourteen shipped (2026-12-12)
 
