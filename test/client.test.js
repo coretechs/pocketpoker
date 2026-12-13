@@ -51,6 +51,7 @@ function reset (S, patch) {
 	S.log = [];
 	S.chat = [];
 	S.tables = [];
+	S.tablePasswords = {};
 	S.peek = false;
 	S.spectator = false;
 	S.serverVersion = null;
@@ -1222,6 +1223,65 @@ test("lobby: the table list drives the pre-join view", async () => {
 	assert.equal(h.local.getItem("spectator"), null, "the watch's flag goes with it");
 	assert.equal(h.$("lobby").hidden, false);
 	assert.equal(h.$("main").hidden, true);
+});
+
+test("lobby: a locked table's row carries the padlock, and joining asks for the password", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.initDom();
+
+	h.applyTables([
+		{ name: "House Table", players: 2, status: "waiting", sb: 10, bb: 25 },
+		{ name: "VIP", players: 1, status: "waiting", sb: 10, bb: 25, locked: true }
+	]);
+	h.render();
+
+	let rows = () => [ ...h.$("lobbyList").children ],
+		nameCell = i => rows()[i].querySelector(".lobbyName");
+
+	// the padlock rides the locked table's name; the open table's row stays bare
+	assert.equal(nameCell(1).textContent, "🔒 VIP");
+	assert.match(nameCell(1).title, /Password protected/);
+	assert.equal(nameCell(0).textContent, "House Table");
+	assert.equal(nameCell(0).title, "");
+
+	// the click asks for the password, and the answer (trimmed) rides the
+	// join — and is remembered: the next click of the same table rides it
+	// without a second ask
+	let prompts = [];
+	h.dom.window.prompt = q => { prompts.push(q); return " s3cret "; };
+	rows()[1].querySelector("button").click();
+	await settle();
+	assert.deepEqual(prompts, [ "Password for VIP?" ]);
+	assert.deepEqual(fake.sent[fake.sent.length - 1], {
+		msg: "join",
+		payload: { playerId: "you", name: "You", tableName: "VIP", password: "s3cret" }
+	});
+
+	rows()[1].querySelector("button").click();
+	await settle();
+	assert.equal(prompts.length, 1, "the remembered password rides without asking again");
+	assert.equal(fake.sent[fake.sent.length - 1].payload.password, "s3cret");
+
+	// a refused join forgets the remembered one: the next click asks anew
+	fake.reply = { ok: false, code: "bad-password", message: "wrong password" };
+	rows()[1].querySelector("button").click();
+	await settle();
+	assert.equal(prompts.length, 1, "the remembered one rides the refused join");
+	fake.reply = null;
+	rows()[1].querySelector("button").click();
+	await settle();
+	assert.equal(prompts.length, 2, "the refusal forgot it — the next click asks");
+	assert.deepEqual(fake.sent[fake.sent.length - 1].payload.password, "s3cret");
+
+	// a cancelled ask joins nothing — the Spec button walks the same path,
+	// watch and seat alike
+	h.S.tablePasswords = {};
+	h.dom.window.prompt = () => null;
+	let sentBefore = fake.sent.length;
+	rows()[1].querySelectorAll("button")[1].click();
+	await settle();
+	assert.equal(fake.sent.length, sentBefore, "the cancelled ask joins nothing");
 });
 
 test("render: the escalating table's header carries its schedule", async () => {

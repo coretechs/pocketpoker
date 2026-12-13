@@ -14,7 +14,10 @@ npm start          # serves on http://localhost:8442 (PORT env to change)
 Open the URL in two or more browser windows. Before joining, a lobby lists
 every open table with its players and blinds; an escalating table's row cues
 its schedule beside the blinds ("↑2 rounds", "↑5 minutes"). Pick one, watch
-one from the sidelines with Spec, or name a new table to open it. Pick names
+one from the sidelines with Spec, or name a new table to open it. A
+password-protected table's row carries a padlock, and joining it asks for
+the password — set when the admin opens the table; a session already at the
+table resumes without it. Pick names
 and join the same table, and "Leave" returns
 to the multi-table view. The dealer (button holder) starts each hand, or the
 table auto-starts after a grace period. Blinds default to 10/25 and are
@@ -32,8 +35,9 @@ profiles, or an incognito window.
 `/admin` (linked in the header) is the password-protected back office: the
 live roster of every seated player — players stood for busting stay listed,
 flagged — with real-time chip overrides and stand buttons, a table panel
-(create a table with its blinds or an escalating schedule, force-start a
-hand, close empty tables, or delete one seated or not), an announcement line
+(create a table with its blinds, an escalating schedule, or a join password,
+force-start a hand, close empty tables, or delete one seated or not), an
+announcement line
 that reaches every table's log, and the session view with each disconnected
 seat's grace countdown. The password comes from `ADMIN_PASSWORD` (default `admin`):
 `ADMIN_PASSWORD=s3cret npm start`.
@@ -116,6 +120,13 @@ Design rules:
   The rise lands with the next hand and is logged; the last level holds.
   Heads-up: the button posts the small blind and acts first preflop; the
   other player acts first postflop.
+- A table may carry a **join password**, set when the admin opens it. The
+  lobby's row shows a padlock, and a fresh join — seat or watch — is asked
+  for the password: `password-required` for a missing one, `bad-password`
+  for a wrong one. A session already bound to the table (the reconnect, the
+  moved window, the stood player's sit-down) resumes without it; the
+  registry carries the `locked` flag and never the password, and the client
+  keeps the password in memory only.
 - Actions: fold, check, call, raise-to, all-in. Min-raise rules with reopen
   semantics; short all-ins don't reopen the action.
 - Exact side pots from commitment totals; folded money is dead and joins the
@@ -157,7 +168,7 @@ the socket.io ack.
 |-----------|----------------------------------|-------|
 | `joinLobby` | `{}`                           | asks for the table registry; aliased by `listTables` |
 | `listTables` | `{}`                          | same registry request: `{ ok, tables }` |
-| `join`    | `{ playerId, name, tableName?, spectator? }` | seats (or resumes) the player; `spectator: true` joins as a watcher with no seat; default table "House Table"; joining an unknown table name opens it |
+| `join`    | `{ playerId, name, tableName?, spectator?, password? }` | seats (or resumes) the player; `spectator: true` joins as a watcher with no seat; default table "House Table"; joining an unknown table name opens it; a locked table asks a fresh joiner for its `password` — a session already bound to the table resumes without it |
 | `leave`   | `{}`                             | stands the player and records their cash-out stack; mid-hand wagers become dead money |
 | `start`   | `{}`                             | dealer-only; starts the hand now |
 | `action`  | `{ type, to? }`                  | `type`: fold/check/call/raise/allin; `to`: raise target (total wager) |
@@ -170,7 +181,7 @@ the socket.io ack.
 | message  | payload | notes |
 |----------|---------|-------|
 | `hello`  | `{ version }` | this boot's version (the package's plus the boot's stamp), pushed on every (re)connection; a client whose page first connected to a different version reloads itself, so a restarted server's CSS/JS changes reach open tabs |
-| `tables` | `[ { name, players, max, status, sb, bb, escalation } ]` | the lobby registry: every table on offer (`max` is the seat cap, 9; `escalation` the table's schedule view, or `null`); broadcast on connect-time requests and whenever players join or leave tables |
+| `tables` | `[ { name, players, max, status, sb, bb, escalation, locked } ]` | the lobby registry: every table on offer (`max` is the seat cap, 9; `escalation` the table's schedule view, or `null`; `locked` the join-password flag — the password itself never rides the row); broadcast on connect-time requests and whenever players join or leave tables |
 | `state`  | `{ v, table, status, round, stage, sb, bb, escalation, button, dealer, spectator, stood, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null for the viewer, at a contested showdown, and at an uncontested win once the winner shows, `players[].away` flagging a sitting-out seat (the gate counts the live ones); `you.legal` only for the actor, `you.showable` for an uncontested win's winner before they show; a spectator (`spectator: true`, `you: null`) gets no hole cards at all; a stood player's snapshot carries `stood: { chips, canSit }` — the sit-down view |
 | `event`  | `{ at, text, kind }`             | log line: `join`, `leave`, `hand`, `street`, `action`, `result`, `chat` |
 | `error`  | `{ code, message }`              | also pushed on async failures (out-of-turn emits, being replaced) |
@@ -195,7 +206,9 @@ last level holds.
 | `not-your-turn` / `no-hand` / `rejected` | `action` refusals (engine rejected the wager) |
 | `replaced` | *(error event)* the same playerId connected from another socket; the stepped-aside window returns to the lobby |
 | `table-gone` | *(error event)* the room the session was bound to went away (the admin stood the last seated player, the table closed); the window steps back to the lobby and the socket leaves the dead table's room with its session |
-| `bad-password` / `locked` / `not-admin` | admin protocol: wrong password, a lockout after repeated wrong passwords, or a socket that never signed in |
+| `password-required` | `join` at a locked table: no password given |
+| `bad-password` | wrong password — `join` at a locked table, or the admin protocol |
+| `locked` / `not-admin` | admin protocol: a lockout after repeated wrong passwords, or a socket that never signed in |
 | `not-found` | admin `setChips`/`stand`/`startTable`/`closeTable`/`deleteTable`: no such player or table |
 | `not-empty` | admin `closeTable`: the table still holds players |
 
@@ -212,8 +225,8 @@ protocol over the same socket bus, gated by the admin password
 | `adminRoster`   | `{}`                   | `{ ok, players }` — every seated player across the tables, plus players stood for busting (`status: "stood"`): `{ id, name, table, status, chips, wager, total, connected }` |
 | `adminSetChips` | `{ playerId, chips }`  | overrides a player's stack (whole chips ≥ 0): seated, mid-hand or between, or stood — a stood player's re-seat picks the top-up up from the store |
 | `adminStand`    | `{ playerId }`         | stands a seated player up (the stack cashes out, mid-hand wagers become dead money; a disconnected seat's grace lapses at once) and keeps them on the roster as stood; a seatless session (a lapsed spectator, a stood socket) is simply dropped |
-| `adminTables`   | `{}`                   | `{ ok, tables }` — the registry: `{ name, players, max, status, sb, bb, escalation }` |
-| `adminCreateTable`| `{ name, smallBlind?, bigBlind?, levels?, escalation? }` | opens a named table (up to 32 characters) with its own config: bare blinds, a `levels` schedule (`"10/25, 15/30"` or `[[sb, bb], …]`), and an `escalation` trigger (`{ unit: "rounds"|"minutes", every }` — the schedule is required with it, whole rounds only, minutes may be fractional). A refused payload leaves no table behind; a taken name answers `exists` |
+| `adminTables`   | `{}`                   | `{ ok, tables }` — the registry: `{ name, players, max, status, sb, bb, escalation, locked }` |
+| `adminCreateTable`| `{ name, smallBlind?, bigBlind?, levels?, escalation?, password? }` | opens a named table (up to 32 characters) with its own config: bare blinds, a `levels` schedule (`"10/25, 15/30"` or `[[sb, bb], …]`), an `escalation` trigger (`{ unit: "rounds"|"minutes", every }` — the schedule is required with it, whole rounds only, minutes may be fractional), and a `password` (1–64 characters, trimmed) that locks the table — fresh joins, seated or watching, must give it. A refused payload leaves no table behind; a taken name answers `exists` |
 | `adminStartTable`| `{ name }`            | starts a hand without the dealer gate; the room's own checks (waiting, two players, short stacks) still apply |
 | `adminCloseTable`| `{ name }`            | removes an empty table — its timers die with it, and the sessions bound to it are dropped; a table holding players refuses `not-empty` |
 | `adminDeleteTable`| `{ name }`           | removes the table seated or not: the stacks settle to the file first, and the sweep drops the sessions and steps every bound window back to the lobby (`table-gone`) |
@@ -239,7 +252,8 @@ countdowns, and closing their table drops them.
 `bigBlind` 25. Blinds can also be set per table:
 `lobby.getOrCreate(name, { smallBlind, bigBlind })` — and so can a schedule
 and its trigger: `lobby.getOrCreate(name, { levels, escalation })`, or
-`lobby.createTable(name, { smallBlind, bigBlind, levels, escalation })`,
+`lobby.createTable(name, { smallBlind, bigBlind, levels, escalation, password })`,
 the admin's validated path (the page's create line speaks `adminCreateTable`
-in the same terms). `adminDeleteTable`/`lobby.deleteTable(name)` removes a
+in the same terms); a `password` locks the table's join gate.
+`adminDeleteTable`/`lobby.deleteTable(name)` removes a
 table seated or not.

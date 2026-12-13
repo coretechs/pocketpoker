@@ -7,6 +7,10 @@ export const STATE = {
 	playerId: "",
 	playerName: "",
 	tableName: "",
+	// the locked tables' passwords, keyed by table name and kept in memory
+	// only: the lobby's join prompt fills an entry, actions.js's join rides
+	// it, and a wrong one is forgotten by the ack — never localStorage
+	tablePasswords: {},
 	socketConnected: false,
 	snapshot: null,     // latest `state` payload, or null when not seated
 	tables: [],         // lobby registry: the tables on offer

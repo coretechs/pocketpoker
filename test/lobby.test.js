@@ -93,6 +93,22 @@ test("lobby: createTable validates the payload and configures the room", () => {
 	assert.equal(lobby.get("Plain").table.sb, 5);
 	assert.equal(lobby.get("Plain").escalationView(), null);
 	assert.equal(lobby.list().find(t => t.name === "Plain").escalation, null);
+
+	// the join password: the room carries it, the registry's row flags the
+	// table locked (the flag only — the password never rides the row), and a
+	// table without one reads unlocked
+	assert.equal(lobby.createTable("Lock", { password: "  s3cret  " }).ok, true, "the password travels trimmed");
+	assert.equal(lobby.get("Lock").password, "s3cret");
+	assert.equal(lobby.list().find(t => t.name === "Lock").locked, true);
+	assert.equal(lobby.list().find(t => t.name === "Plain").locked, false);
+	assert.equal("password" in lobby.list().find(t => t.name === "Lock"), false, "the registry carries no password");
+
+	// the refusals: an empty or oversized one leaves no table behind
+	assert.equal(lobby.createTable("Bad", { password: "" }).code, "bad-payload");
+	assert.equal(lobby.createTable("Bad", { password: "   " }).code, "bad-payload");
+	assert.equal(lobby.createTable("Bad", { password: 42 }).code, "bad-payload");
+	assert.equal(lobby.createTable("Bad", { password: "x".repeat(65) }).code, "bad-payload");
+	assert.equal(lobby.get("Bad"), undefined);
 });
 
 test("lobby: the escalating room's level follows the hands", () => {
@@ -216,8 +232,8 @@ test("lobby: list() carries name, players, status, and blinds", () => {
 
 	let houseRow = list.find(t => t.name === "House Table"),
 		highRow = list.find(t => t.name === "High Table");
-	assert.deepEqual(houseRow, { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null });
-	assert.deepEqual(highRow, { name: "High Table", players: 2, max: 9, status: "waiting", sb: 25, bb: 50, escalation: null });
+	assert.deepEqual(houseRow, { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false });
+	assert.deepEqual(highRow, { name: "High Table", players: 2, max: 9, status: "waiting", sb: 25, bb: 50, escalation: null, locked: false });
 });
 
 test("lobby: broadcastTables pushes the registry to every socket", () => {
@@ -231,7 +247,7 @@ test("lobby: broadcastTables pushes the registry to every socket", () => {
 	lobby.broadcastTables();
 	assert.equal(emitted.length, 1);
 	assert.equal(emitted[0][0], "tables");
-	assert.deepEqual(emitted[0][1], [ { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null } ]);
+	assert.deepEqual(emitted[0][1], [ { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false } ]);
 
 	// emptying and removing the room reaches the watchers too
 	room.status = "waiting";

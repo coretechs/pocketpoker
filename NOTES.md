@@ -1,10 +1,36 @@
 # Notes — pocketpoker
 
-Progress snapshot and gotchas for the next session. (Last updated after the
-raise component lost its chrome and the player list grew a padding —
-2026-12-13.)
+Progress snapshot and gotchas for the next session. (Last updated after
+tables gained a join password — 2026-12-13.)
 
 ## Where things stand
+
+- **Password-protected tables are an option (2026-12-13)**: a table can
+  carry a join password, set where the table is born. The room carries it
+  (`TableRoom.password`, read off the room's own options like the blinds),
+  `createTable` validates it — 1–64 characters trimmed, an empty or
+  oversized one a refusal rather than an unlock — and the registry's row
+  flags it `locked`: the flag only, the password never riding a `tables`
+  row. The `join` handler gates the fresh joiner against it, seated or
+  watching, compared in constant time by the admin gate's own `samePassword`
+  (now exported): `password-required` for a missing one, `bad-password` for
+  a wrong one. The gate answers before the seat checks — a wrong password
+  is the more specific news — and a failed gate costs the old seat nothing.
+  A session already bound to the table resumes without it: the reconnect,
+  the moved window, and the stood player's sit-down ride the seat, not the
+  gate. The client's lobby asks a locked table's password at the join
+  (the registry's flag decides the ask; the name prompt still leads),
+  remembers it per table in memory only — `STATE.tablePasswords`, never
+  localStorage — rides it on the join, and forgets a refused one, so the
+  next click asks anew; the row's name carries the padlock, as the admin's
+  table rows and create line (a Pw field) do. Tests: lobby's create
+  validation and the `locked` flag, the protocol's gate over real sockets
+  (the two refusals, the free resume, the watch gated alike, the failed
+  move costing the old seat), the client's ask/remember/forget, and the
+  admin's create line. The password is in-memory by design: it survives
+  the page session but not the reload, and a table's word changing under a
+  remembered password self-heals through the bad-password forget. 208
+  tests, lint clean.
 
 - **The raise component loses its chrome, the player list grows a padding
   (2026-12-13)**: `.raiseBox` was one bordered unit — 0.25rem padding, a
@@ -1040,6 +1066,13 @@ These cost debugging time; don't "simplify" them away:
   survives a rename, names are what the engine's eviction paths use, and a
   determined player controls neither. Persistence belongs beside
   stacks.json (a second JSON file, same shape of store).
+- **A password for an existing table**: the join password is set at birth —
+  `adminCreateTable`'s Pw field — and a table born from a join (the
+  permanent home table, above all) carries none and cannot be locked
+  without a delete-and-recreate. An `adminSetTablePassword` (set or clear,
+  the same create-line validation) would close the gap. The client already
+  survives a password changing underneath a remembered one: the
+  bad-password forget re-asks at the next lobby click.
 - ~~**Connection/session audit backlog**~~ — done (2026-12-13): all seven
   items from the audit of the connect/disconnect/resume paths (section at
   the bottom) shipped — C, F, and G first (the three easiest), then A, B, D,

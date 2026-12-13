@@ -139,6 +139,11 @@ tr.stood td { opacity: 0.55; }
   width: 4rem;
 }
 
+/* the optional join password: narrower than the name, the line wraps as ever */
+.tableAdd #tableAddPw {
+  width: 6rem;
+}
+
 .actions {
   display: flex;
   gap: 0.4rem;

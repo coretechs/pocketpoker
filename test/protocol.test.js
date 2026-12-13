@@ -553,6 +553,62 @@ test("join: the table holds nine — a tenth fresh joiner is refused", async t =
 	assert.equal(house.max, 9);
 });
 
+test("join: a locked table asks its password — the bound session resumes without it", async t => {
+	let srv = await boot({ startMs: 60000 }, undefined, "s3cret");
+	let admin = await makePlayer(srv, "adm", "Adm"),
+		p0 = await makePlayer(srv, "p0", "Player0"),
+		spec = await makePlayer(srv, "sp", "Watcher");
+	t.after(() => shutdown(srv, [ admin, p0, spec ]));
+
+	let ack = await admin.emit("adminLogin", { password: "s3cret" });
+	assert.equal(ack.ok, true);
+	ack = await admin.emit("adminCreateTable", { name: "VIP", password: "s3cret" });
+	assert.equal(ack.ok, true);
+
+	// the registry flags the locked table and carries no password on it
+	ack = await admin.emit("adminTables", {});
+	assert.equal(ack.tables.find(x => x.name === "VIP").locked, true);
+	assert.equal(JSON.stringify(ack.tables).includes("s3cret"), false, "the password never rides the registry");
+
+	// p0 sits at the House Table first: a move to the locked table is a fresh
+	// join, and is asked for the password — missing, then wrong
+	ack = await p0.join();
+	assert.equal(ack.ok, true);
+	await p0.seated();
+
+	ack = await admin.emit("adminTables", {});
+	assert.equal(ack.tables.find(x => x.name === "House Table").locked, false, "the open table reads unlocked");
+	ack = await p0.joinTable("VIP");
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "password-required");
+	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "VIP", password: "nope" });
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "bad-password");
+
+	// the refusals cost nothing: the old seat survives the failed move
+	let s = p0.latest();
+	assert.equal(s.table, "House Table");
+	assert.ok(s.you && s.you.seat >= 0, "p0 never left the House Table");
+
+	// the watch is gated the same: a locked table admits no fresh watcher
+	ack = await spec.emit("join", { playerId: "sp", name: "Watcher", tableName: "VIP", spectator: true });
+	assert.equal(ack.code, "password-required");
+
+	// the right password seats — and carries the move through
+	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "VIP", password: "s3cret" });
+	assert.equal(ack.ok, true);
+	s = await p0.until(x => x.table === "VIP" && x.you && x.you.seat >= 0, "the move lands");
+	assert.equal(s.players.length, 1);
+
+	// a fresh socket under the same identity resumes the seat without the
+	// password: the gate asks fresh joiners, not the bound session
+	let p0b = await makePlayer(srv, "p0", "Player0");
+	t.after(() => shutdown(srv, [ p0b ]));
+	ack = await p0b.joinTable("VIP");
+	assert.equal(ack.ok, true, "the resume rides the bound session");
+	await p0b.seated();
+});
+
 test("grace: a seat held through a disconnect is stood when it lapses", async t => {
 	let stacksPath = path.join(stacksDir, "stacks-grace.json");
 	let srv = await boot({ startMs: 5000, graceMs: 150 }, stacksPath);
@@ -882,7 +938,7 @@ test("lobby: listTables answers the registry, broadcasts track join and leave", 
 	await p0.seated();
 
 	let list = await p1.tablesUntil(l => l.length === 1, "the table appears in the lobby");
-	assert.deepEqual(list[0], { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null });
+	assert.deepEqual(list[0], { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false });
 
 	// p1 joins the same table: the seat count moves for the watchers
 	ack = await p1.join();
@@ -901,7 +957,7 @@ test("lobby: listTables answers the registry, broadcasts track join and leave", 
 	let names = list.map(x => x.name).sort();
 	assert.deepEqual(names, [ "High Table", "House Table" ]);
 	assert.deepEqual(list.find(x => x.name === "High Table"),
-		{ name: "High Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null });
+		{ name: "High Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false });
 
 	// the list on demand matches the broadcast
 	ack = await p2.emit("listTables", {});

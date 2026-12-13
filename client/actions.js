@@ -82,6 +82,11 @@ export function join () {
 		tableName: STATE.tableName || undefined
 	};
 	if(STATE.spectator) payload.spectator = true;
+	// the locked table's password rides the payload when this page knows it
+	// (the lobby's join prompt fills the entry); the server gates fresh joins
+	// with it and lets the bound session's resume through without
+	let password = STATE.tablePasswords[STATE.tableName];
+	if(password) payload.password = password;
 
 	return intent("join", payload).then(ack => {
 		if(ack && ack.ok) {
@@ -91,6 +96,9 @@ export function join () {
 			if(STATE.spectator) localStorage.setItem("spectator", "1");
 			else localStorage.removeItem("spectator");
 		}
+		// a refused password forgets the remembered one — the table's word
+		// has changed, and the next lobby click asks for it anew
+		else if(ack && ack.code === "bad-password") delete STATE.tablePasswords[STATE.tableName];
 		return ack;
 	});
 }

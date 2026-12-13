@@ -207,6 +207,14 @@ function renderLobby () {
 		joinBtn.title = full ? "The table holds " + t.max + " players" : "";
 		specBtn.onclick = () => enterTableFromLobby(t.name, true);
 		specBtn.title = "Watch the table without taking a seat";
+
+		// the locked table's padlock rides the name: joining asks for its
+		// password (the registry carries the flag, never the password)
+		if(t.locked) {
+			name.textContent = "🔒 " + t.name;
+			name.title = "Password protected — joining asks for the password";
+		}
+
 		row.append(name, players, blinds);
 		if(esc) row.append(esc);
 		row.append(status, joinBtn, specBtn);
@@ -215,14 +223,24 @@ function renderLobby () {
 }
 
 // take a seat at — or take up a watch over — the table picked in the lobby:
-// the identity is the stored name, and a first visit with nothing stored is
-// asked for one
+// the identity is the stored name, a first visit with nothing stored is asked
+// for one, and a locked table asks for its password — the answer is
+// remembered for this page's later joins, and a wrong one is forgotten by
+// the ack (actions.js), so the next click asks anew
 function enterTableFromLobby (tableName, spectator) {
 	if(!STATE.playerName) {
 		let name = window.prompt("Your name?");
 		if(!name || !name.trim()) return;
 		STATE.playerName = name.trim();
 	}
+
+	let locked = STATE.tables.some(t => t.name === tableName && t.locked);
+	if(locked && !STATE.tablePasswords[tableName]) {
+		let pw = window.prompt("Password for " + tableName + "?");
+		if(!pw || !pw.trim()) return;
+		STATE.tablePasswords[tableName] = pw.trim();
+	}
+
 	STATE.tableName = tableName;
 	STATE.spectator = !!spectator;
 	join();

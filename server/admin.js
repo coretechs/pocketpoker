@@ -26,7 +26,8 @@ const DEFAULT_PASSWORD = "admin";
 const LOGIN_MAX_FAILS = 5;
 const LOGIN_LOCK_MS = 30000;
 
-// constant-time compare: the length check keeps timingSafeEqual happy
+// constant-time compare: the length check keeps timingSafeEqual happy.
+// Shared with the game side — the locked table's join gate rides it too.
 function samePassword (a, b) {
 	let ba = Buffer.from(a), bb = Buffer.from(b);
 	return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
@@ -249,4 +250,4 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 	return { push: push };
 }
 
-module.exports = { wireAdmin: wireAdmin, DEFAULT_PASSWORD: DEFAULT_PASSWORD };
+module.exports = { wireAdmin: wireAdmin, DEFAULT_PASSWORD: DEFAULT_PASSWORD, samePassword: samePassword };

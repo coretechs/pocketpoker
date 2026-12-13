@@ -60,6 +60,8 @@
 				<option value="minutes">minutes</option>
 			</select>
 			<input type="number" id="tableAddEvery" min="1" step="1" placeholder="every" title="…every N rounds, or N minutes (default 1)" />
+			<label for="tableAddPw">Pw:</label>
+			<input type="password" id="tableAddPw" maxlength="64" autocomplete="off" placeholder="optional" title="Join password — a locked table's lobby row shows the padlock, and fresh joins are asked for it" />
 			<button id="tableAddCreate">Create</button>
 			<span class="msg">A new table, seated or not. Delete removes one with its players.</span>
 		</div>

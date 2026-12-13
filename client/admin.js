@@ -5,9 +5,9 @@
 // A standalone page beside the game client: it signs one socket in with the
 // admin password, then renders four keyed tables — players, tables,
 // sessions, stacks — and lets the admin override a stack, stand or drop a
-// session, create a table with its blinds config, start, close, or delete
-// one, edit the stacks file (a ghost's stack found and cleared, or a new one
-// planted), and announce to every table.
+// session, create a table with its blinds config or a join password, start,
+// close, or delete one, edit the stacks file (a ghost's stack found and
+// cleared, or a new one planted), and announce to every table.
 // The views refresh on server pushes, after every action, and on a
 // two-second poll — rows update in place so a number input never loses focus
 // or the admin's typed value.
@@ -41,6 +41,7 @@ const DOM = {
 	tableAddLevels: document.getElementById("tableAddLevels"),
 	tableAddUnit: document.getElementById("tableAddUnit"),
 	tableAddEvery: document.getElementById("tableAddEvery"),
+	tableAddPw: document.getElementById("tableAddPw"),
 	tableAddCreate: document.getElementById("tableAddCreate")
 };
 
@@ -162,6 +163,7 @@ function clearViews () {
 	DOM.tableAddLevels.value = "";
 	DOM.tableAddUnit.value = "";
 	DOM.tableAddEvery.value = "";
+	DOM.tableAddPw.value = "";
 }
 
 function signOut () {
@@ -326,6 +328,12 @@ function createTable () {
 		payload.escalation = { unit: unit, every: every };
 	}
 
+	// a password locks the table: fresh joins (seated or watching) must give
+	// it, and the lobby's row shows the padlock. The field left empty keeps
+	// the table open — the server refuses an empty one
+	let pw = DOM.tableAddPw.value.trim();
+	if(pw) payload.password = pw;
+
 	emit("adminCreateTable", payload).then(ack => {
 		if(report(ack, "Created " + name)) {
 			DOM.tableAddName.value = "";
@@ -334,6 +342,7 @@ function createTable () {
 			DOM.tableAddLevels.value = "";
 			DOM.tableAddUnit.value = "";
 			DOM.tableAddEvery.value = "";
+			DOM.tableAddPw.value = "";
 			refresh();
 		}
 	});
@@ -389,7 +398,10 @@ function renderTables (tables) {
 			DOM.tablesBody.append(row.tr);
 		}
 
-		row.name.textContent = t.name;
+		// the locked table's padlock rides the name: its registry row carries
+		// the flag, never the password itself
+		row.name.textContent = (t.locked ? "🔒 " : "") + t.name;
+		row.name.title = t.locked ? "Password protected — joining asks for the password" : "";
 		row.status.textContent = STATUS_TEXT[t.status] || t.status;
 		row.players.textContent = t.players;
 		// an escalating table shows where in its schedule it stands; the
@@ -599,10 +611,10 @@ DOM.stackAddSet.onclick = () => {
 };
 DOM.stackAddChips.onkeydown = e => { if(e.key === "Enter") DOM.stackAddSet.click(); };
 
-// the tables section's create line: name, blinds, schedule, trigger — Enter
-// in any text field creates
+// the tables section's create line: name, blinds, schedule, trigger, password
+// — Enter in any text field creates
 DOM.tableAddCreate.onclick = () => createTable();
-for(let input of [ DOM.tableAddName, DOM.tableAddSb, DOM.tableAddBb, DOM.tableAddLevels, DOM.tableAddEvery ]) {
+for(let input of [ DOM.tableAddName, DOM.tableAddSb, DOM.tableAddBb, DOM.tableAddLevels, DOM.tableAddEvery, DOM.tableAddPw ]) {
 	input.onkeydown = e => { if(e.key === "Enter") createTable(); };
 }
 

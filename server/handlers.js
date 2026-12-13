@@ -1,7 +1,7 @@
 // server/handlers.js — protocol v1: validated socket handlers.
 //
-// client → server: joinLobby, listTables, join (optional spectator flag),
-// leave, start, action, show, away, chat
+// client → server: joinLobby, listTables, join (optional spectator flag and
+// password), leave, start, action, show, away, chat
 // server → client: hello (this boot's version), state (sanitized snapshot),
 // tables (lobby registry), event (log line), error (the un-acked pushes only)
 //
@@ -14,6 +14,7 @@
 // snapshots and log lines but hold no seat and act in nothing.
 
 const { MAX_PLAYERS } = require("./lobby.js");
+const { samePassword } = require("./admin.js");
 
 const ACTIONS = [ "fold", "check", "call", "raise", "allin" ];
 
@@ -56,12 +57,25 @@ function wire (io, lobby, sessions, options, version) {
 			let playerId = payload && str(payload.playerId, 64),
 				name = payload && str(payload.name, 24),
 				tableName = (payload && str(payload.tableName, 32)) || "House Table",
-				spectator = !!(payload && payload.spectator);
+				spectator = !!(payload && payload.spectator),
+				password = payload && str(payload.password, 64);
 
 			if(!playerId || !name) return fail(socket, ack, "bad-payload", "playerId and name are required");
 
 			let existing = sessions.get(playerId),
 				room = lobby.getOrCreate(tableName);
+
+			// the locked table's gate: a fresh joiner — seated or watching —
+			// must carry the password, compared in constant time like the
+			// admin's. A session already bound to this table resumes without
+			// it: the password was given once, and the reconnect, the moved
+			// window, and the stood player's sit-down ride the seat, not the
+			// gate. The refusal answers before the seat checks — a wrong
+			// password is the more specific news.
+			if(room.password && !(existing && existing.tableName === tableName)) {
+				if(!password) return fail(socket, ack, "password-required", "this table asks for a password");
+				if(!samePassword(password, room.password)) return fail(socket, ack, "bad-password", "wrong password");
+			}
 
 			// a full table refuses a fresh joiner — but a seated player
 			// resuming their own seat always gets through, and spectators

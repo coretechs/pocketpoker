@@ -239,9 +239,9 @@ test("admin: the tables panel creates tables and deletes them seated or not", as
 	let $ = h.$;
 
 	let tables = [
-		{ name: "Esc Table", players: 1, status: "waiting", sb: 20, bb: 40,
+		{ name: "Esc Table", players: 1, status: "waiting", sb: 20, bb: 40, locked: true,
 			escalation: { unit: "rounds", every: 2, levels: [ [10, 25], [20, 40], [30, 60] ], level: 1, next: { sb: 30, bb: 60, at: null, hand: 5 } } },
-		{ name: "House Table", players: 2, status: "waiting", sb: 10, bb: 25, escalation: null }
+		{ name: "House Table", players: 2, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false }
 	];
 	fake.acks.adminLogin = { ok: true, players: [] };
 	fake.acks.adminTables = () => ({ ok: true, tables: tables });
@@ -262,6 +262,12 @@ test("admin: the tables panel creates tables and deletes them seated or not", as
 	assert.match(rows[0].querySelectorAll("td")[3].title, /10\/25, 20\/40, 30\/60/);
 	assert.equal(rows[1].querySelectorAll("td")[3].textContent, "10/25");
 	assert.equal(rows[1].querySelectorAll("td")[3].title, "");
+
+	// the locked table's row carries the padlock on its name; the open one stays bare
+	assert.equal(rows[0].querySelectorAll("td")[0].textContent, "🔒 Esc Table");
+	assert.match(rows[0].querySelectorAll("td")[0].title, /Password protected/);
+	assert.equal(rows[1].querySelectorAll("td")[0].textContent, "House Table");
+	assert.equal(rows[1].querySelectorAll("td")[0].title, "");
 
 	// the delete goes out for a seated table too — the button never waits
 	assert.equal(button(rows[0], "Delete").disabled, false);
@@ -300,6 +306,22 @@ test("admin: the tables panel creates tables and deletes them seated or not", as
 	$("tableAddCreate").click();
 	await settle();
 	assert.deepEqual(fake.sent.filter(x => x.msg === "adminCreateTable").pop().payload.escalation, { unit: "minutes", every: 1 });
+
+	// the password field locks the table when filled — trimmed — and the line
+	// clears it for the next table
+	$("tableAddName").value = "VIP";
+	$("tableAddPw").value = "  s3cret  ";
+	$("tableAddCreate").click();
+	await settle();
+	assert.deepEqual(fake.sent.filter(x => x.msg === "adminCreateTable").pop().payload, { name: "VIP", password: "s3cret" });
+	assert.equal($("adminMsg").textContent, "Created VIP");
+	assert.equal($("tableAddPw").value, "", "the password clears with the rest of the line");
+
+	// an empty password field travels as no password at all
+	$("tableAddName").value = "Open";
+	$("tableAddCreate").click();
+	await settle();
+	assert.deepEqual(fake.sent.filter(x => x.msg === "adminCreateTable").pop().payload, { name: "Open" });
 
 	// a nameless create never leaves the page
 	fake.sent.length = 0;

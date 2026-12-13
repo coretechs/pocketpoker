@@ -74,6 +74,10 @@ class TableRoom {
 			levels: deps.options.levels,
 			escalation: deps.options.escalation
 		});
+		// the join gate: a locked table asks fresh joiners for its password
+		// (the handlers' join check); null leaves the table open. The registry
+		// carries the flag, never the password.
+		this.password = deps.options.password || null;
 		this.createdAt = Date.now();   // the time-based escalation's clock zero
 		this.status = "waiting";    // waiting | inhand | showdown
 		this.log = [];
@@ -743,11 +747,11 @@ class Lobby {
 
 	// the admin's create: a validated getOrCreate for a table that must not
 	// exist yet. The options are the table's own config — smallBlind/bigBlind,
-	// the levels schedule ("10/25, 15/30" or pairs), and the escalation
-	// trigger ({ unit: "rounds" | "minutes", every }) — each optional, each
-	// checked before the room is born so a bad payload never leaves a table
-	// behind. Unusable levels/escalation values are refused, not fallen back
-	// from: the admin's word deserves the error.
+	// the levels schedule ("10/25, 15/30" or pairs), the escalation trigger
+	// ({ unit: "rounds" | "minutes", every }), and the join password — each
+	// optional, each checked before the room is born so a bad payload never
+	// leaves a table behind. Unusable levels/escalation values are refused,
+	// not fallen back from: the admin's word deserves the error.
 	createTable (name, options) {
 		if(typeof name !== "string" || !name.trim() || name.trim().length > 32) {
 			return err("bad-payload", "name is required (up to 32 characters)");
@@ -780,6 +784,15 @@ class Lobby {
 				return err("bad-payload", "escalation needs a levels schedule to climb");
 			}
 			tableOptions.escalation = esc;
+		}
+
+		// the join password: optional, 1–64 characters once trimmed. An empty
+		// (or non-string) one is a refusal, not an unlock — the create line
+		// simply leaves the field out to keep the table open
+		if(options.password !== undefined && options.password !== null) {
+			let pw = typeof options.password === "string" ? options.password.trim() : "";
+			if(!pw || pw.length > 64) return err("bad-payload", "password must be 1 to 64 characters");
+			tableOptions.password = pw;
 		}
 
 		this.getOrCreate(name, tableOptions);
@@ -837,6 +850,8 @@ class Lobby {
 		for(let room of this.rooms.values()) room.clearTimers();
 	}
 
+	// the registry: every table on offer. `locked` flags a password-gated
+	// table — the flag only; the password itself never rides the wire here.
 	list () {
 		return [ ...this.rooms.values() ].map(r => ({
 			name: r.name,
@@ -845,7 +860,8 @@ class Lobby {
 			status: r.status,
 			sb: r.table.sb,
 			bb: r.table.bb,
-			escalation: r.escalationView()
+			escalation: r.escalationView(),
+			locked: !!r.password
 		}));
 	}
 
