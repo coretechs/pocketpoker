@@ -761,6 +761,7 @@ test("seats: the winner's box lights bold green until the round resets", async (
 	let pill = rows()[1].querySelector(".winnerFlag");
 	assert.equal(pill.hidden, false);
 	assert.equal(pill.textContent, "Winner");
+	assert.ok(pill.closest(".seatHead"), "the title rides the data column's head row, beside the blind pills");
 	assert.equal(rows()[0].querySelector(".winnerFlag").hidden, true, "the loser stays quiet");
 	assert.ok(!rows()[0].className.includes("winner"));
 
@@ -836,10 +837,10 @@ test("seats: the cards hold the left and the data stacks to their right", async 
 	let rows = [ ...list.children ],
 		ada = rows[1];
 
-	// the box lays its halves out: the winner's floating title (hidden),
-	// then the hole cards' column, then the data column beside it
+	// the box lays its halves out: the hole cards' column, then the data
+	// column beside it
 	assert.deepEqual([ ...ada.children ].map(e => e.className.split(" ")[0]),
-		[ "winnerFlag", "seatCards", "seatData" ]);
+		[ "seatCards", "seatData" ]);
 
 	// the data column stacks the three rows: identity, money, cards & status
 	assert.deepEqual([ ...ada.querySelector(".seatData").children ].map(e => e.className.split(" ")[0]),

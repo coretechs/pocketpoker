@@ -632,14 +632,12 @@ p {
 
 /* seats: compact boxes with the hole cards holding the left in their own
    column — front and center, at a readable size — and all the data stacked
-   to their right: identity, money, status. Each box fills its grid cell,
-   and the relative position anchors the winner's floating title above it */
+   to their right: identity, money, status. Each box fills its grid cell */
 .seat {
   display: flex;
   flex-direction: row;
   align-items: center;
   gap: 0.4rem;
-  position: relative;
   padding: 0.2rem 0.5rem;
   background-color: var(--card-face);
   border: 1px solid var(--card-edge);
@@ -825,8 +823,8 @@ p {
 }
 
 /* the hand's winner, from the result until the round resets: the box's edge
-   goes bold green and a Winner title floats above the box — the name stays
-   white, just bolded */
+   goes bold green and the Winner title lights beside the blind pills — the
+   name stays white, just bolded */
 .seat.winner {
   border-color: var(--chip-green);
   box-shadow: 0 0 0 1px var(--chip-green), var(--card-shadow);
@@ -836,12 +834,10 @@ p {
   font-weight: bold;
 }
 
-/* the title hovers over the box, centred on its top edge */
+/* the title rides the head row's right end, a green pill beside the blind
+   pills */
 .winnerFlag {
-  position: absolute;
-  bottom: calc(100% + 0.2rem);
-  left: 50%;
-  transform: translateX(-50%);
+  flex: 0 0 auto;
   padding: 0 0.6rem;
   border-radius: 0.75rem;
   background-color: var(--chip-green);
@@ -1090,15 +1086,6 @@ p {
      the base rule now) */
   .seatHead, .seatMoney, .seatFoot {
     flex-wrap: wrap;
-  }
-
-  /* the stacked list leaves no room above the boxes to float titles, so the
-     Winner title joins the box's first row instead, as a centred banner */
-  .winnerFlag {
-    position: static;
-    transform: none;
-    text-align: center;
-    flex: 1 1 100%;
   }
 
   /* the lobby row's min-widths (10 + 6 + 7 + 6 + 5rem) total ≈590px and land

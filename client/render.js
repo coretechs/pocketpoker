@@ -517,11 +517,11 @@ function renderSeats (s) {
 }
 
 function buildSeat () {
-	// the seat box: the winner's title leads (it floats above the box while
-	// the list is up), then the hole cards hold the left in their own
-	// column, and all the data stacks to their right in the data column —
-	// identity, money, status. The turn clock rides to the right of the
-	// name in the head row; the status (folded, all in, offline) closes
+	// the seat box: the hole cards hold the left in their own column, and
+	// all the data stacks to their right in the data column — identity,
+	// money, status. The turn clock rides to the right of the name in the
+	// head row, and the winner's title takes the head row's right end,
+	// beside the blind pills; the status (folded, all in, offline) closes
 	// the foot row — the way out lives in the header now.
 	let row = el("div", "seat"),
 		winner = el("span", "winnerFlag", "Winner"),
@@ -547,11 +547,11 @@ function buildSeat () {
 	timer.setAttribute("role", "timer");
 	timer.setAttribute("aria-label", "Time left to act");
 
-	head.append(flag, name, timer, blind);
+	head.append(flag, name, timer, blind, winner);
 	money.append(chips, wager, total);
 	foot.append(status);
 	data.append(head, money, foot);
-	row.append(winner, cards, data);
+	row.append(cards, data);
 	return { row: row, head: head, name: name, timer: timer, flag: flag, winner: winner, blind: blind, chips: chips, wager: wager, total: total, data: data, foot: foot, status: status, cards: cards, cardSig: null };
 }
 

@@ -1,9 +1,25 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-dealer-row dismantling — 2026-12-13.)
+winner pill's move into the seat data — 2026-12-13.)
 
 ## Where things stand
+
+- **The Winner pill rides the head row, beside the blind pills (2026-12-13)**:
+  the green Winner title used to float above the seat box — absolutely
+  positioned over its top edge, anchored by the box's `position: relative`,
+  and demoted on the phone to a centred banner in the first row. It now sits
+  in the seat data all along: `buildSeat` appends it to the head row after
+  the blind pill (and after the timer and name), so it lights as a green pill
+  at the head row's right end, next to the SB/BB buttons it used to hover
+  above. The CSS drops the float — `.winnerFlag` is an inline pill
+  (`flex: 0 0 auto`, the badge's type as before) — and `.seat`'s
+  `position: relative` goes with it, the only anchor the float ever had; the
+  phone query's centred-banner undo is gone, the pill reading the same at
+  every width, with the badge-type step-ups (and the landscape undo) keeping
+  their sizes. Tests re-pinned: the structure test's box children are the
+  cards and the data column alone, and the winner test pins the pill into the
+  head row. 206 tests, lint clean.
 
 - **The dealer row is gone — the start control rides the status line, the
   toggle the header (2026-12-13)**: `#main`'s first row was the dealer's
