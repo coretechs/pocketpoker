@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-stacks-store browser, 2026-12-13.)
+connection/session audit, 2026-12-13.)
 
 ## Where things stand
 
@@ -223,6 +223,18 @@ stacks-store browser, 2026-12-13.)
   `/tmp/opencode/ppshots`) walked the real server through set/delete/add
   and the phone geometry — no overflow at 390/320, the section scrolling
   inside itself like the rest.
+- **Connection/session audit (2026-12-13)**: the connect/disconnect/resume/
+  session paths were audited end to end — `connection.js`, `handlers.js`,
+  `lobby.js`, `stacks.js`, `admin.js`, the client's `state.js`/`actions.js` —
+  against a live server (probe scripts kept in `/tmp/opencode/pp-audit`).
+  The suite stayed green (162 tests) and the load-bearing guards verified
+  sound (the close ordering, chip conservation through a mid-hand grace
+  stand, the grace and replaced guards), but the audit found seven open
+  bugs: the room-membership leak on table moves, the admin-stand dangling
+  session, the ungraced session leak, the buffered-intent reorder on
+  reconnect, the doubled failure channel, the stale auto-start countdown,
+  and the spectator-flip log line. All seven are documented in the backlog
+  section at the bottom of this file.
 
 ## Gotchas worth remembering
 
@@ -342,6 +354,12 @@ These cost debugging time; don't "simplify" them away:
   survives a rename, names are what the engine's eviction paths use, and a
   determined player controls neither. Persistence belongs beside
   stacks.json (a second JSON file, same shape of store).
+- **Connection/session audit backlog**: seven open items from the 2026-12-13
+  audit of the connect/disconnect/resume paths (section at the bottom) — the
+  room-membership leak, the admin-stand dangling session, the session leak
+  on a roomless disconnect, the buffered-intent reorder, the doubled failure
+  channel, the stale start countdown, and the spectator-flip log. A, B, and
+  E first; all seven are small and surgical.
 - ~~**adminLogin rate limiting**~~ — done (2026-12-12): wrong passwords
   count per handshake address; `maxFails` (default 5) locks the address out
   for `lockMs` (default 30s), doubling with every failed round. The `locked`
@@ -510,3 +528,98 @@ probe (rects + computed styles of every key element on both pages), and
 canvas pixel-diffs. A1–A5 and B8 came back pixel-identical to the baseline;
 B6, C, and D were checked against the probe instead (seat rim positions,
 viewport overflow, the nine-seat ring at 1280/800/390px).
+
+### Connection/session audit backlog (from the 2026-12-13 audit)
+
+The connect/disconnect/resume/session paths — `server/connection.js`,
+`handlers.js`, `lobby.js`, `stacks.js`, `admin.js`, the client's
+`state.js`/`actions.js` — audited against a live server: every item below
+was reproduced with a probe against a booted server (the scripts live in
+`/tmp/opencode/pp-audit`; symlink the repo's `node_modules` into the probe
+dir, or `/tmp/opencode/node_modules`' stale socket.io-client shadows it).
+Seven open items, severity order; all confirmed, none fixed yet.
+
+- **A. Table moves leak the old room's socket.io membership** — `join`
+  (`handlers.js`) joins the new room but never leaves the previous one, so a
+  socket that moves tables stays subscribed to every room it ever joined and
+  keeps receiving their `event` log lines. For a live player the stray lines
+  only flicker in the log until the next snapshot replaces it; the `replaced`
+  path compounds it — `prev.leave(room.roomName())` leaves the *new* room,
+  but the replaced socket was a member of the *old* session's room, so on
+  move+replace the ghost window stays subscribed to the old table until its
+  tab closes (no snapshots arrive there to reconcile the log, which then
+  accumulates to its 50-line cap). Fix: in `join`, leave
+  `"table:" + existing.tableName` when it differs from the new one, and push
+  the replaced socket out of the old room rather than the new one. Verified:
+  Ann moves T1→T2, and Bob's T1 chat lands in Ann's log.
+- **B. Admin stand of the last seated player leaves a dangling session and
+  a frozen view** — `standUp` removes the room when the last player leaves
+  (outside showdown), but `Lobby.stand` then pushes the stood entry onto the
+  now-orphaned room (invisible to the roster and the sit-down view), keeps
+  the *connected* session bound to the vanished table (it deletes only when
+  `!session.socketId`), and the player's window freezes on the dead table's
+  last snapshot — no sync follows the removal, no "table gone" signal
+  exists, every action fails `not-seated`, and `renderLobby` is skipped
+  while a snapshot exists, so the registry update doesn't rescue the view.
+  The leave and grace paths avoid this by deleting the session *before*
+  `standUp`; the admin path should do the same when the room goes away — or
+  sync and step the client back to the lobby. Verified: after `adminStand`,
+  the lobby lists no rooms while the session survives with its old
+  `tableName`.
+- **C. A disconnect with no room leaks the session forever** — the
+  `disconnect` handler runs `sessions.disconnect(s)` and then
+  `if(!room) return;` — a session whose `tableName` dangles (item B's
+  product, or any future one) is detached but never graced nor deleted: it
+  sits in the registry forever, `connected: false`, skewing the admin
+  sessions view. Harden regardless of B: delete the session (or grace it)
+  when the room lookup misses.
+- **D. Intents buffered during an outage arrive before the resume join** —
+  socket.io-client buffers emits made while disconnected (`sendBuffer`) and
+  flushes them in `onconnect` — *before* the `"connect"` event fires
+  (`emitBuffered()` precedes `emitReserved("connect")` in
+  `socket.io-client/build/cjs/socket.js`). An action clicked during a
+  network blip therefore hits the *new* socket while the session is still
+  bound to the old socket id: `me()` misses, the action fails `not-seated`,
+  and it is lost — the turn timer then checks or folds for the player (the
+  button re-enables on the failure, so a retry is possible). Fix: replay
+  the failed intents after a successful resume `join`, or gate the action
+  buttons on `STATE.socketConnected` and a fresh snapshot.
+- **E. Every handler failure reaches the client twice** — `fail()`
+  (`handlers.js`) both emits an `"error"` event and answers the ack with the
+  error, and the client logs both (`socket.on("error")` and `intent()`'s ack
+  check). The `applyEvent` same-millisecond dedupe masks most of the
+  doubling, so it surfaces as an occasional duplicated "⚠ …" line when the
+  two handlers straddle a millisecond tick. Pick one channel for acked
+  failures (the event channel stays needed for the un-acked `replaced`
+  push). Verified: one `sit` failure arrives as one error event *and* one
+  error ack.
+- **F. Stale auto-start countdown when the table drops below two players** —
+  with the start timer armed, a leave drops the table to one player;
+  `standUp`'s waiting branch syncs without touching `startTimer`/`startsAt`,
+  so the solo table keeps showing "auto-starts in Xs" until the stale timer
+  fires and `beginHand` clears it. Cosmetic and self-healing, but `standUp`
+  should null `startsAt` and clear `startTimer` once the count drops below
+  two. Verified.
+- **G. The player→spectator flip logs "reconnects"** — the join log's
+  ternary reads `existing.type` *after* `sessions.bind` has overwritten it,
+  so any existing session joining as a spectator logs "reconnects" instead
+  of "joins to watch" (a seated player flipping to spectate reads "Ann
+  reconnects"). Cosmetic; read the type before `bind`. Verified.
+
+Verified sound along the way — don't re-audit from scratch: `close()`'s
+ordering (socket.io's `io.close()` fires every socket's `_onclose`
+synchronously, ahead of `Lobby.halt()` and `Sessions.clearGrace()`, so no
+grace or room timer survives the close — gotcha 9 holds; the probes saw no
+re-armed grace and no post-close stacks write); chip conservation through a
+mid-hand grace stand (the leaver is spliced out before payouts can pay
+them, and `standUp`'s pre-evaluation persist is the correct cash-out — the
+probe's stacks file read 1025 + 975 = 2000); the grace timer's
+`if(s.socketId) return` guard, the replaced-socket disconnect no-op, and
+the delete-before-`standUp` ordering on the leave and grace paths.
+
+Hardening-only notes: `bind` doesn't sweep other sessions pointing at the
+same socketId (`bySocket` returns the first match, so a second session on
+one socket would read `connected` forever — unreachable from the shipped
+client); a stood player whose entry ages out of the `STOOD_KEEP` cap renders
+as "spectating" (`stoodView` null); Sit-down at a full table fails
+`table-full` where the lobby's Join button is pre-disabled.
