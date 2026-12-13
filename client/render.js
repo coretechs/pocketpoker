@@ -401,12 +401,16 @@ function renderActions (s) {
 // waiting, spectating, or whose turn it is. The hints stay exactly where
 // they were semantically: only when there are no controls. A stood
 // player's chips note stays with the Sit down control, not here.
+//
+// The line keeps its row on the felt empty when the controls speak, never
+// hiding itself: the felt's height (and its oval's curve) rides the turn,
+// jumping the whole stack below on every action — the line holds its
+// reserved height instead, so the felt stands still.
 function renderStatus (s) {
 	let legal = s && s.you && s.turn === STATE.playerId ? s.you.legal : null,
 		showable = !!(s && s.status === "showdown" && s.you && s.you.showable),
 		text = s && !s.stood && !legal && !showable ? hintFor(s) : "";
 	if(DOM.statusLine.textContent !== text) DOM.statusLine.textContent = text;
-	DOM.statusLine.hidden = !text;
 }
 
 function clampRaise (value, legal) {

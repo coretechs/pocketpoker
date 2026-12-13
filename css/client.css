@@ -875,12 +875,15 @@ p {
 
 /* the game status line — what the table is doing (waiting, spectating,
    whose turn it is: the next action's text) — in the aside's quiet voice,
-   a centred line above the board cards on the felt. It hides itself when
-   the action row has controls to show. */
+   a centred line above the board cards on the felt. The line goes empty
+   when the action row has controls to show, but never leaves: it holds its
+   row's height so the felt (and everything below it) stands still as the
+   turn passes — no jump on every action. */
 #statusLine {
   width: 100%;
   text-align: center;
   margin: 0.1rem 0;
+  min-height: 1.2rem;   /* one quiet line of text, held empty between */
 }
 
 /* the top row: the chat's input, alone on its level above the feeds, the
@@ -1157,6 +1160,17 @@ p {
     gap: 0.3rem;
   }
 
+  /* and the folded area holds its row while the turn is elsewhere: the
+     controls block measures ≈216px (the thirds row plus the raise
+     component's three rows at the 2.75rem taps) — an empty area reserves
+     that, so the box, the quadrant, and the chat below stand still as the
+     turn passes instead of collapsing and springing back on every action
+     (a short stack's turn without a raise range still shrinks the box a
+     touch — rarer, and a fraction of the old jump) */
+  #playerButtons:empty {
+    min-height: 13.5rem;
+  }
+
   #playerButtons .actCol {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -1259,7 +1273,12 @@ p {
     flex-direction: column;
   }
 
+  /* the stacked windows keep their declared heights: the base's flex: 1
+     (basis 0) would own the column's main axis and size each window to
+     its content instead — the stack growing a line taller with every
+     logged action. Off the axis, the height below rules. */
   #messages, #chatLog {
+    flex: 0 0 auto;
     height: max(3rem, min(25vh, 100vh - 590px));
     height: max(3rem, min(25vh, 100dvh - 590px));
   }
@@ -1367,6 +1386,15 @@ p {
     align-items: center;
     height: auto;
     gap: 0.35rem;
+  }
+
+  /* the phone's reserve steps down, not out: the landscape controls block
+     measures ≈240px (the raise component's rows on their 9rem slider
+     basis) — an empty area holds that, so the box, the quadrant, and the
+     chat stand still as the turn passes; out-and-out zero would drop the
+     whole stack below on every action */
+  #playerButtons:empty {
+    min-height: 15rem;
   }
 
   #playerButtons .actCol {

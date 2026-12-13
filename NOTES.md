@@ -1,9 +1,30 @@
 # Notes — pocketpoker
 
-Progress snapshot and gotchas for the next session. (Last updated after
-the phone's seat step-up took another 20% — 2026-12-13.)
+Progress snapshot and gotchas for the next session. (Last updated after the
+turn-change jump fix — 2026-12-13.)
 
 ## Where things stand
+
+- **The screen stops jumping as the turn passes (2026-12-13)**: every action
+  click used to resize the felt and spring the whole stack — three culprits,
+  probed against the live server (probe kept at /tmp/opencode/pp-jump*.cjs).
+  The felt's own resize was the status line: it hid itself the moment the
+  controls took over, so `#main`'s height (and its oval's curve) rode the
+  turn — 385px on your turn, 407.2px the next, on every action, both
+  viewports. The line now keeps its row on the felt empty (a 1.2rem
+  `min-height`), never hidden; renderStatus only swaps its text. The phone's
+  second jump was the player box: the folded action area emptied to zero and
+  the box dropped 216px, quadrant and chat with it — `#playerButtons:empty`
+  now holds the measured control block (13.5rem on the phone, 15rem in the
+  landscape query, which trails and wins the overlap). The third was the
+  feeds: the base's `flex: 1` (basis 0) owned the phone's stacked column and
+  sized each window to its content, so the stack grew a line taller with
+  every logged action — `flex: 0 0 auto` puts the declared
+  `max(3rem, min(25vh, 100dvh − 590px))` back in charge. Probed across turn
+  changes at 1280×900, 390×844, and 844×390: the felt, the player box, the
+  quadrant, and the footer all hold to the half-pixel (366 vs 365.6,
+  253.2 vs 252.8). The status-line tests re-pinned off `hidden` onto the
+  empty row. 189 tests, lint clean.
 
 - **The phone's seat step-up takes another 20% (2026-12-13)**: the seat
   box's pair of hole cards and every font beside them step up another 20%

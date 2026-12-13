@@ -480,7 +480,7 @@ test("actions: the status line carries the hints while it is not my turn", async
 	}));
 	h.render();
 	assert.ok(box.querySelector("button"), "the action row returns");
-	assert.equal(line.hidden, true, "the status line hides while the controls show");
+	assert.equal(line.textContent, "", "the status line stands down while the controls show, keeping its row");
 });
 
 test("stand: the sit-down button appears once the stack covers the big blind", async () => {
@@ -498,7 +498,7 @@ test("stand: the sit-down button appears once the stack covers the big blind", a
 	assert.equal(h.$("playerName").textContent, "You (standing)");
 	assert.equal(box.querySelectorAll("button").length, 0, "broke: no button yet");
 	assert.match(box.textContent, /You have 5 — you need 25 chips to sit down/);
-	assert.equal(h.$("statusLine").hidden, true, "the stood note stays with the button, not the status line");
+	assert.equal(h.$("statusLine").textContent, "", "the stood note stays with the button, not the status line");
 
 	// the admin's top-up syncs the view: the button appears
 	h.applyState(snap({
@@ -544,7 +544,7 @@ test("showdown: the winner's Show button replaces the action column", async () =
 	assert.equal(buttons.length, 1);
 	assert.equal(buttons[0].textContent, "Show");
 	assert.ok(buttons[0].className.includes("btnShow"));
-	assert.equal(line.hidden, true, "the status line stands down for the controls");
+	assert.equal(line.textContent, "", "the status line stands down for the controls, keeping its row");
 
 	// the show intent goes out…
 	buttons[0].click();
