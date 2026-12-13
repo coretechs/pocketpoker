@@ -844,6 +844,111 @@ p {
   }
 }
 
+/* The landscape phone: a viewport barely 390px tall, the vertical stack —
+   header, felt with its ring, the 228px-tall box, the 25vh log — parks the
+   player box below the fold (the audit measured it at y≈379 on a 775px
+   page: every turn a scroll away from the controls it needs). Compress the
+   whole stack instead — a shorter felt, tighter seats, shrunken cards with
+   the actions in a wrapping row beside them, and a short log — so the turn's
+   controls sit on screen. It trails the 600px query and so wins wherever the
+   two overlap: a 600×360-class phone gets this layout too, its column box
+   and button grid undone back to side-by-side. */
+@media (orientation: landscape) and (max-height: 550px) {
+  #main {
+    padding: 1rem 6rem;
+  }
+
+  #gameCards {
+    height: 3.8rem;
+  }
+
+  #gameCards img {
+    width: min(90px, 10vh);
+  }
+
+  /* the dealer row reserves 3rem for a hand's worth of nothing mid-hand */
+  #dealerButtons {
+    min-height: 2.2rem;
+  }
+
+  #header {
+    padding: 0.2rem 0.5rem;
+  }
+
+  #header button {
+    min-height: 2rem;
+  }
+
+  /* the seats tighten with the compressed felt — the ring is absolute, so
+     the boxes overhang the rim and only the rim matters */
+  .seat {
+    gap: 0.05rem;
+    padding: 0.1rem 0.35rem;
+    font-size: 0.75rem;
+    min-width: 6rem;
+    max-width: 8.5rem;
+  }
+
+  .seat .seatName {
+    max-width: 4.5rem;
+  }
+
+  .seat .tinyCard {
+    width: 18px;
+    height: 26px;
+  }
+
+  .seatSwap {
+    min-height: 2rem;
+    min-width: 2rem;
+  }
+
+  /* the player box keeps its side-by-side shape, shrunken: the cards about
+     110px tall, the actions in a wrapping row beside them */
+  #playerBox {
+    flex-direction: row;
+  }
+
+  #playerCards {
+    height: 100px;
+    padding: 0.2rem 0;
+  }
+
+  #playerCards img {
+    width: 69px;   /* 100 × 167/243 */
+  }
+
+  #playerCards img + img {
+    margin-left: 0.1rem;   /* the portrait phone's overlap undoes here */
+  }
+
+  #playerButtons {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    flex: 1 1 auto;
+    height: auto;
+    gap: 0.35rem;
+  }
+
+  #playerButtons .btnRow {
+    flex: 0 1 auto;
+  }
+
+  /* the slider's row takes the slack, its track full-width within it */
+  #playerButtons .sliderRow {
+    flex: 1 1 9rem;
+  }
+
+  /* the log shrinks to a peek; the fold lands in it, never above it */
+  #messages {
+    height: 3rem;
+  }
+}
+
 /* the cards' fade-in is decoration: honour the system's reduced-motion set */
 @media (prefers-reduced-motion: reduce) {
   .fade-in-image {

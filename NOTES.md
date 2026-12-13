@@ -296,9 +296,9 @@ These cost debugging time; don't "simplify" them away:
 ## Next-time candidates
 
 - **Mobile polish backlog**: nine items from the 2026-12-12 phone audit,
-  below — M1–M5 are done (the two overflow zoom-outs, the form-control
-  font, the tap targets, and the phone player box); landscape, header,
-  admin, and viewport small print remain.
+  below — M1–M6 are done (the two overflow zoom-outs, the form-control
+  font, the tap targets, the phone player box, and the landscape
+  compression); header, admin, and viewport small print remain.
 - **Replays / hand history**: the seeded RNG is the deterministic foundation,
   but nothing server-side uses it yet — rooms always
   deal from the crypto default, and there's no way to record or replay a
@@ -340,7 +340,7 @@ These cost debugging time; don't "simplify" them away:
 Audited with playwright-core at 390×844 (iPhone 14/15/16-class), 360×800
 (common Android), 320×568 (SE-class) and 844×390 landscape — screenshots
 and geometry probes from `/tmp/opencode/ppshots` (`mobile.js`,
-`probe2.js`–`probe9.js`, run against the server on :8442; each size joins
+`probe2.js`–`probe10.js`, run against the server on :8442; each size joins
 its own table so the seats don't collide, and both players leave at the
 end of each size — a re-run inside the 120-second seat grace (`graceMs`)
 otherwise collides by name, and a restarted server is the clean slate). The headline: the phone layout
@@ -393,11 +393,19 @@ priority order:
   chips note span a full row. Verified at 390/360/320: the box measures
   the viewport's width, the grid columns 184/149px, no overflow, and
   ≥601px keeps the side-by-side column.
-- **M6. Landscape parks the player box below the fold.** At 844×390 the
-  box starts at y≈379 in a 390px-tall viewport (page height ≈775): the
-  felt and ring fill the screen and the actions a player needs are a
-  scroll away every turn. Fix: a landscape media query — compress
-  felt/ring, or dock the player box as a bottom bar.
+- ~~**M6. Landscape parks the player box below the fold.**~~ — done
+  (2026-12-12): the landscape query (landscape orientation at ≤550px of
+  height) compresses the whole stack — the felt's padding to 1rem/6rem,
+  the board row to 3.8rem, the dealer's empty 3rem row to 2.2rem, tighter
+  seats, the box's cards shrunk to 100px with the actions in a wrapping
+  row beside them, the log down to a 3rem peek, the header's buttons to
+  2rem. It trails the 600px query, so a 640×360-class phone gets it too
+  and its column box and button grid are undone back to side-by-side.
+  Verified at 844×390, 667×375 and 640×360 mid-hand (probe10): the box
+  sits wholly inside the viewport unscrolled (bottoms 336/355/355 — at
+  the audit size the chat row is on screen too, and the fold lands in
+  the log, never above it), no overflow, nothing under 32px (the seat
+  swap's 28×23 goes 32×32), and portrait and desktop are untouched.
 - **M7. The header eats 126–153px on phones** (two input rows, the join
   buttons, and the links wrapping onto their own lines). Compactable:
   narrower label column, tighter inputs, links folded away. Minor.
