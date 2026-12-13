@@ -877,8 +877,10 @@ p {
 
 /* the game status line — what the table is doing (the waiting table's
    status and the dealer's start control, spectating, whose turn it is: the
-   next action's text) — in the aside's quiet voice, a centred line above
-   the board cards on the felt. The line goes empty when the action row has
+   next action's text) — a centred line above the board cards on the felt.
+   The felt is at its lightest up here, so the line speaks in dark ink and
+   a step-up size rather than the aside's washed grey: it reads at a glance
+   from wherever the phone sits. The line goes empty when the action row has
    controls to show, but never leaves: it holds its row's height so the felt
    (and everything below it) stands still as the turn passes — no jump on
    every action. */
@@ -886,7 +888,12 @@ p {
   width: 100%;
   text-align: center;
   margin: 0.1rem 0;
-  min-height: 1.2rem;   /* one quiet line of text, held empty between */
+  font-size: 1.2rem;
+  font-weight: bold;
+  color: #0d1e0f;       /* dark felt-green ink: near-black contrast on the
+                           light half of the felt, and the same dark the
+                           acting seat's face borrows */
+  min-height: 1.5rem;   /* one line of the larger text, held empty between */
 }
 
 /* the dealer's start control rides the waiting line: the quiet tier's
