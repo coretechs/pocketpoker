@@ -112,7 +112,8 @@ export function togglePeek () {
 	notify();
 }
 
-// back to the join screen after an explicit leave
+// back to the lobby after an explicit leave: the seat clears and the stored
+// identity goes with it — the next lobby join asks for a name anew
 export function clearSeat () {
 	STATE.snapshot = null;
 	STATE.tableName = "";

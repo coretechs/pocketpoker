@@ -21,12 +21,6 @@ input {
   margin-bottom: 0.1rem;
 }
 
-label {
-  width: 4rem;
-  display: flex;
-  align-items: center;
-}
-
 p {
   font-size: 0.8rem;
   margin-top: 0.1rem;
@@ -96,29 +90,51 @@ p {
   background-color: #111111;
 }
 
+/* the three sections: the connection lamp holds the left, the table info
+   the middle, the links the right — the two arms share the slack equally,
+   so the middle stays centred whatever the sides weigh */
 #header .row {
   gap: 0.5rem;
+  align-items: center;
 }
 
-#header button {
-  min-width: 8rem;
-  min-height: 2.2rem;
+#conn {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* the lamp: lit green on the socket, dark red while it is down — the
+   socket reconnects on its own, so red just means "down, for now" */
+.connDot {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background-color: var(--chip-green);
+  box-shadow: 0 0 6px rgba(153, 255, 153, 0.7);
+}
+
+#conn.off .connDot {
+  background-color: #ff4444;
+  box-shadow: 0 0 6px rgba(255, 68, 68, 0.7);
+}
+
+#connLabel {
+  color: var(--status-grey);
+  font-size: 0.8rem;
+}
+
+#tableInfo {
+  flex: 0 1 auto;
   font-weight: bold;
-}
-
-#info {
-  flex-direction: column;
-  gap: 0.3rem;
+  text-align: center;
 }
 
 #links {
-  align-items: flex-start;
-  margin-left: auto;
-}
-
-/* the identity line beside the inputs: your name, the table + blinds */
-#playerName, #tableName {
-  margin-left: 0.3rem;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: flex-end;
 }
 
 /* --- lobby --- */
@@ -297,8 +313,8 @@ p {
    table's players stand in the seat quadrant's own section below. The box
    is yours, and wears the quadrant's you-box treatment: the bolder accent
    edge and the whisper of wash over the seat's dark-card language. It spans
-   the full width of its row (.row packs to the left; the box takes it all,
-   the contents riding at its left end) */
+   the full width of its row (.row packs to the left; the box takes it all),
+   with the identity-and-Leave arm pushed to its right edge */
 #playerBox {
   display: flex;
   align-items: center;
@@ -314,6 +330,15 @@ p {
   border: 1px solid var(--accent);
   border-radius: 6px;
   box-shadow: 0 0 0 1px var(--accent), var(--card-shadow);
+}
+
+/* the box's right arm, pushed to the far edge: your identity with its
+   standing/spectating suffix, and the way out */
+#playerMeta {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 /* the hole cards: a fixed left column sized to the cards' natural 167:243
@@ -823,41 +848,17 @@ p {
     padding: 0.2rem 0.85rem;
   }
 
-  /* the header's three columns stop fitting side by side: the links wrap
-     onto their own line rather than pushing past the viewport. The direct-
-     child combinator matters — the inner rows inside #info must stay
-     nowrap, or a shrunk field wraps under its label instead of shrinking.
-     The wrap gap tightens with the rest of the stack. */
+  /* the header's three sections stop fitting side by side on the narrow
+     phones: the row wraps rather than pushing past the viewport. The wrap
+     gap tightens with the rest of the stack. */
   #header > .row {
     flex-wrap: wrap;
     gap: 0.25rem 0.5rem;
   }
 
-  /* seated, the inputs hide and the name and table spans remain — the
-     header's tallest block. They fold onto one line instead of two (the
-     :has hook is the seated state itself: the name input hidden). */
-  #header:has(#playerInput[hidden]) #info {
-    flex-direction: row;
-    align-items: center;
-    gap: 0.8rem;
-  }
-
-  #header:has(#playerInput[hidden]) #info .row {
-    width: auto;
-    height: auto;
-    min-width: 0;               /* the row may shrink below its text's
-                                   width — the span inside ellipsizes */
-  }
-
-  /* the header compacts for the phone: the label column narrows to the
-     text, the input margins and the row gap tighten, and the identity
-     spans ellipsize instead of wrapping a second line. The info column
-     keeps a basis wide enough that the buttons and the links fold onto
-     the line below it rather than sharing the row and squeezing the
-     fields to a slit — and the seated header stops being taller than
-     the lobby's. The padding follows the band's tightening (the shorthand
-     would squash the safe-area longhands, so the verticals carry their
-     own — the landscape query's trick). */
+  /* the header compacts for the phone: the padding follows the band's
+     tightening (the shorthand would squash the safe-area longhands, so
+     the verticals carry their own — the landscape query's trick). */
   #header {
     padding: 0.2rem 0.5rem;
     padding-top: calc(0.2rem + env(safe-area-inset-top));
@@ -866,33 +867,13 @@ p {
     padding-right: max(0.5rem, env(safe-area-inset-right));
   }
 
-  label {
-    width: 3.7rem;
-  }
-
-  #info {
-    flex: 1 1 12rem;
-    min-width: 0;
-    gap: 0.15rem;
-  }
-
-  #info .row input {
-    flex: 1 1 0;
-    min-width: 0;
-    margin-top: 0;
-    margin-bottom: 0;
-  }
-
-  #playerName, #tableName {
-    flex: 0 1 auto;
+  /* a long table name shrinks and ellipsizes rather than wrapping a second
+     line; the identity in the player box's arm does the same */
+  #tableInfo, #playerName {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  #header button {
-    min-width: 0;
   }
 
   #links {
@@ -1086,8 +1067,7 @@ p {
   button,
   input,
   .seatSwap,
-  .lobbyTable button,
-  #header button {
+  .lobbyTable button {
     min-height: 2.75rem;
   }
 
@@ -1207,10 +1187,6 @@ p {
     padding-top: calc(0.2rem + env(safe-area-inset-top));
     padding-left: max(0.5rem, env(safe-area-inset-left));
     padding-right: max(0.5rem, env(safe-area-inset-right));
-  }
-
-  #header button {
-    min-height: 2rem;
   }
 
   /* the seats tighten with the compressed stack; the quadrant keeps its

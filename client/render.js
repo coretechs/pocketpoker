@@ -5,17 +5,14 @@
 // player id, and only when their content signature changes.
 
 import { STATE, togglePeek } from "./state.js";
-import { join, leave, backToLobby, chat, start, act, sit, muck } from "./actions.js";
+import { join, leave, chat, start, act, sit, muck } from "./actions.js";
 
 const DOM = {
 	playerName: document.getElementById("playerName"),
-	playerInput: document.getElementById("playerInput"),
-	tableName: document.getElementById("tableName"),
-	tableInput: document.getElementById("tableInput"),
-	join: document.getElementById("join"),
-	spectate: document.getElementById("spectate"),
+	conn: document.getElementById("conn"),
+	connLabel: document.getElementById("connLabel"),
+	tableInfo: document.getElementById("tableInfo"),
 	leave: document.getElementById("leave"),
-	backLobby: document.getElementById("backLobby"),
 	lobby: document.getElementById("lobby"),
 	lobbyList: document.getElementById("lobbyList"),
 	main: document.getElementById("main"),
@@ -61,20 +58,6 @@ function cardImg (card, cls) {
 }
 
 export function initDom () {
-	// both join buttons read the same inputs; the flag picks seat vs. sideline
-	const enterTable = spectator => {
-		STATE.playerName = DOM.playerInput.value.trim();
-		STATE.tableName = DOM.tableInput.value.trim();
-		STATE.spectator = spectator;
-		if(STATE.playerName) join();
-		else DOM.playerInput.focus();
-	};
-
-	DOM.join.onclick = () => enterTable(false);
-	DOM.spectate.onclick = () => enterTable(true);
-	DOM.backLobby.onclick = () => backToLobby();
-
-	DOM.playerInput.onkeydown = e => { if(e.key === "Enter") DOM.join.click(); };
 	DOM.leave.onclick = () => leave();
 
 	DOM.playerCards.onclick = () => {
@@ -90,9 +73,6 @@ export function initDom () {
 	};
 	DOM.chatSend.onclick = sendChat;
 	DOM.chatInput.onkeydown = e => { if(e.key === "Enter") sendChat(); };
-
-	DOM.playerInput.value = STATE.playerName;
-	DOM.tableInput.value = STATE.tableName;
 }
 
 export function render () {
@@ -120,23 +100,25 @@ export function renderTimers () {
 
 function renderHeader (s) {
 	let seated = !!s;
-	DOM.playerInput.hidden = seated;
-	DOM.tableInput.hidden = seated;
-	DOM.join.hidden = seated;
-	DOM.spectate.hidden = seated;
-	DOM.leave.hidden = !seated;
-	DOM.backLobby.hidden = !seated;
 	// the lobby stands in for the table view until a seat is taken
 	DOM.lobby.hidden = seated;
 	DOM.main.hidden = !seated;
 	DOM.player.hidden = !seated;
 	DOM.chatRow.hidden = !seated;
+	// the table info rides the header's middle; the identity and the way
+	// out ride the player box's right arm
+	DOM.tableInfo.textContent = seated ? s.table + "  ·  blinds " + s.sb + "/" + s.bb : "";
 	DOM.playerName.textContent = seated ?
 		STATE.playerName + (s.stood ? " (standing)" : s.spectator ? " (spectating)" : "") :
 		"";
-	DOM.tableName.textContent = seated ?
-		s.table + "  ·  blinds " + s.sb + "/" + s.bb + (STATE.socketConnected ? "" : "  ·  reconnecting…") :
-		"";
+	renderConn();
+}
+
+// the connection lamp on the header's left: lit green on the socket, dark
+// red while it is down (the socket reconnects on its own)
+function renderConn () {
+	DOM.conn.classList.toggle("off", !STATE.socketConnected);
+	DOM.connLabel.textContent = STATE.socketConnected ? "Connected" : "Disconnected";
 }
 
 // the multi-table lobby: name, seats, and blinds of every table on offer
@@ -172,14 +154,17 @@ function renderLobby () {
 	}
 }
 
-// take a seat at the table picked in the lobby (the name input doubles as the
-// identity prompt, exactly like the join screen)
+// take a seat at the table picked in the lobby: the identity is the stored
+// name, and a first visit with nothing stored is asked for one
 function enterTableFromLobby (tableName) {
-	STATE.playerName = DOM.playerInput.value.trim();
+	if(!STATE.playerName) {
+		let name = window.prompt("Your name?");
+		if(!name || !name.trim()) return;
+		STATE.playerName = name.trim();
+	}
 	STATE.tableName = tableName;
 	STATE.spectator = false;
-	if(STATE.playerName) join();
-	else DOM.playerInput.focus();
+	join();
 }
 
 // "Ann", "Ann and Bob", "Ann, Bob and Cal" — the server log's join, mirrored

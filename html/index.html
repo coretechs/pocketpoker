@@ -14,24 +14,8 @@
 <body>
 <div id="header">
 	<div class="row">
-		<div id="info" class="column">
-			<div class="row"><label for="playerInput">Name:</label><input type="text" id="playerInput" maxlength="24" /><span id="playerName"></span></div>
-			<div class="row"><label for="tableInput">Table:</label><input type="text" id="tableInput" maxlength="32" placeholder="House Table" /><span id="tableName"></span></div>
-		</div>
-		<div class="column">
-			<button id="join">
-				Join Table
-			</button>
-			<button id="spectate">
-				Spectate
-			</button>
-			<button id="leave" hidden>
-				Leave Table
-			</button>
-			<button id="backLobby" hidden>
-				Back to Lobby
-			</button>
-		</div>
+		<div id="conn"><span class="connDot"></span><span id="connLabel">Connected</span></div>
+		<div id="tableInfo"></div>
 		<div id="links" class="column">
 			<a href="/admin">Admin</a>
 			<a href="https://github.com/coretechs/pocketpoker">GitHub</a>
@@ -55,6 +39,7 @@
 		<div id="playerBox" class="column">
 			<div id="playerCards"></div>
 			<div id="playerButtons"></div>
+			<div id="playerMeta"><span id="playerName"></span><button id="leave" class="btnQuiet">Leave</button></div>
 		</div>
 	</div>
 </div>

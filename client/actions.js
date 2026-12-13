@@ -3,7 +3,7 @@
 // The client never advances the game directly: every intent goes through an
 // emit, and ack failures surface as log errors.
 
-import { STATE, applyState, applyEvent, applyError, applyConnection, applyHello, applyTables, clearSeat, clearTable } from "./state.js";
+import { STATE, applyState, applyEvent, applyError, applyConnection, applyHello, applyTables, clearSeat } from "./state.js";
 
 const socket = io(window.location.origin, { autoConnect: true });
 
@@ -93,14 +93,6 @@ export function join () {
 export function leave () {
 	return intent("leave", {}).then(ack => {
 		if(!ack || ack.ok !== false) clearSeat();
-		return ack;
-	});
-}
-
-// leave the table but keep the identity: back to the lobby view
-export function backToLobby () {
-	return intent("leave", {}).then(ack => {
-		if(!ack || ack.ok !== false) clearTable();
 		return ack;
 	});
 }

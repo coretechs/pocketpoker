@@ -214,36 +214,34 @@ test("reconnect: intents made while the socket is down wait for the resume", asy
 	assert.deepEqual(fake.sent.map(e => e.msg), [ "listTables", "join" ], "the refused resume drops the buffer");
 });
 
-test("header: join controls, join intent, chat, leave, reconnect hint", async () => {
+test("header: the connection lamp, the table info, chat, and the leave", async () => {
 	let h = await harness();
 	reset(h.S);
 	h.initDom();
 	h.render();
 
-	assert.equal(h.$("join").hidden, false);
-	assert.equal(h.$("leave").hidden, true);
+	// the lamp starts lit, and the table info rides the header's middle
+	assert.equal(h.$("connLabel").textContent, "Connected");
+	assert.ok(!h.$("conn").classList.contains("off"));
+	assert.equal(h.$("tableInfo").textContent, "");
 	assert.equal(h.$("chatRow").hidden, true);
-	assert.equal(h.$("playerInput").hidden, false);
 
-	h.$("playerInput").value = "Bob";
-	h.$("tableInput").value = "Friday Table";
-	h.$("join").click();
-	await settle();
-	assert.deepEqual(fake.sent, [ {
-		msg: "join",
-		payload: { playerId: "you", name: "Bob", tableName: "Friday Table" }
-	} ]);
-	assert.equal(h.local.getItem("playerName"), "Bob");
+	// the lamp goes dark while the socket is down, and lights again
+	h.applyConnection(false);
+	assert.equal(h.$("connLabel").textContent, "Disconnected");
+	assert.ok(h.$("conn").classList.contains("off"));
+	h.applyConnection(true);
+	assert.equal(h.$("connLabel").textContent, "Connected");
+	assert.ok(!h.$("conn").classList.contains("off"));
 
-	// seated: join controls give way to leave + chat
-	h.applyState(snap({ players: [ seat("you", "Bob"), seat("ada", "Ada") ] }));
+	// seated: the table info fills the middle, and the identity and the
+	// Leave button ride the player box's right arm
+	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
 	h.render();
-	assert.equal(h.$("join").hidden, true);
-	assert.equal(h.$("playerInput").hidden, true);
-	assert.equal(h.$("leave").hidden, false);
+	assert.equal(h.$("tableInfo").textContent, "House Table  ·  blinds 10/25");
+	assert.equal(h.$("playerName").textContent, "You");
+	assert.equal(h.$("leave").textContent, "Leave");
 	assert.equal(h.$("chatRow").hidden, false);
-	assert.equal(h.$("playerName").textContent, "Bob");
-	assert.equal(h.$("tableName").textContent, "House Table  ·  blinds 10/25");
 
 	// chat wiring
 	h.$("chatInput").value = "  gl hf  ";
@@ -259,21 +257,16 @@ test("header: join controls, join intent, chat, leave, reconnect hint", async ()
 	await settle();
 	assert.equal(fake.sent.filter(e => e.msg === "chat").length, 2);
 
-	// connection hint
-	h.applyConnection(false);
-	h.render();
-	assert.match(h.$("tableName").textContent, /reconnecting/);
-
 	// back up: the leave intent rides the live socket (down, it would wait
 	// in the queue for the resume — its own test below covers that)
 	h.applyConnection(true);
 
-	// leave: the seat clears back to the join screen
+	// leave: the seat clears back to the lobby
 	h.$("leave").click();
 	await settle();
 	assert.ok(fake.sent.some(e => e.msg === "leave"));
 	assert.equal(h.S.snapshot, null);
-	assert.equal(h.$("join").hidden, false);
+	assert.equal(h.$("tableInfo").textContent, "", "the middle empties with the seat");
 });
 
 test("dealer: start button for the dealer, hints otherwise", async () => {
@@ -807,9 +800,10 @@ test("cards: opponent backs, showdown reveals, board, pot, own hand peek", async
 	}));
 	h.render();
 
-	// the box lays its two halves side by side: cards hold the left, the
-	// options flow to their right in the same box
-	assert.deepEqual([ ...h.$("playerBox").children ].map(e => e.id), [ "playerCards", "playerButtons" ]);
+	// the box lays its halves side by side: cards hold the left, the
+	// options flow to their right, and the identity-and-Leave arm holds
+	// the right edge
+	assert.deepEqual([ ...h.$("playerBox").children ].map(e => e.id), [ "playerCards", "playerButtons", "playerMeta" ]);
 
 	// board + pot
 	assert.equal(h.$("gameCards").querySelectorAll("img").length, 3);
@@ -861,10 +855,10 @@ test("seat quadrant: its own section above the chat, hidden until seated", async
 	h.initDom();
 	h.render();
 
-	// the player box holds just the hole cards and the action column — the
-	// list no longer shares its row
+	// the player box holds the hole cards, the action column, and the
+	// identity-and-Leave arm — the list no longer shares its row
 	assert.deepEqual([ ...h.$("playerBox").children ].map(e => e.id),
-		[ "playerCards", "playerButtons" ]);
+		[ "playerCards", "playerButtons", "playerMeta" ]);
 
 	// the list stands on its own between the player box and the chat's
 	// footer, one home on every layout
@@ -894,25 +888,17 @@ test("seat quadrant: its own section above the chat, hidden until seated", async
 	assert.equal(h.$("playerList").dataset.n, "", "the stale count goes with it");
 });
 
-test("spectator: the spectate intent, and the watch view without seat or cards", async () => {
+test("spectator: the watch view without seat or cards, and leaving it", async () => {
 	let h = await harness();
 	reset(h.S);
 	h.initDom();
 	h.render();
 
-	// the join screen offers the watch next to the seat
-	assert.ok(h.$("spectate"), "the spectate button exists");
-	assert.equal(h.$("spectate").hidden, false);
-	h.$("playerInput").value = "Wendy";
-	h.$("spectate").click();
-	await settle();
-	assert.deepEqual(fake.sent, [ {
-		msg: "join",
-		payload: { playerId: "you", name: "Wendy", tableName: "House Table", spectator: true }
-	} ]);
-	assert.equal(h.local.getItem("spectator"), "1", "the watch survives a reload");
-
-	// a spectator snapshot: the table is there, the hand is not
+	// the watch: a spectator's snapshot carries the table but no hand — the
+	// seat itself is entered through the stored identity (the resume join)
+	h.S.playerName = "Wendy";
+	h.S.spectator = true;
+	h.local.setItem("spectator", "1");
 	h.applyState(snap({
 		spectator: true, status: "inhand", stage: 1, turn: "ada",
 		board: [ "As", "Kd", "9h" ],
@@ -922,10 +908,8 @@ test("spectator: the spectate intent, and the watch view without seat or cards",
 	}));
 	h.render();
 
-	assert.equal(h.$("join").hidden, true);
-	assert.equal(h.$("spectate").hidden, true);
-	assert.equal(h.$("leave").hidden, false);
 	assert.equal(h.$("playerName").textContent, "Wendy (spectating)");
+	assert.equal(h.$("leave").textContent, "Leave", "the way out rides the box's arm");
 
 	// board + pot render; the action box stays empty, the hint rides the status line
 	assert.equal(h.$("gameCards").querySelectorAll("img").length, 3);
@@ -962,13 +946,15 @@ test("spectator: the spectate intent, and the watch view without seat or cards",
 	assert.equal(h.$("gameCards").querySelectorAll("img").length, 5, "the board still runs out");
 	assert.match(h.$("statusLine").textContent, /Spectating…/);
 
-	// leaving the watch clears back to the join screen
+	// leaving the watch clears back to the lobby: the explicit leave takes
+	// the seat and the stored name alike
 	h.$("leave").click();
 	await settle();
 	assert.equal(h.S.spectator, false);
+	assert.equal(h.S.playerName, "");
 	assert.equal(h.local.getItem("spectator"), null);
-	assert.equal(h.$("spectate").hidden, false);
-	assert.equal(h.$("join").hidden, false);
+	assert.equal(h.local.getItem("playerName"), null);
+	assert.equal(h.$("lobby").hidden, false);
 });
 
 test("log: newest first, kind classes, plain text (no XSS)", async () => {
@@ -1039,7 +1025,6 @@ test("lobby: the table list drives the pre-join view", async () => {
 	assert.equal(h.$("lobby").hidden, false);
 	assert.equal(h.$("main").hidden, true);
 	assert.equal(h.$("player").hidden, true);
-	assert.equal(h.$("backLobby").hidden, true);
 
 	let rows = () => [ ...h.$("lobbyList").children ];
 	assert.equal(rows().length, 2);
@@ -1049,35 +1034,45 @@ test("lobby: the table list drives the pre-join view", async () => {
 	assert.equal(rows()[0].querySelector(".lobbyStatus").textContent, "in hand");
 	assert.equal(rows()[1].querySelector(".lobbyStatus").textContent, "waiting");
 
-	// picking a table joins it under the entered name
-	h.$("playerInput").value = "Bob";
+	// a first visit with no stored name is asked for one — and a refused
+	// prompt joins nothing
+	h.S.playerName = "";
+	h.dom.window.prompt = () => null;
+	rows()[1].querySelector("button").click();
+	await settle();
+	assert.equal(fake.sent.length, 0, "a cancelled prompt joins nothing");
+
+	// the answer joins the table under it, and the name sticks
+	h.dom.window.prompt = () => "  Bob  ";
 	rows()[1].querySelector("button").click();
 	await settle();
 	assert.deepEqual(fake.sent[fake.sent.length - 1], {
 		msg: "join",
 		payload: { playerId: "you", name: "Bob", tableName: "High Table" }
 	});
+	assert.equal(h.S.playerName, "Bob", "trimmed");
 	assert.equal(h.local.getItem("tableName"), "High Table");
 
-	// seated: the game view returns, Back to Lobby appears
+	// seated: the game view returns, and the box's arm carries the way out
 	h.applyState(snap({ table: "High Table", sb: 25, bb: 50, players: [ seat("you", "Bob"), seat("ada", "Ada") ] }));
 	h.render();
 	assert.equal(h.$("lobby").hidden, true);
 	assert.equal(h.$("main").hidden, false);
 	assert.equal(h.$("player").hidden, false);
-	assert.equal(h.$("backLobby").hidden, false);
+	assert.equal(h.$("tableInfo").textContent, "High Table  ·  blinds 25/50");
 
-	// Back to Lobby leaves the seat but keeps the identity
-	h.$("backLobby").click();
+	// Leave clears the seat and the stored name alike — back to the lobby,
+	// and the next join asks for a name anew
+	h.$("leave").click();
 	await settle();
 	assert.ok(fake.sent.some(e => e.msg === "leave"));
 	assert.equal(h.S.snapshot, null);
 	assert.equal(h.S.tableName, "");
-	assert.equal(h.S.playerName, "Bob");
+	assert.equal(h.S.playerName, "");
 	assert.equal(h.local.getItem("tableName"), null);
+	assert.equal(h.local.getItem("playerName"), null);
 	assert.equal(h.$("lobby").hidden, false);
 	assert.equal(h.$("main").hidden, true);
-	assert.equal(h.$("backLobby").hidden, true);
 });
 
 test("lobby: an empty registry offers the create hint; updates re-render", async () => {
