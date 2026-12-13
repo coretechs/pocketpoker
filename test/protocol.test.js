@@ -208,6 +208,46 @@ test("start: dealer-only, then a full hand plays out to the next round", async t
 	assert.equal(s.button, 1);
 });
 
+test("muck: showdown players hide or reveal their hands", async t => {
+	let srv = await boot({ startMs: 5000, turnMs: 5000, resultMs: 3000 });
+	let [p0, p1] = await joinAll(srv, 2);
+	t.after(() => shutdown(srv, [p0, p1]));
+
+	// the choice is shut while the hand is live
+	let ack = await p0.emit("muck", { muck: true });
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "no-hand");
+
+	// a bad payload fails validation
+	ack = await p0.emit("muck", {});
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "bad-payload");
+
+	// all-call/check drives a real showdown to the reveal
+	ack = await p0.emit("start", {});
+	assert.equal(ack.ok, true);
+	await p0.until(x => x.status === "inhand", "hand starts");
+	await driveToHandOver([p0, p1]);
+
+	let s = await p0.until(x => x.status === "showdown", "showdown reached");
+	assert.equal(s.you.muckable, true, "a live player may choose");
+	assert.ok(s.players.find(p => p.id !== "p0").hand, "the reveal is the default");
+
+	// the muck hides the hand from the table — the mucker keeps their own view
+	ack = await p0.emit("muck", { muck: true });
+	assert.equal(ack.ok, true, "muck acked: " + JSON.stringify(ack));
+	let other = await p1.until(x => x.players.find(p => p.id === "p0").hand === null, "the muck lands");
+	assert.equal(other.players.find(p => p.id === "p0").mucked, true, "the muck flag rides the snapshot");
+	assert.equal(p0.latest().you.hand.length, 2, "the mucker still sees their own hand");
+	assert.ok(p1.events.some(e => e.kind === "action" && /Player0 mucks/.test(e.text)), "the muck is logged");
+
+	// …and the show puts it back
+	ack = await p0.emit("muck", { muck: false });
+	assert.equal(ack.ok, true);
+	await p1.until(x => x.players.find(p => p.id === "p0").hand !== null, "the reveal returns");
+	assert.ok(p1.events.some(e => /Player0 shows/.test(e.text)), "the show is logged");
+});
+
 test("blinds: server options flow through to the room and the hand", async t => {
 	let srv = await boot({ startMs: 5000, turnMs: 5000, smallBlind: 25, bigBlind: 50 });
 	let [p0, p1, p2] = await joinAll(srv, 3);

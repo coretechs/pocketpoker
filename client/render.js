@@ -5,7 +5,7 @@
 // player id, and only when their content signature changes.
 
 import { STATE, togglePeek } from "./state.js";
-import { join, leave, backToLobby, chat, start, act, sit } from "./actions.js";
+import { join, leave, backToLobby, chat, start, act, sit, muck } from "./actions.js";
 
 const DOM = {
 	playerName: document.getElementById("playerName"),
@@ -241,7 +241,11 @@ function renderActions (s) {
 	let box = DOM.playerButtons,
 		stood = s && s.stood,
 		legal = s && s.you && s.turn === STATE.playerId ? s.you.legal : null,
-		sig = s ? [ stood ? "stood:" + stood.chips + ":" + stood.canSit : "", s.status, s.turn === STATE.playerId, legal ? JSON.stringify(legal) : "" ].join(":") : "none";
+		// the showdown's muck/show choice: the server gates it on you.muckable,
+		// the current pick rides the viewer's own seat flag
+		muckable = !!(s && s.status === "showdown" && s.you && s.you.muckable),
+		mucked = muckable && s.players.some(p => p.id === STATE.playerId && p.mucked),
+		sig = s ? [ stood ? "stood:" + stood.chips + ":" + stood.canSit : "", s.status, s.turn === STATE.playerId, legal ? JSON.stringify(legal) : "", muckable ? (mucked ? "mucked" : "shown") : "" ].join(":") : "none";
 
 	if(sig === actionsSig) return;
 	actionsSig = sig;
@@ -262,6 +266,14 @@ function renderActions (s) {
 		else {
 			box.append(el("span", "hint", "You have " + stood.chips + " — you need " + s.bb + " chips to sit down"));
 		}
+		return;
+	}
+
+	// at a showdown the choice takes the column: the hand is shown as it
+	// stands until the player mucks it out of the reveal, and the button
+	// toggles between the two until the next hand begins
+	if(muckable) {
+		box.append(actionButton(mucked ? "Show" : "Muck", () => muck(!mucked), mucked ? "btnShow" : "btnMuck"));
 		return;
 	}
 
@@ -323,7 +335,8 @@ function renderActions (s) {
 // player's chips note stays with the Sit down control, not here.
 function renderStatus (s) {
 	let legal = s && s.you && s.turn === STATE.playerId ? s.you.legal : null,
-		text = s && !s.stood && !legal ? hintFor(s) : "";
+		muckable = !!(s && s.status === "showdown" && s.you && s.you.muckable),
+		text = s && !s.stood && !legal && !muckable ? hintFor(s) : "";
 	if(DOM.statusLine.textContent !== text) DOM.statusLine.textContent = text;
 	DOM.statusLine.hidden = !text;
 }
@@ -489,6 +502,7 @@ function updateSeat (refs, s, p, idx) {
 	if(p.folded) refs.status.append("folded");
 	else if(p.allIn) refs.status.append("ALL IN");
 	else if(!p.connected) refs.status.append("offline");
+	else if(p.mucked) refs.status.append("mucked");
 
 	// the turn clock rides to the right of the name: one span per seat,
 	// hidden for every but the actor, ticking in place via renderTimers

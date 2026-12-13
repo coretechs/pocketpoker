@@ -351,9 +351,10 @@ p {
 
 /* The action buttons carry a class per role — render.js's actionButton()
    names them (btnFold, btnCall, btnCheck, btnPreset, btnRaise, btnAllin,
-   sitDown) — so the colours below never guess a button's place in the
-   column, which stacks as: Check *or* Call, Raise, the slider and its
-   caption, the presets, All in, Fold. They wear the header's plain button
+   sitDown, btnMuck, btnShow) — so the colours below never guess a button's
+   place in the column, which stacks as: Check *or* Call, Raise, the slider
+   and its caption, the presets, All in, Fold (or, at a showdown, the lone
+   Muck/Show). They wear the header's plain button
    chrome — Join Table and friends — each in its flat role colour. */
 
 #playerButtons button {
@@ -387,8 +388,9 @@ p {
   background-color: #2f6fc2;
 }
 
-/* Check: green — nothing committed to call; shares its face with Sit down */
-.btnCheck, .sitDown {
+/* Check: green — nothing committed to call; shares its face with Sit down
+   and Show (the showdown's reveal-the-hand button) */
+.btnCheck, .sitDown, .btnShow {
   color: var(--green-text);
   background-color: #33993c;
 }
@@ -409,8 +411,9 @@ p {
   background-color: #f2b632;
 }
 
-/* All in: dark */
-.btnAllin {
+/* All in: dark — shares its face with Muck (the showdown's hide-the-hand
+   button) */
+.btnAllin, .btnMuck {
   color: #f0f0f0;
   background-color: #303030;
 }

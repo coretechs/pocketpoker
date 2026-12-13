@@ -1,7 +1,7 @@
 // server/handlers.js — protocol v1: validated socket handlers.
 //
 // client → server: joinLobby, listTables, join (optional spectator flag),
-// leave, sit, start, action, chat
+// leave, sit, start, action, muck, chat
 // server → client: state (sanitized snapshot), tables (lobby registry),
 // event (log line), error (the un-acked pushes only)
 //
@@ -191,6 +191,19 @@ function wire (io, lobby, sessions, options) {
 			if(to !== undefined && (!isFinite(to) || to < 0)) return fail(socket, ack, "bad-payload", "raise amount must be a positive number");
 
 			let result = room.applyAction(s.id, type, to);
+			if(!result.ok) return fail(socket, ack, result.code, result.message);
+			done(ack, { ok: true });
+		});
+
+		socket.on("muck", (payload, ack) => {
+			let s = me(),
+				room = s && lobby.get(s.tableName);
+			if(!room) return fail(socket, ack, "not-seated", "you are not at a table");
+
+			let muck = payload && typeof payload.muck === "boolean" ? payload.muck : null;
+			if(muck === null) return fail(socket, ack, "bad-payload", "muck must be a boolean");
+
+			let result = room.setMuck(s.id, muck);
 			if(!result.ok) return fail(socket, ack, result.code, result.message);
 			done(ack, { ok: true });
 		});

@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-quadrant's grid follows the player count — 2026-12-13.)
+showdown's muck/show choice — 2026-12-13.)
 
 ## Where things stand
 
@@ -428,6 +428,24 @@ quadrant's grid follows the player count — 2026-12-13.)
   grace-held seats (arguable by design — the seats own stacks), and seat
   swaps with an away seat (harmless between hands). Gotcha 14 carries the
   countdown's owner rule. 171 tests, lint clean.
+- **The showdown's muck/show choice (2026-12-13)**: after a hand a live
+  player may hide it from the reveal or put it back. Any non-folded player
+  at a *real* showdown (not an uncontested win — there is no reveal to
+  muck) gets the choice for the whole result phase: the new `muck` intent
+  (`{ muck: true|false }`, toggleable until `beginHand` clears the room's
+  `mucked` set) logs "Ann mucks" / "Ann shows" and re-syncs. The server
+  gates it in the snapshot — `you.muckable`, and `players[].mucked` riding
+  the reveal — and withholds a mucked hand from everyone but its owner
+  (`you.hand` keeps it for the mucker); refusals reuse `no-hand` (wrong
+  phase) and `rejected` (no live hand). The client swaps the action column
+  for a single Muck (dark, All in's face) / Show (green, Check's) button
+  off `you.muckable` alone, the status line stands down for it, and the
+  mucker's seat box flags "mucked" in its status. Pinned by a lobby room
+  test (the choice, the refusals, the reset with the next hand — and the
+  fold test's uncontested win now pins the shut choice), a protocol test
+  (the intent over real sockets, both views, the log lines, the payload
+  validation), and a client test (the button, its intents, the seat flag,
+  the plain hint without the flag). 176 tests, lint clean.
 
 ## Gotchas worth remembering
 

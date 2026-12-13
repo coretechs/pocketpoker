@@ -167,6 +167,10 @@ test("lobby: a folded player's snapshot carries no hand, never the Fold sentinel
 	let last = room.log[room.log.length - 1];
 	assert.equal(last.kind, "result");
 	assert.match(last.text, /wins \d+ chips$/, "no rank rides an uncontested win");
+
+	// the uncontested win carries no reveal to muck: the choice stays shut
+	assert.equal(room.snapshot(other).you.muckable, false, "no reveal, no muck/show choice");
+	assert.equal(room.setMuck(other, true).code, "rejected");
 });
 
 // force the felt mid-hand and finish it through the lobby's own path
@@ -219,6 +223,61 @@ test("lobby: side pots to different winners still read as a split", () => {
 
 	assert.equal(last.kind, "result");
 	assert.equal(last.text, "Ann and Bob split 700 chips (Ann: 300, Bob: 400) — Flush");
+});
+
+test("lobby: showdown players muck or show their hands", () => {
+	let lobby = fakeLobby();
+	let room = lobby.getOrCreate("Muck");
+	seat(lobby, room, "a", "Ann");
+	seat(lobby, room, "b", "Bob");
+	seat(lobby, room, "c", "Cal");
+	room.beginHand();
+
+	// Cal folds; Ann and Bob reach the reveal
+	let last = showdown(room, t => {
+		t.cards = ["AH", "KH", "9H", "5H", "2H"];
+		t.players[0].hand = ["QH", "TH"]; t.players[0].total = 100; t.players[0].chips = 900;
+		t.players[1].hand = ["QS", "TS"]; t.players[1].total = 100; t.players[1].chips = 900;
+		t.players[2].hand = ["JS", "JC"]; t.players[2].total = 100; t.players[2].chips = 900;
+		t.players[2].folded = true;
+	});
+	assert.ok(last, "the hand resolved");
+
+	// the phase opens the choice — the live players only, the reveal by default
+	assert.equal(room.snapshot("a").you.muckable, true);
+	assert.equal(room.snapshot("b").you.muckable, true);
+	assert.equal(room.snapshot("c").you.muckable, false, "the folder holds no live hand");
+	assert.equal(room.snapshot("b").players.find(p => p.id === "a").hand.length, 2);
+
+	// a muck hides the hand from the table — the mucker keeps their own view
+	let res = room.setMuck("a", true);
+	assert.equal(res.ok, true);
+	assert.equal(room.snapshot("b").players.find(p => p.id === "a").hand, null, "the muck hides the hand from the table");
+	assert.equal(room.snapshot("b").players.find(p => p.id === "a").mucked, true);
+	assert.equal(room.snapshot("a").you.hand.length, 2, "the mucker still sees their own hand");
+	assert.match(room.log[room.log.length - 1].text, /Ann mucks/);
+
+	// …and a show puts it back
+	res = room.setMuck("a", false);
+	assert.equal(res.ok, true);
+	assert.equal(room.snapshot("b").players.find(p => p.id === "a").hand.length, 2);
+	assert.equal(room.snapshot("b").players.find(p => p.id === "a").mucked, false);
+	assert.match(room.log[room.log.length - 1].text, /Ann shows/);
+
+	// refusals: the folder, and any phase but the showdown
+	res = room.setMuck("c", true);
+	assert.equal(res.ok, false);
+	assert.equal(res.code, "rejected");
+	room.status = "waiting";
+	res = room.setMuck("a", true);
+	assert.equal(res.ok, false);
+	assert.equal(res.code, "no-hand");
+
+	// the next hand starts the choice over
+	room.mucked.add("a");
+	room.status = "waiting";
+	assert.equal(room.beginHand(), true);
+	assert.equal(room.mucked.size, 0, "the mucked set resets with the new hand");
 });
 
 test("lobby: sync delivers snapshots to spectator sockets", () => {
