@@ -60,16 +60,16 @@
 	</div>
 </div>
 <div id="footer">
-	<div id="statusLine" class="hint" hidden></div>
+	<div id="topRow">
+		<div id="statusLine" class="hint" hidden></div>
+		<div id="chatRow" hidden>
+			<input type="text" id="chatInput" maxlength="200" placeholder="Say something…" />
+			<button id="chatSend">Say</button>
+		</div>
+	</div>
 	<div id="feeds">
 		<div id="messages"></div>
-		<div id="chatPane">
-			<div id="chatRow" class="row" hidden>
-				<input type="text" id="chatInput" maxlength="200" placeholder="Say something…" />
-				<button id="chatSend">Say</button>
-			</div>
-			<div id="chatLog"></div>
-		</div>
+		<div id="chatLog"></div>
 	</div>
 </div>
 </body>

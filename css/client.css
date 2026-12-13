@@ -607,46 +607,52 @@ p {
   padding-right: max(0.5rem, env(safe-area-inset-right));
 }
 
-/* the game status line — what the table is doing (waiting, spectating,
-   whose turn it is) — parked above the feeds in the aside's quiet
-   voice; it hides itself when the action row has controls to show */
-#statusLine {
+/* the top row: the game status line — what the table is doing (waiting,
+   spectating, whose turn it is: the next action's text) — in the aside's
+   quiet voice, with the chat's input beside it on the same level. The
+   status hides itself when the action row has controls to show, and the
+   input rides the row alone. The feeds below start level with each other:
+   the chat window is no longer sunk beneath its own input. */
+#topRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   margin: 0.25rem 0 0.15rem;
 }
 
+#statusLine {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#chatRow {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#chatRow input {
+  flex: 1;
+  min-width: 0;
+}
+
 /* the two feeds side by side: the game log on the left, the chat on the
-   right, each in its own scrolling pane sharing the same band. The phone
-   query stacks them — the game log above the chat. */
+   right, each in its own scrolling window sharing the same band. The
+   phone query stacks them — the game log above the chat. */
 #feeds {
   display: flex;
   gap: 0.5rem;
 }
 
 #messages, #chatLog {
-  overflow-y: auto;        /* a feed runs longer than its box: scroll it */
-  background-color: #333333;
-  border-radius: 4px;
-}
-
-#messages {
   flex: 1;
   min-width: 0;
   height: 25vh;
-}
-
-/* the chat pane: the input row on top, the feed beneath it — the feed
-   runs the game log's own band, so the two windows match and the input
-   adds its height on top rather than eating into the chat */
-#chatPane {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-}
-
-#chatLog {
-  height: 25vh;           /* the game log's band */
+  overflow-y: auto;        /* a feed runs longer than its box: scroll it */
+  background-color: #333333;
+  border-radius: 4px;
 }
 
 .logError { color: #ff6666; }
@@ -654,15 +660,6 @@ p {
 .logChat { color: #ccffcc; }
 .logAction, .logStreet { color: #bbbbbb; }
 .logHand, .logJoin, .logLeave { color: #888888; }
-
-#chatRow {
-  align-items: center;
-  gap: 0.3rem;
-}
-
-#chatRow input {
-  flex: 1;
-}
 
 /* --- responsive --- */
 
@@ -1043,14 +1040,13 @@ p {
     background: var(--accent);
   }
 
-  /* the feeds stack: the game log above, the chat below with its input on
-     top — the stack's shock absorbers, scrolling inside themselves and
-     growing with the viewport, so the fold lands in a feed, never above
-     it. The budget is the compressed stack's own (the probe measured the
-     old single feed's chat row bottom at ≈548 on a 320×568): below it the
-     windows sit at their floor, above it each climbs back toward its 25vh
-     — the chat's input row adds its own height on top, the two windows
-     matching. */
+  /* the feeds stack: the game log above, the chat below — the input rides
+     the status line's top row, above both. The stack's shock absorbers,
+     scrolling inside themselves and growing with the viewport, so the fold
+     lands in a feed, never above it. The budget is the compressed stack's
+     own (the probe measured the old single feed's chat row bottom at
+     ≈548 on a 320×568): below it the windows sit at their floor, above it
+     each climbs back toward its 25vh — the two windows matching. */
   #feeds {
     flex-direction: column;
   }

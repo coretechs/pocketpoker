@@ -279,7 +279,7 @@ function renderActions (s) {
 	}
 
 	// no controls to offer: the waiting / whose-turn hint lives in the status
-	// line above the chat input now, not in the card area's button row
+	// line beside the chat input now, not in the card area's button row
 	if(!legal) return;
 
 	// the action column stands beside the hole cards, one card wide and as
@@ -329,11 +329,11 @@ function renderActions (s) {
 	box.append(actionButton("Fold", () => act("fold"), "btnFold"));
 }
 
-// the game status line, parked above the chat input: what the table is doing
-// while the action row has nothing to offer — waiting, spectating, or whose
-// turn it is. The hints stay exactly where they were semantically: only when
-// there are no controls. A stood player's chips note stays with the Sit down
-// control, not here.
+// the game status line, in the footer's top row beside the chat input:
+// what the table is doing while the action row has nothing to offer —
+// waiting, spectating, or whose turn it is. The hints stay exactly where
+// they were semantically: only when there are no controls. A stood
+// player's chips note stays with the Sit down control, not here.
 function renderStatus (s) {
 	let legal = s && s.you && s.turn === STATE.playerId ? s.you.legal : null,
 		text = s && !s.stood && !legal ? hintFor(s) : "";

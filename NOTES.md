@@ -48,13 +48,14 @@ log and chat split into their own sections — 2026-12-13.)
   server's single log tail by kind, `applyEvent` routes live lines the same
   way — each capped at 50 independently, so game spam no longer evicts chat
   history. The footer grew a `#feeds` row: the game log (`#messages`) on the
-  left, the chat (`#chatLog` with the input row on top of it in `#chatPane`)
-  on the right, both scrolling windows the same size — the chat's feed runs
-  the log's own band on every layout, the input adding its row above rather
-  than eating into it; the phone query stacks them (log above, chat below),
-  and the landscape query keeps both at their 3rem peeks. `renderChat()`
-  draws the chat newest-first with its own change signature; the state test
-  pins the split and a new test pins the chat pane.
+  left, the chat (`#chatLog`) on the right, both scrolling windows the same
+  size — the two start level with each other; the chat's input row rides the
+  footer's top row beside the game status line (the "…to act…" text), the
+  input on the status line's level rather than sinking the chat window
+  beneath it. The phone query stacks the feeds (log above, chat below), and
+  the landscape query keeps both at their 3rem peeks. `renderChat()` draws
+  the chat newest-first with its own change signature; the state test pins
+  the split and a new test pins the chat pane.
 - **The seat list beside the controls (2026-12-13)**: the felt ring retires.
   On the full-screen layout the seat list stands in the player box to the
   right of the hole cards and the action column — a scrollable column capped
