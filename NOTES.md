@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-log and chat split into their own sections — 2026-12-13.)
+seat quadrant moved above the chat — 2026-12-13.)
 
 ## Where things stand
 
@@ -41,8 +41,23 @@ log and chat split into their own sections — 2026-12-13.)
   Fold/All-in rules — that re-emits `join`, the plain re-seat; short of the
   big blind it's a hint spelling out the gap instead. An admin top-up
   syncs the view live (`setChips` → `sync`).
-- **172 tests, lint clean.** `npm test` (node --test), `npm run lint`,
+- **173 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
+- **The seat quadrant above the chat (2026-12-13)**: the player info boxes
+  leave the player box for a section of their own. `#playerList` stands in
+  the page between `#player` and the footer's chat — its own full-width row
+  on every layout — as a three-column CSS grid of seat boxes: a full nine
+  reads as a 3×3 grid, shorter tables fill fewer cells. The cap and
+  `overflow-y` are gone (nine boxes sit whole, no scrolling), and so is the
+  reparenting — `placeSeatList`, the `matchMedia` wiring, and the test
+  harness's matchMedia stub all retire with the two-homes trick; the HTML
+  carries the one home. `renderSeats` hides the quadrant while there is no
+  snapshot. `.seat` sheds its fixed min/max widths (the grid cells size it)
+  and gains `position: relative` — the anchor the winner's floating title
+  always meant to hang from. The phone and landscape queries keep the grid
+  and only compact the boxes. The client test pins the new home: the box's
+  two children, the section between player and footer, the hidden toggle,
+  and nine boxes at a full table.
 - **The log and chat split (2026-12-13)**: the footer's one feed became two
   sections. `STATE.chat` is a feed of its own — `applyState` splits the
   server's single log tail by kind, `applyEvent` routes live lines the same
@@ -74,6 +89,8 @@ log and chat split into their own sections — 2026-12-13.)
   step up 17×25 → 24×35, the landscape query caps the list at the shrunken
   cards' height). `#playerBox` wraps, so a narrow desktop window drops the
   list below the cards and controls rather than squeezing them.
+  *(Superseded the same day — the list stands in its own quadrant above
+  the chat; see the entry above.)*
 - **The phone's compact table (2026-12-13)**: the compact-table backlog
   shipped in full — the seat list changes homes across the 600px line
   (`placeSeatList` in render.js's `initDom` stands it in the player box
@@ -439,22 +456,16 @@ These cost debugging time; don't "simplify" them away:
     (`nextHand` after `resultMs`, which sets `waiting` first). The protocol
     test waits on `x.stood`, so keep the push in `Lobby.stand` and don't
     expect the view on the first frame.
-11. **The seat ring rides the felt**: `#playerList` is `position: absolute;
-    inset: 0 1.5rem` inside `#main` with `pointer-events: none` — the seats
-    carry `auto`. Anything new parked in the ring must re-enable pointer
-    events or it will be unclickable. The 1.5rem side inset absorbs the side
-    seats' overhang (they centre on the rim points); without it a full ring
-    pushes past the viewport horizontally. The nth-child slot table has two
-    double-matches — child 6 and child 8 each hit a `4n` *and* a `12n` rule,
-    the later `12n` one wins (the right-middle seat rides at 50%, the
-    left-middle at 30%) — which is why the right-side seats can touch each
-    other at nine players. Below 600px the ring unpins — and the list changes
-    home: `placeSeatList` (render.js's `initDom`, on the same 600px
-    `matchMedia` the phone query styles at) moves `#playerList` into the
-    player box, between the hole cards and the action buttons, where it is a
-    compact height-capped column beside the cards. The felt anchor only
-    exists while the list is `#main`'s child — reparent it in the HTML alone
-    and the desktop ring loses its containing block.
+11. **The seat quadrant is a body-level section, not the felt's**: the ring
+    era's absolute `#playerList` footprint is long gone, and with it the
+    two-homes reparent — the list is a three-column grid section between
+    `#player` and `#footer` in the HTML, one home on every layout. Don't
+    reintroduce `matchMedia` moving it, and don't parent it back under
+    `#main`. Two hooks live outside the CSS: `renderSeats` toggles the
+    section's `hidden` while there is no snapshot (the HTML ships it
+    hidden), and `.seat` carries `position: relative` — the winner's
+    floating title anchors to its box only through that (the phone query
+    folds the title to a static banner, which wants no anchor).
 12. **`appendChild` of a connected node restarts its CSS animation**: the
     ring's order pass used to re-append every seat row on every render, so
     any unrelated `notify()` — the peek toggle from clicking the big cards,

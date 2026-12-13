@@ -92,19 +92,6 @@ export function initDom () {
 
 	DOM.playerInput.value = STATE.playerName;
 	DOM.tableInput.value = STATE.tableName;
-
-	// the seat list lives in the player box on both sides of the 600px
-	// line, the same breakpoint client.css's phone query styles it at: the
-	// full-screen layout parks it to the right of the hole cards and the
-	// action column, the phone slides it in between the cards and the
-	// buttons. renderSeats knows nothing of the difference.
-	const phone = window.matchMedia("(max-width: 600px)");
-	const placeSeatList = () => {
-		if(phone.matches) DOM.playerBox.insertBefore(DOM.playerList, DOM.playerButtons);
-		else DOM.playerBox.append(DOM.playerList);
-	};
-	phone.addEventListener("change", placeSeatList);
-	placeSeatList();
 }
 
 export function render () {
@@ -367,6 +354,10 @@ function hintFor (s) {
 
 function renderSeats (s) {
 	let box = DOM.playerList;
+
+	// the seat quadrant stands on its own above the chat: hidden entirely
+	// while there is no table, up with the first snapshot
+	box.hidden = !s;
 
 	if(!s) {
 		seatEls.clear();

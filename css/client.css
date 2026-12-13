@@ -1,6 +1,6 @@
 /* client.css — the game page. Sections, in page order:
-   shell & layout · header · lobby · felt & cards · seat list ·
-   player box & action buttons · log & chat · responsive.
+   shell & layout · header · lobby · felt & cards · player box & action
+   buttons · seat quadrant · log & chat · responsive.
    base.css (linked first) carries the shared shell: the monospace-on-black
    body, the input and button minimums, the design tokens, and [hidden]. */
 
@@ -258,33 +258,189 @@ p {
   box-sizing: border-box; /* the border must not grow the card's footprint */
 }
 
-/* --- seat list --- */
+/* --- player box & action buttons --- */
 
-/* the seat list stands in the player box (render.js's placeSeatList parks
-   it there on both sides of the 600px line), a scrollable column of seat
-   boxes to the right of the hole cards and the action column, capped at
-   the hole cards' height. Below 600px the phone query restyles it — the
-   list slides between the cards and the buttons, the seats compact. */
-#playerList {
+#player {
+  margin-top: 0.5rem;
+}
+
+/* the player box is a side-by-side row: the hole cards hold the left, the
+   action column stands to their right — one card wide and as tall. The
+   table's players stand in the seat quadrant's own section below. */
+#playerBox {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  min-width: 150px;
+  padding: 0.4rem;
+  /* the seat's dark-card language: the flat grey read like a different app
+     against the felt, the seats, and the gold plaque */
+  background-color: var(--card-face);
+  border: 1px solid var(--card-edge);
+  border-radius: 6px;
+  box-shadow: var(--card-shadow);
+}
+
+/* the hole cards: a fixed left column sized to the cards' natural 167:243
+   ratio at the box's height, so the options beside them never push the
+   cards around */
+#playerCards {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  height: 228px;
+  padding: 0.3rem 0;
+}
+
+/* as large as the box's height allows: the hand reads at a glance from the
+   player's chair */
+#playerCards img {
+  width: 156px;   /* 228 × 167/243, rounded down to stay inside 228 */
+  height: auto;
+  margin: 0 0.1rem;
+}
+
+/* the dealer's controls: a wrapping row */
+#dealerButtons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 3rem;
+}
+
+/* the action column beside the cards: one card wide and as tall, its rows
+   stacked top to bottom, each spanning the column's full width */
+#playerButtons {
   display: flex;
   flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0.25rem;
+  flex: 0 0 auto;
+  width: 156px;   /* one card's width */
+  height: 228px;  /* one card's height — room for the full stack: five 2rem
+                     buttons, the slider row and the gaps measure ≈ 224px */
+}
+
+/* a row inside the column: the preset trio shares one; the slider's caption
+   sits over its track in another */
+.btnRow {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.sliderRow {
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.raiseSlider {
+  width: 100%;   /* the full column width */
+}
+
+/* the slider's running amount: a small caption over the track, no longer a
+   trailing label beside it */
+.raiseLabel {
+  font-size: 0.72rem;
+  line-height: 1.2;   /* pins the caption's height, so the column's fit
+                         arithmetic holds across font stacks */
+  text-align: center;
+}
+
+/* The action buttons carry a class per role — render.js's actionButton()
+   names them (btnFold, btnCall, btnCheck, btnPreset, btnRaise, btnAllin,
+   sitDown) — so the colours below never guess a button's place in the
+   column, which stacks as: Check *or* Call, Raise, the slider and its
+   caption, the presets, All in, Fold. They wear the header's plain button
+   chrome — Join Table and friends — each in its flat role colour. */
+
+#playerButtons button {
+  padding: 0.1rem 0.4rem;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+/* the click handler disables a button until the server acks it */
+#playerButtons button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* keyboard focus: the ring is the keyboard's */
+#playerButtons button:focus-visible,
+.btnQuiet:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Fold: red */
+.btnFold {
+  color: #fff2ef;
+  background-color: #b52c1c;
+}
+
+/* Call: blue — facing a bet to call */
+.btnCall {
+  color: #eaf3ff;
+  background-color: #2f6fc2;
+}
+
+/* Check: green — nothing committed to call; shares its face with Sit down */
+.btnCheck, .sitDown {
+  color: var(--green-text);
+  background-color: #33993c;
+}
+
+/* pot-fraction presets: muted slate so the gold Raise pops. Three share the
+   column's width, evenly, and run compact — small type, tight padding */
+#playerButtons button.btnPreset {
+  flex: 1;
+  color: #cfd8dc;
+  background-color: #2c3c44;
+  padding: 0.1rem;
+  font-size: 0.68rem;
+}
+
+/* Raise: gold — dark text on gold, matching the pot plaque */
+#playerButtons button.btnRaise {
+  color: var(--gold-text);
+  background-color: #f2b632;
+}
+
+/* All in: dark */
+.btnAllin {
+  color: #f0f0f0;
+  background-color: #303030;
+}
+
+/* --- seat quadrant --- */
+
+/* the seat quadrant: its own section above the chat — between the player
+   box and the footer on every layout, never sharing a row with the cards
+   or the controls. A three-column grid of seat boxes: at a full nine the
+   quadrant reads as a 3×3 grid, and shorter tables simply fill fewer
+   cells. No scrolling and no reparenting — one home, one shape; the phone
+   and landscape queries below only compact the boxes. */
+#playerList {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
   gap: 0.3rem;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-height: 228px;         /* the hole cards' height */
-  overflow-y: auto;
+  margin-top: 0.5rem;
 }
 
 /* seats: compact boxes stacking three rows — identity, money, cards &
    status — so a seat reads at a glance without the wide single-line bar
    reserving empty columns. The cards lead the foot row: they never shift,
-   and the status (folded, all in, offline) flows to their right */
+   and the status (folded, all in, offline) flows to their right. Grid
+   items in the quadrant: each fills its cell (no fixed widths), and the
+   relative position anchors the winner's floating title above the box */
 .seat {
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
-  min-width: 8.5rem;
-  max-width: 11rem;
+  position: relative;
   padding: 0.2rem 0.5rem;
   background-color: var(--card-face);
   border: 1px solid var(--card-edge);
@@ -436,165 +592,6 @@ p {
   font-style: italic;
 }
 
-/* --- player box & action buttons --- */
-
-#player {
-  margin-top: 0.5rem;
-}
-
-/* the player box is a side-by-side row: the hole cards hold the left, the
-   action column stands to their right — one card wide and as tall — and the
-   seat list rides along to the right of both, a scrollable column of the
-   table's players. The row wraps when the window narrows: the list drops
-   below the cards and controls rather than squeezing them. */
-#playerBox {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.8rem;
-  min-width: 150px;
-  padding: 0.4rem;
-  /* the seat's dark-card language: the flat grey read like a different app
-     against the felt, the seats, and the gold plaque */
-  background-color: var(--card-face);
-  border: 1px solid var(--card-edge);
-  border-radius: 6px;
-  box-shadow: var(--card-shadow);
-}
-
-/* the hole cards: a fixed left column sized to the cards' natural 167:243
-   ratio at the box's height, so the options beside them never push the
-   cards around */
-#playerCards {
-  display: flex;
-  align-items: center;
-  flex: 0 0 auto;
-  height: 228px;
-  padding: 0.3rem 0;
-}
-
-/* as large as the box's height allows: the hand reads at a glance from the
-   player's chair */
-#playerCards img {
-  width: 156px;   /* 228 × 167/243, rounded down to stay inside 228 */
-  height: auto;
-  margin: 0 0.1rem;
-}
-
-/* the dealer's controls: a wrapping row */
-#dealerButtons {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-  min-height: 3rem;
-}
-
-/* the action column beside the cards: one card wide and as tall, its rows
-   stacked top to bottom, each spanning the column's full width */
-#playerButtons {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: center;
-  gap: 0.25rem;
-  flex: 0 0 auto;
-  width: 156px;   /* one card's width */
-  height: 228px;  /* one card's height — room for the full stack: five 2rem
-                     buttons, the slider row and the gaps measure ≈ 224px */
-}
-
-/* a row inside the column: the preset trio shares one; the slider's caption
-   sits over its track in another */
-.btnRow {
-  display: flex;
-  gap: 0.25rem;
-}
-
-.sliderRow {
-  flex-direction: column;
-  gap: 0.1rem;
-}
-
-.raiseSlider {
-  width: 100%;   /* the full column width */
-}
-
-/* the slider's running amount: a small caption over the track, no longer a
-   trailing label beside it */
-.raiseLabel {
-  font-size: 0.72rem;
-  line-height: 1.2;   /* pins the caption's height, so the column's fit
-                         arithmetic holds across font stacks */
-  text-align: center;
-}
-
-/* The action buttons carry a class per role — render.js's actionButton()
-   names them (btnFold, btnCall, btnCheck, btnPreset, btnRaise, btnAllin,
-   sitDown) — so the colours below never guess a button's place in the
-   column, which stacks as: Check *or* Call, Raise, the slider and its
-   caption, the presets, All in, Fold. They wear the header's plain button
-   chrome — Join Table and friends — each in its flat role colour. */
-
-#playerButtons button {
-  padding: 0.1rem 0.4rem;
-  font-weight: bold;
-  cursor: pointer;
-}
-
-/* the click handler disables a button until the server acks it */
-#playerButtons button:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
-/* keyboard focus: the ring is the keyboard's */
-#playerButtons button:focus-visible,
-.btnQuiet:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-/* Fold: red */
-.btnFold {
-  color: #fff2ef;
-  background-color: #b52c1c;
-}
-
-/* Call: blue — facing a bet to call */
-.btnCall {
-  color: #eaf3ff;
-  background-color: #2f6fc2;
-}
-
-/* Check: green — nothing committed to call; shares its face with Sit down */
-.btnCheck, .sitDown {
-  color: var(--green-text);
-  background-color: #33993c;
-}
-
-/* pot-fraction presets: muted slate so the gold Raise pops. Three share the
-   column's width, evenly, and run compact — small type, tight padding */
-#playerButtons button.btnPreset {
-  flex: 1;
-  color: #cfd8dc;
-  background-color: #2c3c44;
-  padding: 0.1rem;
-  font-size: 0.68rem;
-}
-
-/* Raise: gold — dark text on gold, matching the pot plaque */
-#playerButtons button.btnRaise {
-  color: var(--gold-text);
-  background-color: #f2b632;
-}
-
-/* All in: dark */
-.btnAllin {
-  color: #f0f0f0;
-  background-color: #303030;
-}
-
 /* --- log & chat --- */
 
 #footer {
@@ -670,8 +667,8 @@ p {
    between the cards and the buttons, the seats compacting to fit. */
 @media (max-width: 600px) {
   /* the stack rides up: the section margins halve, so the header, band,
-     box, and chat climb toward the fold together */
-  #main, #player, #footer {
+     box, quadrant, and chat climb toward the fold together */
+  #main, #player, #playerList, #footer {
     margin-top: 0.25rem;
   }
 
@@ -793,26 +790,17 @@ p {
     font-size: 0.85rem;
   }
 
-  /* the seat list: render.js's placeSeatList slides it between the hole
-     cards and the action buttons across this same breakpoint — a compact
-     column capped near the cards' height, nine players scrolling inside */
+  /* the seat quadrant keeps its three-column grid — its own full-width
+     row below the hole cards on the phone, exactly as above the line —
+     only the gap tightens with the rest of the stack */
   #playerList {
-    flex: 1 1 8rem;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
     gap: 0.25rem;
-    max-height: 10rem;
-    overflow-y: auto;
   }
 
-  /* the seats shed the desktop's fixed box widths and fold their three
-     stacked lines into two — identity and money share the first (the name
-     ellipsizes as the money grows), the cards, status and swap take the
-     second full-width */
+  /* the seats fold their three stacked lines into two — identity and
+     money share the first (the name ellipsizes as the money grows), the
+     cards, status and swap take the second full-width */
   .seat {
-    min-width: 0;
-    max-width: none;
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
@@ -1129,18 +1117,16 @@ p {
     min-height: 2rem;
   }
 
-  /* the seats tighten with the compressed stack */
+  /* the seats tighten with the compressed stack; the quadrant keeps its
+     grid, only its gap shrinking with the row above */
   .seat {
     gap: 0.05rem;
     padding: 0.1rem 0.35rem;
     font-size: 0.75rem;
-    min-width: 6rem;
-    max-width: 8.5rem;
   }
 
-  /* the seat list caps at the shrunken hole cards' height */
   #playerList {
-    max-height: 100px;
+    gap: 0.2rem;
   }
 
   .seat .seatName {

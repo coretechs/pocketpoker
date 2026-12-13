@@ -30,15 +30,6 @@ let loadCount = 0;
 // fresh DOM + fresh render.js import (state.js/actions.js stay cached)
 async function harness () {
 	let dom = new JSDOM(HTML, { url: "http://localhost:8442/" });
-	// jsdom ships no matchMedia; the seat list's reparenting (render.js's
-	// placeSeatList) reads it, so the harness stands in one the test can
-	// drive — matches flips the phone side, fire() the change event
-	let mql = {
-		matches: false,
-		listener: null,
-		addEventListener (ev, fn) { mql.listener = fn; }
-	};
-	dom.window.matchMedia = () => mql;
 	global.window = dom.window;
 	global.document = dom.window.document;
 	global.localStorage = dom.window.localStorage;
@@ -50,7 +41,6 @@ async function harness () {
 	return Object.assign({}, render, state, {
 		dom: dom,
 		S: state.STATE,
-		mql: mql,
 		$: id => dom.window.document.getElementById(id),
 		local: dom.window.localStorage
 	});
@@ -764,28 +754,40 @@ test("cards: opponent backs, showdown reveals, board, pot, own hand peek", async
 	assert.equal(h.$("pot").hidden, true);
 });
 
-test("seat list: one element, two homes — the box's right and the phone's middle", async () => {
+test("seat quadrant: its own section above the chat, hidden until seated", async () => {
 	let h = await harness();
 	reset(h.S);
 	h.initDom();
+	h.render();
 
-	// the desktop side of the 600px line: the list stands in the player box,
-	// to the right of the hole cards and the action column
+	// the player box holds just the hole cards and the action column — the
+	// list no longer shares its row
 	assert.deepEqual([ ...h.$("playerBox").children ].map(e => e.id),
-		[ "playerCards", "playerButtons", "playerList" ]);
+		[ "playerCards", "playerButtons" ]);
 
-	// the phone side of the line: the list slides in between the hole cards
-	// and the action buttons
-	h.mql.matches = true;
-	h.initDom();
-	assert.deepEqual([ ...h.$("playerBox").children ].map(e => e.id),
-		[ "playerCards", "playerList", "playerButtons" ]);
+	// the list stands on its own between the player box and the chat's
+	// footer, one home on every layout
+	let body = [ ...h.dom.window.document.body.children ].map(e => e.id);
+	assert.ok(body.indexOf("player") < body.indexOf("playerList"), "below the playing cards");
+	assert.ok(body.indexOf("playerList") < body.indexOf("footer"), "above the chat");
 
-	// and back across the line: the list returns to the right of the controls
-	h.mql.matches = false;
-	h.initDom();
-	assert.deepEqual([ ...h.$("playerBox").children ].map(e => e.id),
-		[ "playerCards", "playerButtons", "playerList" ]);
+	// hidden while there is no table, up with the first snapshot — a full
+	// nine fills its nine boxes
+	assert.equal(h.$("playerList").hidden, true);
+	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
+	h.render();
+	assert.equal(h.$("playerList").hidden, false);
+	assert.equal(h.$("playerList").children.length, 2);
+
+	let nine = snap({ players: Array.from({ length: 9 }, (_, i) => seat("p" + i, "P" + i)) });
+	h.applyState(nine);
+	h.render();
+	assert.equal(h.$("playerList").children.length, 9, "the 3×3 grid takes a full table");
+
+	h.$("leave").click();
+	await settle();
+	h.render();
+	assert.equal(h.$("playerList").hidden, true, "back to the lobby, the quadrant stands down");
 });
 
 test("spectator: the spectate intent, and the watch view without seat or cards", async () => {
