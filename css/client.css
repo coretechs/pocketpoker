@@ -750,6 +750,98 @@ p {
   #playerCards img + img {
     margin-left: -48px;
   }
+
+  /* the player box gets a phone layout of its own: the (overlapped) cards
+     move to the top of the box and the action column below becomes a
+     full-width grid of thumb-sized targets — the 228px column's fit
+     arithmetic relaxes to auto height */
+  #playerBox {
+    flex-direction: column;
+    gap: 0.5rem;
+    flex: 1 1 auto;   /* .row packs its items to the left; the box takes the
+                         full width so the action grid spans the viewport */
+  }
+
+  #playerCards {
+    height: auto;
+    justify-content: center;
+  }
+
+  #playerButtons {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    width: 100%;
+    height: auto;
+    gap: 0.4rem;
+  }
+
+  /* the slider and preset rows span both columns; the Sit down button and
+     the "need N chips" note take a full row of their own */
+  #playerButtons .btnRow,
+  #playerButtons .sitDown,
+  #playerButtons .hint {
+    grid-column: 1 / -1;
+  }
+
+  /* the presets run full-width thirds now — the 0.68rem micro-type was for
+     fitting the 156px column, not for reading */
+  #playerButtons button.btnPreset {
+    font-size: 0.85rem;
+  }
+
+  /* tap targets: everything thumb-sized — the audit measured the action
+     buttons 156×32, the presets 49×32, the slider 29px tall, the chat
+     "Say" 39×32, the seat swap 29×24 and the header buttons 128×35. The
+     id/class rules that set smaller minimums get their own override. */
+  button,
+  .seatSwap,
+  .lobbyTable button,
+  #header button {
+    min-height: 2.75rem;
+  }
+
+  .seatSwap {
+    min-width: 2.75rem;
+  }
+
+  /* the raise slider gets a real track and a grabbable thumb instead of
+     the UA's 29px strip: a 2.75rem row around a 1.6rem knob */
+  .raiseSlider {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 2.75rem;
+    background: transparent;
+  }
+
+  .raiseSlider::-webkit-slider-runnable-track {
+    height: 0.4rem;
+    border-radius: 0.2rem;
+    background: rgba(255, 255, 255, 0.3);
+  }
+
+  .raiseSlider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 1.6rem;
+    height: 1.6rem;
+    margin-top: -0.6rem;   /* centres the thumb on the 0.4rem track */
+    border: none;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .raiseSlider::-moz-range-track {
+    height: 0.4rem;
+    border-radius: 0.2rem;
+    background: rgba(255, 255, 255, 0.3);
+  }
+
+  .raiseSlider::-moz-range-thumb {
+    width: 1.6rem;
+    height: 1.6rem;
+    border: none;
+    border-radius: 50%;
+    background: var(--accent);
+  }
 }
 
 /* the cards' fade-in is decoration: honour the system's reduced-motion set */

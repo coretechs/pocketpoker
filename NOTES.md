@@ -296,9 +296,9 @@ These cost debugging time; don't "simplify" them away:
 ## Next-time candidates
 
 - **Mobile polish backlog**: nine items from the 2026-12-12 phone audit,
-  below — M1–M3 are done (the two overflow zoom-outs and the form-control
-  font); the layout items (tap targets, the phone player box, landscape,
-  header, admin, viewport small print) remain.
+  below — M1–M5 are done (the two overflow zoom-outs, the form-control
+  font, the tap targets, and the phone player box); landscape, header,
+  admin, and viewport small print remain.
 - **Replays / hand history**: the seeded RNG is the deterministic foundation,
   but nothing server-side uses it yet — rooms always
   deal from the crypto default, and there's no way to record or replay a
@@ -340,7 +340,7 @@ These cost debugging time; don't "simplify" them away:
 Audited with playwright-core at 390×844 (iPhone 14/15/16-class), 360×800
 (common Android), 320×568 (SE-class) and 844×390 landscape — screenshots
 and geometry probes from `/tmp/opencode/ppshots` (`mobile.js`,
-`probe2.js`–`probe8.js`, run against the server on :8442; each size joins
+`probe2.js`–`probe9.js`, run against the server on :8442; each size joins
 its own table so the seats don't collide, and both players leave at the
 end of each size — a re-run inside the 120-second seat grace (`graceMs`)
 otherwise collides by name, and a restarted server is the clean slate). The headline: the phone layout
@@ -373,17 +373,26 @@ priority order:
   measures 32px tall (the `min-height` governs, the 228px column fit and
   its zero spill untouched), the desktop geometry is unchanged, and the
   headers' bold weights survive (their rules postdate the shorthand).
-- **M4. Tap targets sit under the 44px guideline.** Measured on a phone:
-  action buttons 156×32, the pot presets 49×32 with 10.9px type, the
-  raise slider 29px tall, chat "Say" 39×32, the seat swap 29×24, header
-  buttons 128×35. Fix in a phone media query: minimum heights up
-  (≈2.75rem), a bigger slider thumb; the action column's 228px fit
-  arithmetic relaxes on phones (auto height — M5).
-- **M5. The player box wants a real phone layout.** Below 600px the seat
-  ring stacks, but the player box keeps the desktop's side-by-side cards
-  and the fixed 228px column. A dedicated phone layout — overlapped cards
-  on top, the actions in a full-width grid of thumb-sized targets, the
-  slider full-width beneath — dissolves M2 and M4 in one move.
+- ~~**M4. Tap targets sit under the 44px guideline.**~~ — done
+  (2026-12-12): the phone query lifts every button to a 2.75rem minimum
+  (the header's, the lobby's, and the seat swap's smaller minimums carry
+  their own overrides; the swap also goes 44px wide), the raise slider
+  becomes a 2.75rem row around a real track and a 1.6rem round thumb
+  instead of the UA's 29px strip, and the presets' 0.68rem micro-type
+  grows to 0.85rem now that they run full-width thirds. Verified at
+  390/360/320, mid-hand and between hands: no visible button under 44px
+  (actions 184×44, presets 122×44, "Say" 45×44, header 128×44, seat swap
+  44×44), and the desktop's 32px buttons and UA slider are untouched.
+- ~~**M5. The player box wants a real phone layout.**~~ — done
+  (2026-12-12): below 600px the box turns column and takes the viewport's
+  full width (`flex: 1` — the `.row` packs its items to the left
+  otherwise): the overlapped cards centre on top and the actions become a
+  full-width two-column grid beneath — Call | Raise, the slider row and
+  the preset thirds spanning both columns, All in | Fold — at auto
+  height, the 228px column's fit arithmetic relaxed. Sit down and the
+  chips note span a full row. Verified at 390/360/320: the box measures
+  the viewport's width, the grid columns 184/149px, no overflow, and
+  ≥601px keeps the side-by-side column.
 - **M6. Landscape parks the player box below the fold.** At 844×390 the
   box starts at y≈379 in a 390px-tall viewport (page height ≈775): the
   felt and ring fill the screen and the actions a player needs are a
