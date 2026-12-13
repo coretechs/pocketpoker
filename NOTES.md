@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
-Progress snapshot and gotchas for the next session. (Last updated after
-the seat-vs-connection audit's three shipped, 2026-12-13.)
+Progress snapshot and gotchas for the next session. (Last updated after the
+mobile compact-table backlog's first three shipped, 2026-12-13.)
 
 ## Where things stand
 
@@ -41,8 +41,20 @@ the seat-vs-connection audit's three shipped, 2026-12-13.)
   Fold/All-in rules — that re-emits `join`, the plain re-seat; short of the
   big blind it's a hint spelling out the gap instead. An admin top-up
   syncs the view live (`setChips` → `sync`).
-- **171 tests, lint clean.** `npm test` (node --test), `npm run lint`,
+- **172 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
+- **The phone's compact table (2026-12-13)**: the first three items of the
+  compact-table backlog shipped — the seat list changes homes across the
+  600px line (`placeSeatList` in render.js's `initDom` stands it in the
+  player box beside the hole cards on the phone, back on the felt's ring on
+  the desktop), the phone box is one wrapped row (cards left, list right,
+  action grid beneath), the seat rows fold to two compact lines in a
+  height-capped, self-scrolling list, and the felt shrinks to a band barely
+  taller than the board cards — river-height reserved so the streets never
+  shift the controls, the pot on its own line, the dealer's empty
+  reservation collapsed. 390×844 now fits between hands with no scroll; the
+  actor's turn spills ≈80px, which is the open item D's to reclaim. The
+  backlog section at the bottom carries the rest (D–F).
 - **Seat boxes (2026-12-12)**: the ring seats went from one-line bars to
   compact three-row boxes — identity (disc/pill/name), money (stack, street
   wager, hand total once it differs), status & cards. Long names ellipsize
@@ -398,8 +410,13 @@ These cost debugging time; don't "simplify" them away:
     double-matches — child 6 and child 8 each hit a `4n` *and* a `12n` rule,
     the later `12n` one wins (the right-middle seat rides at 50%, the
     left-middle at 30%) — which is why the right-side seats can touch each
-    other at nine players. Below 600px, `.seat:nth-child(n)` (same
-    specificity, later in the file) unpins the ring into the vertical list.
+    other at nine players. Below 600px the ring unpins — and the list changes
+    home: `placeSeatList` (render.js's `initDom`, on the same 600px
+    `matchMedia` the phone query styles at) moves `#playerList` into the
+    player box, between the hole cards and the action buttons, where it is a
+    compact height-capped column beside the cards. The felt anchor only
+    exists while the list is `#main`'s child — reparent it in the HTML alone
+    and the desktop ring loses its containing block.
 12. **`appendChild` of a connected node restarts its CSS animation**: the
     ring's order pass used to re-append every seat row on every render, so
     any unrelated `notify()` — the peek toggle from clicking the big cards,
@@ -475,6 +492,12 @@ These cost debugging time; don't "simplify" them away:
   are in `package.json`, tests and lint green. Watch express 5's API
   changes (path-to-regexp v8: `*` routes need a name, e.g. `/*splat`) if
   new routes are ever added.
+- **Mobile compact-table rework**: A–C shipped (2026-12-13) — the hole
+  cards hold the phone's left with the compact player list (the seat
+  boxes, reparented) to their right, and the felt is a band barely taller
+  than the board cards; D–F (the interface riding up, the landscape and
+  desktop re-checks, the full probe sweep) remain. The concrete items are
+  the section at the bottom of this file.
 
 ### ~~Mobile backlog (from the 2026-12-12 phone audit)~~ — all nine shipped (2026-12-12)
 
@@ -729,3 +752,80 @@ one socket would read `connected` forever — unreachable from the shipped
 client); a stood player whose entry ages out of the `STOOD_KEEP` cap renders
 as "spectating" (`stoodView` null); Sit-down at a full table fails
 `table-full` where the lobby's Join button is pre-disabled.
+
+### Mobile compact-table backlog (2026-12-13)
+
+The phone stack today runs header → felt (band + the seat list under the
+board) → columned player box → 25vh log, and mid-hand the fold lands
+between the controls and the table. The rework: the hole cards move to
+the left edge, the seat boxes come off the felt and become a compact
+player list to the cards' right, the felt shrinks to a band only slightly
+taller than the board cards, and the rest of the interface rides up so a
+portrait phone sees most of the table without scrolling. Desktop (≥601px)
+and the landscape query keep their current shapes unless an item says
+otherwise. Items, in dependency order:
+
+- ~~**A. Reparent the seat list into the player box.**~~ — done
+  (2026-12-13): the matchMedia reparent (candidate ii) — `placeSeatList` in
+  `initDom` moves `#playerList` into `#playerBox` between the cards and the
+  buttons on the phone side of the 600px line, and back into `#main` on the
+  other, listening for the line's change; the HTML never moves, so the
+  desktop ring keeps its `#main` anchor untouched. Below 600px the box is one
+  wrapped row (`flex-direction: row; flex-wrap: wrap`): the overlapped cards
+  hold the left, the list (`flex: 1 1 8rem`) takes the space to their right,
+  and the action grid — `width: 100%` — wraps beneath. The client test pins
+  both directions (the harness grew a driveable `matchMedia` stub: jsdom
+  ships none); the probe confirms the desktop ring's home, inset, and the
+  box's two-children shape at 1280 and 844×390, unchanged.
+- ~~**B. The compact list rows carry the seat boxes' every field.**~~ —
+  done (2026-12-13): the rows keep `buildSeat()`'s markup — every field
+  (name + "(you)", dealer disc, SB/BB pills, chips, wager, total, cards,
+  status/countdown, winner, swap) — and the phone query folds the three
+  stacked lines into two: `.seat` turns row-and-wrap, `.seatHead` grows on
+  the first line beside `.seatMoney` (the name ellipsizes as the money
+  grows), `.seatFoot` takes the second full-width with the swap pushed to
+  its right edge, and the Winner banner (`flex: 1 1 100%`) claims a line of
+  its own above. The list is a flex column capped at `10rem` — the cards'
+  height — scrolling inside itself at a full nine, its `pointer-events`
+  back on so the scroll is grabbable; the rows' type drops to 0.8rem and
+  their card backs to 20×29. Measured at 390: rows 59–60px across two
+  lines between and mid-hand (the winner's 102px with its banner; three
+  lines only at 320 when a wide bet string forces the money down).
+  `renderSeats`' slot-insert and the seat order are untouched.
+- ~~**C. The felt shrinks to a band of board cards.**~~ — done
+  (2026-12-13): below 600px `#main`'s padding collapses to `0.6rem 1rem`
+  and the flattened radius follows to `50% / 2.5rem`. `#gameCards` sizes
+  to its cards (`height: auto`) but reserves the river row's height
+  (`min-height: min(131px, 24.7vw)` — `min(90px, 17vw)` at the 167:243
+  ratio) and takes the band's full width, cards centred inside — the band
+  measures the same preflop, mid-hand, and at the river (147px at 390
+  against 96px of cards), so the streets landing never shift the controls
+  below. The dealer's reserved 3rem goes (`min-height: 0` — the row
+  collapses when the hand empties it) and the pot plaque leaves its
+  absolute corner for a static, centred line of its own under the board
+  (`#table` wraps). The landscape query trails and undoes what it must:
+  the felt's roomier `50% / 4rem` corners, the pot back absolute, the row
+  unwrapped, and the river reserve zeroed (a `min-height` beats a
+  `height`, and the short felt would otherwise carry a river's empty
+  room) — 568×320's band measures 131px again.
+- **D. The rest of the interface rides up.** With the ring out of the
+  flow and the felt a band, tighten the stack below the header — the
+  inter-section margins and the log's 25vh (the log becomes a small peek
+  like the landscape query's, scrolling inside itself) — until header,
+  band, cards + list, actions, status, and chat all sit above the fold
+  mid-hand. The hard case is 320×568; 390×844 and 360×800 should fit
+  with room to spare. The goal is no page scroll on the action row — the
+  fold lands in the log, never above it (the landscape query's rule).
+  Measured after A–C shipped: 390×844 fits exactly between hands
+  (`scrollHeight` = the viewport), but the actor's turn spills ≈80px —
+  the action grid's 214px and the 25vh log are the heavy halves — and
+  320×568 spills ≈110px. The log is where the room is.
+- **E. Landscape and desktop stay.** The landscape query (landscape at
+  ≤550px of height) trails the 600px one and undoes its column box back
+  to side-by-side — re-check it against the new phone row rather than
+  assuming, and keep ≥601px (ring + 228px column) exactly as shipped.
+- **F. Verify with the geometry probe.** The playwright harness in
+  `/tmp/opencode/ppshots` sweeps 390×844, 360×800, 320×568 portrait and
+  844×390 landscape, mid-hand and between hands: `scrollHeight` within
+  the viewport, `overflowX` 0, no tap target under 44px, all nine rows
+  reachable, the swap clickable, and the desktop probe pixel-identical.

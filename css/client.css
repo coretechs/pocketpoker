@@ -265,7 +265,9 @@ p {
    left/right rim points and would otherwise poke past the viewport). Seats
    pinned to the ring's perimeter sit on the table's edge whatever height the
    felt turns out to be; the transparent ring itself passes clicks through to
-   the felt beneath, only the seat boxes catch the pointer. */
+   the felt beneath, only the seat boxes catch the pointer. Below 600px the
+   list changes homes — render.js's placeSeatList stands it in the player
+   box beside the hole cards, and the phone query restyles it from there. */
 #playerList {
   position: absolute;
   inset: 0 1.5rem;
@@ -696,12 +698,44 @@ p {
    the absolute scheme and becomes a plain vertical seat list under the
    board, the seats stacking full-width instead of fighting over the rim. */
 @media (max-width: 600px) {
+  /* the felt shrinks to a band: its 4rem/2rem padding collapses so the
+     green is only slightly taller than the board cards it carries */
   #main {
-    padding: 4rem 2rem;
-    /* the felt's 50% radius reads as a tall ellipse at phone
-       proportions — the corners flatten instead: the table's wide
-       horizontal curve around a gentle vertical arc */
-    border-radius: 50% / 4rem;
+    padding: 0.6rem 1rem;
+    /* the flattened radius follows the band's new proportions */
+    border-radius: 50% / 2.5rem;
+  }
+
+  /* the board row sizes itself to the cards — the desktop's 8.2rem
+     reserved room for cards the phone draws smaller — but reserves the
+     river row's height (min(90px, 17vw) at the cards' 167:243 ratio), so
+     the band, and everything below it, stops jumping as the streets land.
+     It takes the band's full width (cards centred inside) so the pot
+     always rides its own line under the board, never squeezing beside it */
+  #gameCards {
+    height: auto;
+    min-height: min(131px, 24.7vw);
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+
+  /* the dealer's reserved 3rem — a hand's worth of nothing mid-hand —
+     goes: the row collapses when empty and the band breathes with the
+     hand's state */
+  #dealerButtons {
+    min-height: 0;
+  }
+
+  /* the pot plaque leaves its absolute corner for the flow: the board row
+     takes the band's full width, so the plaque always rides its own
+     centred line under the board */
+  #table {
+    flex-wrap: wrap;
+  }
+
+  #pot {
+    position: static;
+    margin: 0.25rem auto 0;
   }
 
   /* the header's three columns stop fitting side by side: the links wrap
@@ -752,10 +786,21 @@ p {
     font-size: 0.85rem;
   }
 
+  /* the seat list: reparented into the player box beside the hole cards
+     (render.js's placeSeatList moves it across this same breakpoint), a
+     compact column capped near the cards' height — nine players scroll
+     inside it. The ring's pointer-events: none lifts so the list itself
+     is scrollable. */
   #playerList {
     position: static;
-    width: 100%;
-    margin-top: 0.6rem;
+    flex: 1 1 8rem;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    max-height: 10rem;
+    overflow-y: auto;
+    pointer-events: auto;
   }
 
   /* same specificity as the rim-slot rules above, and later in the file:
@@ -767,12 +812,44 @@ p {
     max-width: none;
   }
 
+  /* the compact row: the three stacked lines fold into two — identity and
+     money share the first (the name ellipsizes as the money grows), the
+     cards, status and swap take the second full-width */
+  .seat {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.05rem 0.35rem;
+    font-size: 0.8rem;
+  }
+
+  /* the list's card backs run a step smaller still — the row's second
+     line, not the ring's */
+  .seat .tinyCard {
+    width: 20px;
+    height: 29px;
+  }
+
+  .seatHead {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .seatMoney {
+    flex: 0 0 auto;
+  }
+
+  .seatFoot {
+    flex: 1 1 100%;
+  }
+
   /* the stacked list leaves no room above the boxes to float titles, so the
      Winner title joins the box's first row instead, as a centred banner */
   .winnerFlag {
     position: static;
     transform: none;
     text-align: center;
+    flex: 1 1 100%;
   }
 
   /* the lobby row's min-widths (10 + 6 + 7 + 5rem) total ≈490px and land
@@ -812,12 +889,12 @@ p {
     margin-left: -48px;
   }
 
-  /* the player box gets a phone layout of its own: the (overlapped) cards
-     move to the top of the box and the action column below becomes a
-     full-width grid of thumb-sized targets — the 228px column's fit
-     arithmetic relaxes to auto height */
+  /* the player box is one wrapped row on the phone: the overlapped hole
+     cards hold the left, the compact seat list takes the space to their
+     right, and the action grid (width: 100% below) wraps beneath */
   #playerBox {
-    flex-direction: column;
+    flex-direction: row;
+    flex-wrap: wrap;
     gap: 0.5rem;
     flex: 1 1 auto;   /* .row packs its items to the left; the box takes the
                          full width so the action grid spans the viewport */
@@ -915,12 +992,29 @@ p {
    two overlap: a 600×360-class phone gets this layout too, its column box
    and button grid undone back to side-by-side. */
 @media (orientation: landscape) and (max-height: 550px) {
+  /* the phone band's shrinkage (padding, flattened radius) is undone —
+     the landscape felt keeps its roomier corners */
   #main {
     padding: 1rem 6rem;
+    border-radius: 50% / 4rem;
+  }
+
+  /* the pot plaque takes its absolute corner back, and the board row
+     stops wrapping under it */
+  #table {
+    flex-wrap: nowrap;
+  }
+
+  #pot {
+    position: absolute;
+    margin: 0;
   }
 
   #gameCards {
     height: 3.8rem;
+    /* the phone query's river-height reserve beats a height — it goes,
+       or the short landscape felt would carry a river's empty room */
+    min-height: 0;
   }
 
   #gameCards img {

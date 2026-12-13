@@ -23,6 +23,7 @@ const DOM = {
 	dealerButtons: document.getElementById("dealerButtons"),
 	gameCards: document.getElementById("gameCards"),
 	pot: document.getElementById("pot"),
+	playerBox: document.getElementById("playerBox"),
 	playerCards: document.getElementById("playerCards"),
 	playerButtons: document.getElementById("playerButtons"),
 	playerList: document.getElementById("playerList"),
@@ -90,6 +91,20 @@ export function initDom () {
 
 	DOM.playerInput.value = STATE.playerName;
 	DOM.tableInput.value = STATE.tableName;
+
+	// the seat list has two homes, one per layout: the phone's compact
+	// list stands beside the hole cards inside the player box, and the
+	// desktop ring rides the felt (#main is its positioned anchor — the
+	// ring is absolute against it, see client.css). The element is moved
+	// across the 600px line, the same breakpoint client.css's phone query
+	// styles the list at; renderSeats knows nothing of the difference.
+	const phone = window.matchMedia("(max-width: 600px)");
+	const placeSeatList = () => {
+		if(phone.matches) DOM.playerBox.insertBefore(DOM.playerList, DOM.playerButtons);
+		else DOM.main.append(DOM.playerList);
+	};
+	phone.addEventListener("change", placeSeatList);
+	placeSeatList();
 }
 
 export function render () {

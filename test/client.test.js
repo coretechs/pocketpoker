@@ -30,6 +30,15 @@ let loadCount = 0;
 // fresh DOM + fresh render.js import (state.js/actions.js stay cached)
 async function harness () {
 	let dom = new JSDOM(HTML, { url: "http://localhost:8442/" });
+	// jsdom ships no matchMedia; the seat list's reparenting (render.js's
+	// placeSeatList) reads it, so the harness stands in one the test can
+	// drive — matches flips the phone side, fire() the change event
+	let mql = {
+		matches: false,
+		listener: null,
+		addEventListener (ev, fn) { mql.listener = fn; }
+	};
+	dom.window.matchMedia = () => mql;
 	global.window = dom.window;
 	global.document = dom.window.document;
 	global.localStorage = dom.window.localStorage;
@@ -41,6 +50,7 @@ async function harness () {
 	return Object.assign({}, render, state, {
 		dom: dom,
 		S: state.STATE,
+		mql: mql,
 		$: id => dom.window.document.getElementById(id),
 		local: dom.window.localStorage
 	});
@@ -740,6 +750,28 @@ test("cards: opponent backs, showdown reveals, board, pot, own hand peek", async
 	h.applyState(snap({ players: [ seat("you", "You") ] }));
 	h.render();
 	assert.equal(h.$("pot").hidden, true);
+});
+
+test("seat list: one element, two homes — the felt ring and the phone's box", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.initDom();
+
+	// the stub never matches: the ring rides the felt, as shipped
+	assert.equal(h.$("playerList").parentElement.id, "main");
+
+	// the phone side of the 600px line: the list stands inside the player
+	// box, between the hole cards and the action buttons
+	h.mql.matches = true;
+	h.initDom();
+	assert.deepEqual([ ...h.$("playerBox").children ].map(e => e.id),
+		[ "playerCards", "playerList", "playerButtons" ]);
+
+	// and back across the line: the ring returns to #main, last as before
+	h.mql.matches = false;
+	h.initDom();
+	assert.equal(h.$("playerList").parentElement.id, "main");
+	assert.equal(h.$("main").lastElementChild.id, "playerList");
 });
 
 test("spectator: the spectate intent, and the watch view without seat or cards", async () => {
