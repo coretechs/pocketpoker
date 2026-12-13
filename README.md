@@ -12,9 +12,10 @@ npm start          # serves on http://localhost:8442 (PORT env to change)
 ```
 
 Open the URL in two or more browser windows. Before joining, a lobby lists
-every open table with its players and blinds — pick one, watch one from the
-sidelines with Spec, or name a new table to open it. Pick names and join the
-same table, and "Back to lobby" returns
+every open table with its players and blinds; an escalating table's row cues
+its schedule beside the blinds ("↑2 rounds", "↑5 minutes"). Pick one, watch
+one from the sidelines with Spec, or name a new table to open it. Pick names
+and join the same table, and "Back to lobby" returns
 to the multi-table view. The dealer (button holder) starts each hand, or the
 table auto-starts after a grace period. Blinds default to 10/25 and are
 configurable per table, including an escalating schedule — a list of levels

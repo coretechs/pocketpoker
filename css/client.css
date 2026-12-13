@@ -184,6 +184,15 @@ p {
   min-width: 7rem;
 }
 
+/* the escalating table's cue — "↑2 rounds", "↑5 minutes": the schedule's
+   trigger beside the blinds, accent-blue like the header's countdown to the
+   next level (the full schedule rides the blinds cell's title) */
+.lobbyTable .lobbyEsc {
+  color: var(--accent);
+  min-width: 6rem;
+  white-space: nowrap;
+}
+
 .lobbyTable .lobbyStatus {
   color: var(--status-grey);
   min-width: 5rem;
@@ -953,11 +962,11 @@ p {
     flex: 1 1 100%;
   }
 
-  /* the lobby row's min-widths (10 + 6 + 7 + 5rem) total ≈490px and land
-     the Join button's right edge at x=544 on a 390px screen — one row wider
-     than the viewport widens the whole layout viewport, so the lobby
-     zoomed out entirely. The fields shed their columns and wrap onto as
-     many lines as they need; the name ellipsizes like the seat's does. */
+  /* the lobby row's min-widths (10 + 6 + 7 + 6 + 5rem) total ≈590px and land
+     the Join button's right edge past a 390px screen — one row wider than
+     the viewport widens the whole layout viewport, so the lobby zoomed out
+     entirely. The fields shed their columns and wrap onto as many lines as
+     they need; the name ellipsizes like the seat's does. */
   .lobbyTable {
     flex-wrap: wrap;
     gap: 0.2rem 0.6rem;
@@ -972,6 +981,7 @@ p {
 
   .lobbyTable .lobbyPlayers,
   .lobbyTable .lobbyBlinds,
+  .lobbyTable .lobbyEsc,
   .lobbyTable .lobbyStatus {
     min-width: 0;
   }

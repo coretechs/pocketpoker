@@ -1086,6 +1086,9 @@ test("lobby: the table list drives the pre-join view", async () => {
 	assert.deepEqual(buttons(0).map(b => b.textContent), [ "Join", "Spec" ]);
 	assert.equal(buttons(1)[1].title, "Watch the table without taking a seat");
 
+	// a static table's row carries no escalation cue
+	assert.equal(rows()[0].querySelector(".lobbyEsc"), null);
+
 	// a first visit with no stored name is asked for one — and a refused
 	// prompt joins nothing
 	h.S.playerName = "";
@@ -1179,7 +1182,8 @@ test("render: the escalating table's header carries its schedule", async () => {
 	h.render();
 	assert.equal(h.$("tableInfo").textContent, "House Table  ·  blinds 30/60  ·  level 2/2");
 
-	// the lobby row's blinds cell carries the schedule as its title
+	// the lobby row's blinds cell carries the schedule as its title, and the
+	// row itself cues the trigger beside the blinds
 	reset(h.S);
 	h.applyTables([ {
 		name: "High Table", players: 1, status: "waiting", sb: 10, bb: 25,
@@ -1189,11 +1193,29 @@ test("render: the escalating table's header carries its schedule", async () => {
 	let blinds = h.$("lobbyList").querySelector(".lobbyBlinds");
 	assert.equal(blinds.textContent, "blinds 10/25");
 	assert.equal(blinds.title, "Escalates every 5 minutes: 10/25, 15/30");
+	assert.equal(h.$("lobbyList").querySelector(".lobbyEsc").textContent, "↑5 minutes");
+
+	// rounds read "↑2 rounds", and a one takes the singular
+	h.applyTables([ {
+		name: "High Table", players: 1, status: "waiting", sb: 10, bb: 25,
+		escalation: { unit: "rounds", every: 2, levels: [ [10, 25], [15, 30] ], level: 0, next: null }
+	} ]);
+	h.render();
+	assert.equal(h.$("lobbyList").querySelector(".lobbyEsc").textContent, "↑2 rounds");
+	h.applyTables([ {
+		name: "High Table", players: 1, status: "waiting", sb: 10, bb: 25,
+		escalation: { unit: "minutes", every: 1, levels: [ [10, 25], [15, 30] ], level: 0, next: null }
+	} ]);
+	h.render();
+	assert.equal(h.$("lobbyList").querySelector(".lobbyEsc").textContent, "↑1 minute");
+	assert.equal(h.$("lobbyList").querySelector(".lobbyBlinds").title, "Escalates every 1 minute: 10/25, 15/30",
+		"the schedule's title takes the singular too");
 
 	// a static table's row and header stay bare
 	h.applyTables([ { name: "House Table", players: 2, status: "inhand", sb: 10, bb: 25, escalation: null } ]);
 	h.render();
 	assert.equal(h.$("lobbyList").querySelector(".lobbyBlinds").title, "");
+	assert.equal(h.$("lobbyList").querySelector(".lobbyEsc"), null, "a static table carries no cue");
 });
 
 test("lobby: an empty registry offers the create hint; updates re-render", async () => {

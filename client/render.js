@@ -167,6 +167,13 @@ function renderLobby () {
 		// Join button: the server would refuse a fresh joiner anyway — the
 		// watch takes no seat, though, so its Spec button never gives up
 		let full = typeof t.max === "number" && t.players >= t.max,
+			// the escalating table's trigger word, singular on a one: it rides
+			// the row's cue — "↑2 rounds", "↑5 minutes" — and the schedule's
+			// title in the blinds cell alike
+			escUnit = !t.escalation ? "" :
+				t.escalation.unit === "minutes" ? (t.escalation.every === 1 ? "minute" : "minutes") :
+				(t.escalation.every === 1 ? "round" : "rounds"),
+			esc = t.escalation ? el("span", "lobbyEsc", "↑" + t.escalation.every + " " + escUnit) : null,
 			row = el("div", "lobbyTable"),
 			name = el("span", "lobbyName", t.name),
 			players = el("span", "lobbyPlayers", t.players + (t.players === 1 ? " player" : " players")),
@@ -177,7 +184,7 @@ function renderLobby () {
 
 		// the escalating table's schedule rides the blinds cell's title
 		if(t.escalation) {
-			blinds.title = "Escalates every " + t.escalation.every + " " + t.escalation.unit + ": " +
+			blinds.title = "Escalates every " + t.escalation.every + " " + escUnit + ": " +
 				t.escalation.levels.map(p => p[0] + "/" + p[1]).join(", ");
 		}
 
@@ -186,7 +193,9 @@ function renderLobby () {
 		joinBtn.title = full ? "The table holds " + t.max + " players" : "";
 		specBtn.onclick = () => enterTableFromLobby(t.name, true);
 		specBtn.title = "Watch the table without taking a seat";
-		row.append(name, players, blinds, status, joinBtn, specBtn);
+		row.append(name, players, blinds);
+		if(esc) row.append(esc);
+		row.append(status, joinBtn, specBtn);
 		DOM.lobbyList.appendChild(row);
 	}
 }

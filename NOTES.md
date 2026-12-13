@@ -1,10 +1,17 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the lobby's Spec button — 2026-12-13.)
+the lobby's escalation cue — 2026-12-13.)
 
 ## Where things stand
 
+- **The lobby rows cue the blind escalation (2026-12-13)**: an escalating
+  table's row carries the schedule's trigger beside the blinds — "↑N rounds"
+  or "↑N minutes", a one taking the singular — accent-blue like the header's
+  countdown to the next level, with the full schedule still in the blinds
+  cell's title and a static table's row bare. The phone's min-width shed
+  takes the new cell. Tests: the cue's wording on both units and the
+  singular, and the static table's bare row.
 - **The lobby's rows carry a Spec button (2026-12-13)**: the watch has a way
   in from the lobby itself. Every row's Join is joined by a second, quieter
   Spec button — the same name prompt, the same join, with the spectator flag
