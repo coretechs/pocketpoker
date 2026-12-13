@@ -587,7 +587,12 @@ p {
   flex: 0 0 auto;
 }
 
+/* every name reads at the step-up — 1.25em, bold — so the quadrant's
+   identities announce themselves; em, so the phone's and the landscape's
+   smaller seats step them down with the box */
 .seat .seatName {
+  font-size: 1.25em;
+  font-weight: bold;
   max-width: 7.5rem;             /* long names ellipsize; the title has them */
   overflow: hidden;
   text-overflow: ellipsis;
@@ -596,6 +601,7 @@ p {
 .seat .seatChips {
   color: var(--chip-green);
   font-weight: bold;
+  font-size: 1.3em;
 }
 
 .seat .seatWager {
@@ -703,23 +709,13 @@ p {
 
 /* your own box stands out from the rest: a bolder accent edge ringed one
    pixel out, with a whisper of the accent wash over the dark card face.
-   The name and the stack step up in size too, so yours reads first beside
-   the others — em, so the phone's and the landscape's smaller seats step
-   them down with the box. The name still stays white like every other's,
-   at all times */
+   (The name and the stack step up for everyone — the base seat rules own
+   that now — so the edge and the wash are the box's alone.) The name still
+   stays white like every other's, at all times */
 .seat.you {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent), var(--card-shadow);
   background-image: linear-gradient(var(--you-wash), var(--you-wash));
-}
-
-.seat.you .seatName {
-  font-size: 1.25em;
-  font-weight: bold;
-}
-
-.seat.you .seatChips {
-  font-size: 1.3em;
 }
 
 .seat.folded {

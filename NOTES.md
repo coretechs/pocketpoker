@@ -1,10 +1,21 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the player box lost its edge — 2026-12-13.)
+the quadrant's names and stacks all step up — 2026-12-13.)
 
 ## Where things stand
 
+- **Every seat's name and stack step up (2026-12-13)**: the you-box's
+  louder type goes universal — the name reads 1.25em and bold and the
+  stack 1.3em on every seat, so the quadrant's identities announce
+  themselves instead of yours alone. The step-up moves off the `.seat.you`
+  overrides onto the base `.seat .seatName` / `.seat .seatChips` rules
+  (em throughout, so the phone's and the landscape's smaller seats still
+  step it down with the box); the winner's bold-name rule stands, now
+  simply agreeing with the base. The you-box's own standout is the accent
+  edge, ring, and wash alone. CSS only, no test churn: probed against the
+  live server — both seats compute to 20px/700 names and 20.8px stacks at
+  1280, 16px/16.64px at 390, names white throughout, overflow clean.
 - **The player box goes edgeless (2026-12-13)**: the cards-and-actions area
   gives up `ca76da4`'s you-box treatment — no accent border, no one-pixel
   ring, no wash — and takes no `--card-edge` fallback either, by request:
