@@ -825,6 +825,15 @@ test("cards: opponent backs, showdown reveals, board, pot, own hand peek", async
 	h.$("playerCards").click();
 	assert.deepEqual(mine(), [ "As.svg", "Kd.svg" ]);
 
+	// the toggle flips in place: the same image elements stay on the page,
+	// wearing the flip class — no teardown, no fade-from-blank
+	let before = [ ...h.$("playerCards").querySelectorAll("img") ];
+	h.$("playerCards").click();
+	let after = [ ...h.$("playerCards").querySelectorAll("img") ];
+	assert.deepEqual(after, before, "the same image elements turn over");
+	assert.ok(after[0].className.includes("cardFlip"), "the turned card wears the flip");
+	assert.deepEqual(mine(), [ "b1fv.svg", "b1fv.svg" ], "and show their backs again");
+
 	// showdown reveals everyone
 	h.applyState(snap({
 		status: "showdown", stage: 4,

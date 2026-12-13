@@ -370,13 +370,14 @@ p {
 
 /* the hole cards: a fixed left column sized to the cards' natural 167:243
    ratio at the box's height, so the options beside them never push the
-   cards around */
+   cards around. The perspective gives the peek's in-place flip its depth */
 #playerCards {
   display: flex;
   align-items: center;
   flex: 0 0 auto;
   height: 228px;
   padding: 0.3rem 0;
+  perspective: 700px;
 }
 
 /* as large as the box's height allows: the hand reads at a glance from the
@@ -385,6 +386,19 @@ p {
   width: 156px;   /* 228 × 167/243, rounded down to stay inside 228 */
   height: auto;
   margin: 0 0.1rem;
+}
+
+/* the peek's flip: renderHand swaps the cards' faces in place and stamps
+   this on each — the card sweeps in from edge-on (a quarter turn) to flat,
+   reading as the flip itself instead of the old blank-and-fade-in that
+   flickered on every toggle */
+#playerCards img.cardFlip {
+  animation: cardFlip 0.35s ease-out;
+}
+
+@keyframes cardFlip {
+  from { transform: rotateY(90deg); }
+  to { transform: rotateY(0deg); }
 }
 
 /* the dealer's controls: a wrapping row */
@@ -1379,9 +1393,14 @@ p {
   }
 }
 
-/* the cards' fade-in is decoration: honour the system's reduced-motion set */
+/* the cards' fade-in and the peek's flip are decoration: honour the
+   system's reduced-motion set */
 @media (prefers-reduced-motion: reduce) {
   .fade-in-image {
+    animation: none;
+  }
+
+  #playerCards img.cardFlip {
     animation: none;
   }
 }

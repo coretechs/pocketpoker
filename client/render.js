@@ -40,7 +40,7 @@ const KIND_CLASS = {
 };
 
 const seatEls = new Map(); // player id → row element refs
-let boardSig = "", handSig = "", logSig = "", chatSig = "", dealerSig = "", actionsSig = "", lobbySig = "";
+let boardSig = "", handSig = "", handCards = "", logSig = "", chatSig = "", dealerSig = "", actionsSig = "", lobbySig = "";
 let lastPotTotal = null;
 
 function el (tag, cls, text) {
@@ -633,14 +633,35 @@ function renderPot (s) {
 function renderHand (s) {
 	let you = s && s.you,
 		face = !!(you && you.hand && (STATE.peek || s.status === "showdown")),
-		sig = you && you.hand ? you.hand.join(",") + "|" + face : "";
+		cards = you && you.hand ? you.hand.join(",") : "",
+		sig = cards + "|" + face;
 	if(sig === handSig) return;
-	handSig = sig;
 
-	DOM.playerCards.innerHTML = "";
-	if(you && you.hand) {
-		for(let card of you.hand) DOM.playerCards.appendChild(cardImg(face ? card : BACK));
+	// the peek toggle on the same hand: the cards turn over in place —
+	// their faces swap and each flips into view, no teardown and no re-fetch,
+	// so the old flicker of blanked-and-recreated images is gone. A new hand
+	// (or the hand going away) still rebuilds and fades in as ever.
+	let flip = cards === handCards && DOM.playerCards.children.length > 0;
+	handSig = sig;
+	handCards = cards;
+
+	if(!flip) {
+		DOM.playerCards.innerHTML = "";
+		if(you && you.hand) {
+			for(let card of you.hand) DOM.playerCards.appendChild(cardImg(face ? card : BACK));
+		}
+		return;
 	}
+
+	[ ...DOM.playerCards.children ].forEach((img, i) => {
+		let card = face ? you.hand[i] : BACK;
+		img.src = "images/" + card + ".svg";
+		img.alt = card;
+		img.className = "fade-in-image" + (card === BACK ? " cardBack" : "");
+		img.classList.remove("cardFlip");
+		void img.offsetWidth;   // re-arm the flip for a rapid second toggle
+		img.classList.add("cardFlip");
+	});
 }
 
 // the game log pane: the table's own history — streets, actions, results,
