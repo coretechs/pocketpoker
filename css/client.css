@@ -705,12 +705,23 @@ p {
 /* your own box stands out from the rest: a bolder accent edge ringed one
    pixel out, with a whisper of the accent wash over the dark card face —
    the player box (cards & actions) wears the same treatment, so the two
-   places that are yours read as one. The name stays white like every
-   other's, at all times */
+   places that are yours read as one. The name and the stack step up in
+   size too, so yours reads first beside the others — em, so the phone's
+   and the landscape's smaller seats step them down with the box. The name
+   still stays white like every other's, at all times */
 .seat.you {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent), var(--card-shadow);
   background-image: linear-gradient(var(--you-wash), var(--you-wash));
+}
+
+.seat.you .seatName {
+  font-size: 1.25em;
+  font-weight: bold;
+}
+
+.seat.you .seatChips {
+  font-size: 1.3em;
 }
 
 .seat.folded {

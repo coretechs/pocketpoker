@@ -1,10 +1,18 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the lobby's escalation cue — 2026-12-13.)
+your own seat reading first — 2026-12-13.)
 
 ## Where things stand
 
+- **Your own seat box reads first (2026-12-13)**: the name and the chip
+  count step up in size on your box — the name 1.25em and bold, the stack
+  1.3em — riding the accent edge and wash that were already there. `em`,
+  so the phone's and the landscape's smaller seat type steps the pair down
+  with the box; the name stays white like every other's. CSS only, no test
+  churn: probed against the live server with a rival seated beside you —
+  20px/20.8px against the rival's 16px at 1280, 16px/16.64px against
+  12.8px at 390, no overflow at either.
 - **The lobby rows cue the blind escalation (2026-12-13)**: an escalating
   table's row carries the schedule's trigger beside the blinds — "↑N rounds"
   or "↑N minutes", a one taking the singular — accent-blue like the header's
