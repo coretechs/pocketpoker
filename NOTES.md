@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-your box leads the quadrant — 2026-12-13.)
+your boxes stand out — 2026-12-13.)
 
 ## Where things stand
 
@@ -457,6 +457,22 @@ your box leads the quadrant — 2026-12-13.)
   snapshot still yields to your box, the dealer flag holding its seat),
   and the no-re-appended test's reorder case now moves through the other
   seats.
+- **Your boxes stand out (2026-12-13)**: the places that are yours read as
+  one — the quadrant's `.seat.you` box and the `#playerBox` (hole cards &
+  actions) both wear a bolder accent edge (the `--accent` skyblue rim,
+  ringed one pixel out with a `0 0 0 1px` shadow over the card shadow)
+  and a whisper of the same wash over the dark card face, a flat
+  `linear-gradient(var(--you-wash), …)` background-image that layers over
+  `--card-face` rather than replacing it. `--you-wash` (the accent at
+  0.12) joins the design tokens in `base.css`. The states compose: the
+  turn seat's wash and outline ride on top, and the winner's green edge
+  (later in the file) still takes the winner's box; the phone and
+  landscape queries touch neither the edges nor the backgrounds, so the
+  treatment carries through every breakpoint. `#player` shows seated-only,
+  so the box's treatment never meets a spectator. Probed against the
+  live server (two browsers, both views): your box and the player box
+  carry the skyblue edge and wash, the other seat stays plain, no
+  overflow at 1280 or 390.
 
 ## Gotchas worth remembering
 

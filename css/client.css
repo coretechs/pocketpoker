@@ -266,7 +266,9 @@ p {
 
 /* the player box is a side-by-side row: the hole cards hold the left, the
    action column stands to their right — one card wide and as tall. The
-   table's players stand in the seat quadrant's own section below. */
+   table's players stand in the seat quadrant's own section below. The box
+   is yours, and wears the quadrant's you-box treatment: the bolder accent
+   edge and the whisper of wash over the seat's dark-card language. */
 #playerBox {
   display: flex;
   align-items: center;
@@ -277,9 +279,10 @@ p {
   /* the seat's dark-card language: the flat grey read like a different app
      against the felt, the seats, and the gold plaque */
   background-color: var(--card-face);
-  border: 1px solid var(--card-edge);
+  background-image: linear-gradient(var(--you-wash), var(--you-wash));
+  border: 1px solid var(--accent);
   border-radius: 6px;
-  box-shadow: var(--card-shadow);
+  box-shadow: 0 0 0 1px var(--accent), var(--card-shadow);
 }
 
 /* the hole cards: a fixed left column sized to the cards' natural 167:243
@@ -575,6 +578,16 @@ p {
 .seat.turn {
   background-color: rgba(17, 68, 68, 0.9);
   outline: 1px solid var(--accent);
+}
+
+/* your own box stands out from the rest: a bolder accent edge ringed one
+   pixel out, with a whisper of the accent wash over the dark card face —
+   the player box (cards & actions) wears the same treatment, so the two
+   places that are yours read as one */
+.seat.you {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), var(--card-shadow);
+  background-image: linear-gradient(var(--you-wash), var(--you-wash));
 }
 
 .seat.you .seatName {
