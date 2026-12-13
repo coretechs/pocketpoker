@@ -349,7 +349,13 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 	h.render();
 
 	let buttons = () => [ ...box.querySelectorAll("button") ].map(b => b.textContent);
-	assert.deepEqual(buttons(), [ "Call 100", "Raise", "½ pot", "¾ pot", "Pot", "All in", "Fold" ], "no check when facing a bet");
+	assert.deepEqual(buttons(), [ "Call 100", "Raise", "Fold", "½ pot", "¾ pot", "Pot", "All in" ],
+		"no check when facing a bet — the actions' column reads first, the component after");
+
+	// the area stands in two columns: the actions' column on the left, the
+	// raise component filling the right
+	assert.deepEqual([ ...box.children ].map(e => e.className), [ "actCol", "raiseBox" ]);
+	assert.deepEqual([ ...box.firstChild.children ].map(b => b.textContent), [ "Call 100", "Raise", "Fold" ]);
 
 	let slider = () => box.querySelector(".raiseSlider");
 	let label = () => box.querySelector(".raiseLabel");
@@ -438,6 +444,7 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 	assert.deepEqual(buttons(), [ "Call 30", "All in", "Fold" ]);
 	assert.equal(box.querySelector(".raiseSlider"), null);
 	assert.equal(box.querySelector(".raiseBox"), null, "no raise range, no component");
+	assert.deepEqual([ ...box.children ].map(e => e.className), [ "actCol" ], "the lone column stands alone");
 	assert.deepEqual((await click("All in")).payload, { type: "allin" }, "the lone All in still fires");
 });
 

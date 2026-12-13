@@ -286,6 +286,11 @@ function renderActions (s) {
 	box.innerHTML = "";
 	if(!s) return;
 
+	// the action area stands in two columns: the actions on the left, and —
+	// when the stack can raise — the raise component on the right. The area
+	// runs the full width of the row; the views below fill its left column.
+	let left = el("div", "actCol");
+
 	// stood for busting: the sit-down control replaces the action row. The
 	// button appears once the stack covers the big blind — a seat below that
 	// would be stood again at the next hand start — until then the gap is
@@ -294,19 +299,21 @@ function renderActions (s) {
 		if(stood.canSit) {
 			let b = actionButton("Sit down", () => join(), "sitDown");
 			b.title = "You have " + stood.chips + " chips";
-			box.append(b);
+			left.append(b);
 		}
 		else {
-			box.append(el("span", "hint", "You have " + stood.chips + " — you need " + s.bb + " chips to sit down"));
+			left.append(el("span", "hint", "You have " + stood.chips + " — you need " + s.bb + " chips to sit down"));
 		}
+		box.append(left);
 		return;
 	}
 
-	// at a showdown the choice takes the column: the hand is shown as it
+	// at a showdown the choice takes the area: the hand is shown as it
 	// stands until the player mucks it out of the reveal, and the button
 	// toggles between the two until the next hand begins
 	if(muckable) {
-		box.append(actionButton(mucked ? "Show" : "Muck", () => muck(!mucked), mucked ? "btnShow" : "btnMuck"));
+		left.append(actionButton(mucked ? "Show" : "Muck", () => muck(!mucked), mucked ? "btnShow" : "btnMuck"));
+		box.append(left);
 		return;
 	}
 
@@ -314,17 +321,19 @@ function renderActions (s) {
 	// line beside the chat input now, not in the card area's button row
 	if(!legal) return;
 
-	// the action column stands beside the hole cards, one card wide and as
-	// tall: Check *or* Call (the engine offers exactly one of the two, never
-	// both) opens it, then — when the stack can raise — Raise, and below them
-	// the raise component: the slider with its running caption, the
-	// pot-fraction presets, and All in. All in only winds the slider to the
-	// top; the Raise button commits, its face turning ALL IN once the slider
-	// rides the max. Fold closes the column. Short of a raise range the
-	// component drops out and All in is a plain all-in call.
-	if(legal.check) box.append(actionButton("Check", () => act("check"), "btnCheck"));
-	if(legal.call) box.append(actionButton("Call " + legal.callAmount, () => act("call"), "btnCall"));
+	// the actions' column stands beside the hole cards, one card wide as
+	// ever: Check *or* Call (the engine offers exactly one of the two, never
+	// both) opens it, then — when the stack can raise — Raise, and Fold
+	// closes the column. The raise component rides the area's right column:
+	// the slider with its running caption, the pot-fraction presets, and All
+	// in. All in only winds the slider to the top; the Raise button commits,
+	// its face turning ALL IN once the slider rides the max. Short of a
+	// raise range the component drops out and All in is a plain all-in call
+	// in the column's place.
+	if(legal.check) left.append(actionButton("Check", () => act("check"), "btnCheck"));
+	if(legal.call) left.append(actionButton("Call " + legal.callAmount, () => act("call"), "btnCall"));
 
+	let raiseBox = null;
 	if(legal.raise) {
 		let slider = document.createElement("input");
 		slider.type = "range";
@@ -364,8 +373,8 @@ function renderActions (s) {
 		// the raise component: the controls that decide how much goes in —
 		// the slider, the presets, and All in — in one bordered unit. All in
 		// never fires on its own; it sets the slider to the max and lets the
-		// Raise button above turn ALL IN and do the committing
-		let raiseBox = el("div", "raiseBox");
+		// Raise button turn ALL IN and do the committing
+		raiseBox = el("div", "raiseBox");
 		let sliderRow = el("div", "btnRow sliderRow");
 		sliderRow.append(label, slider);
 		let presetRow = el("div", "btnRow");
@@ -374,13 +383,15 @@ function renderActions (s) {
 		allin.onclick = () => setRaise(legal.raiseMax);
 		raiseBox.append(sliderRow, presetRow, allin);
 
-		box.append(raiseBtn, raiseBox);
+		left.append(raiseBtn);
 	}
 	else {
-		box.append(actionButton("All in", () => act("allin"), "btnAllin"));
+		left.append(actionButton("All in", () => act("allin"), "btnAllin"));
 	}
 
-	box.append(actionButton("Fold", () => act("fold"), "btnFold"));
+	left.append(actionButton("Fold", () => act("fold"), "btnFold"));
+	box.append(left);
+	if(raiseBox) box.append(raiseBox);
 }
 
 // the game status line, in the footer's top row beside the chat input:

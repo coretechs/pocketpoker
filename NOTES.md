@@ -1,10 +1,33 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the quadrant's names and stacks all step up — 2026-12-13.)
+the action area split into two columns — 2026-12-13.)
 
 ## Where things stand
 
+- **The action area splits into two columns (2026-12-13)**: the player
+  box's action area no longer stacks everything down one narrow column —
+  `renderActions` builds an `actCol` carrying the actions themselves
+  (Check *or* Call, Raise, Fold; the lone All in short of a raise range,
+  the lone Muck/Show at a showdown, the stood's sit-down view and chips
+  note) and, when the stack can raise, the bordered `raiseBox` component
+  (the slider with its caption, the pot presets, and All in) as the
+  area's right column, taking the slack so the slider runs long. The
+  phone query sheds its `:has(.btnRaise)` grid gymnastics for the pair:
+  `.actCol` folds to one row of thirds with the component beneath as the
+  full-width row, and the landscape query wraps the column back to a row
+  with the component riding beside it — its caption undo now a plain
+  selector winning on source order, the last `:has` in the stylesheet
+  gone with it (gotcha 15). Tests: the pair's order and the
+  column's contents on a faced bet, and the lone column standing alone
+  short of a raise range. Probed against the live server on the actor's
+  turn: at 1280 the column holds its 156px, the component rides to the
+  row's end (the slider 757px long), both stretch the area's full
+  228px; at 390 the thirds row keeps its 44px taps and the component
+  drops beneath; at 844×390 the component rides beside the folded
+  column with the caption back above the track; at 568×320 — the one
+  spot both queries match — the landscape undo still wins; overflow
+  clean at all four. 192 tests, lint clean.
 - **Every seat's name and stack step up (2026-12-13)**: the you-box's
   louder type goes universal — the name reads 1.25em and bold and the
   stack 1.3em on every seat, so the quadrant's identities announce
@@ -667,21 +690,23 @@ These cost debugging time; don't "simplify" them away:
     evicts each swept socket out of the dead room with its session —
     stay-subscribed, a ghost collects a re-created table's log lines under
     the same name. Don't "simplify" either gate away.
-15. **The phone's folded grid hangs on `:has`, and its specificity travels**:
-     `#playerButtons:has(.btnRaise)` is what turns the two-column action grid
-     into the three-row fold (Check/Call, Raise, All in · slider, Fold ·
-     presets), and `#header:has(#playerInput[hidden])` is the seated hook
-     that folds the identity onto one line — CSS can't see the render
-     state, so the state's own DOM is the hook. The trap: `:has()` counts
-     its argument's specificity, so those selectors outrank plain
-     `#playerButtons .sliderRow`-class rules — the landscape query's
-     caption undo has to match the `:has` selector to win. Likewise the
-     seated header's rows carry `width: auto` *and* `min-width: 0`: without
-     the zero, the flex row's automatic minimum is its text's full width
-     and a long table name shoves the header past the viewport instead of
-     ellipsizing. The log's `100dvh − 590px` is the compressed stack's
-     measured budget, not a round number — retune it with the probe when
-     the stack above the log changes shape.
+15. **The folds hang on the DOM, and the `:has` traps are spent**: the
+     action area's fold used to hang on `#playerButtons:has(.btnRaise)`
+     and the header's on `#header:has(#playerInput[hidden])` — both hooks
+     are gone: the action area's two columns are the render's own
+     `actCol`/`raiseBox` pair (the landscape caption undo now beats the
+     phone's plain `#playerButtons .sliderRow` rule on source order
+     alone), and the header lost its inputs entirely (the lamp, the
+     table, the links — a long table name ellipsizes). What survives of
+     the old lesson: `:has()` counts its argument's specificity, so a
+     `:has` hook outranks a plain rule that would otherwise beat it on
+     source order — weigh one carefully if it ever comes back. The
+     header's rows keep their ellipsis treatment for the old reason:
+     without `min-width: 0` a flex row's automatic minimum is its text's
+     full width and a long table name shoves the header past the viewport
+     instead of ellipsizing. The log's `100dvh − 590px` is the compressed
+     stack's measured budget, not a round number — retune it with the
+     probe when the stack above the log changes shape.
 
 ## Next-time candidates
 

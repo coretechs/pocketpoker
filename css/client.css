@@ -327,13 +327,15 @@ p {
 }
 
 /* the player box is a side-by-side row: the hole cards hold the left, the
-   action column stands to their right — one card wide and as tall. The
-   table's players stand in the seat quadrant's own section below. It spans
-   the full width of its row (.row packs to the left; the box takes it all),
-   with the identity-and-Leave arm pushed to its right edge. The quadrant's
-   own seat keeps the you-box treatment (the accent edge and the wash); the
-   player box wears no edge at all — just the dark face, the radius, and the
-   card shadow, so the cards and the actions sit on a plain dark panel */
+   action area stands to their right and runs to the row's end — the
+   actions' column and, when there is one, the raise component in two
+   columns. The table's players stand in the seat quadrant's own section
+   below. It spans the full width of its row (.row packs to the left; the
+   box takes it all), with the identity-and-Leave arm pushed to its right
+   edge. The quadrant's own seat keeps the you-box treatment (the accent
+   edge and the wash); the player box wears no edge at all — just the dark
+   face, the radius, and the card shadow, so the cards and the actions sit
+   on a plain dark panel */
 #playerBox {
   display: flex;
   align-items: center;
@@ -386,9 +388,21 @@ p {
   min-height: 3rem;
 }
 
-/* the action column beside the cards: one card wide and as tall, its rows
-   stacked top to bottom, each spanning the column's full width */
+/* the action area beside the cards: two columns — the actions' column and,
+   when there is one, the raise component — stretching to the row's end, as
+   tall as the cards */
 #playerButtons {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 0.8rem;
+  flex: 1 1 auto;
+  height: 228px;
+}
+
+/* the actions' column: Check *or* Call, Raise, Fold — one card wide as
+   ever, the buttons stacked and centred in the area's height */
+.actCol {
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -396,8 +410,6 @@ p {
   gap: 0.25rem;
   flex: 0 0 auto;
   width: 156px;   /* one card's width */
-  height: 228px;  /* one card's height — room for the full stack: five 2rem
-                     buttons, the slider row and the gaps measure ≈ 224px */
 }
 
 /* a row inside the column: the preset trio shares one; the slider's caption
@@ -427,24 +439,29 @@ p {
 
 /* the raise component: the controls that decide how much goes in — the
    slider and its caption, the pot presets, and All in — in one bordered
-   unit under the Raise button, its rows stretched to the box's width */
+   unit. It is the action area's right column, taking the slack so the
+   slider runs long, its rows centred and stretched to the unit's width */
 .raiseBox {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 0.25rem;
   padding: 0.25rem;
   border: 1px solid var(--card-edge);
   border-radius: 4px;
   background-color: rgba(255, 255, 255, 0.04);
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 /* The action buttons carry a class per role — render.js's actionButton()
    names them (btnFold, btnCall, btnCheck, btnPreset, btnRaise, btnAllin,
    sitDown, btnMuck, btnShow) — so the colours below never guess a button's
-   place in the column, which stacks as: Check *or* Call, Raise, the raise
-   component (the slider and its caption, the presets, All in), Fold (or, at
-   a showdown, the lone Muck/Show). They wear the header's plain button
-   chrome — Join Table and friends — each in its flat role colour. */
+   place: the actions' column stacks as Check *or* Call, Raise, Fold (the
+   lone All in short of a raise range; the lone Muck/Show at a showdown),
+   and the component holds the presets and All in. They wear the header's
+   plain button chrome — Join Table and friends — each in its flat role
+   colour. */
 
 #playerButtons button {
   padding: 0.1rem 0.4rem;
@@ -1023,12 +1040,27 @@ p {
     justify-content: center;
   }
 
+  /* the action area folds for the phone: the actions' column becomes one
+     row of thirds — Check/Call, Raise, and Fold — and the raise component
+     takes the full-width row beneath, as ever. A lone control (the Sit down
+     button, the muck/show choice, the chips note) spans the row alone.
+     Every cell keeps its 2.75rem tap height; at 320 the columns run ≈97px. */
   #playerButtons {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    flex-direction: column;
     width: 100%;
     height: auto;
     gap: 0.3rem;
+  }
+
+  #playerButtons .actCol {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    width: auto;
+    gap: 0.3rem;
+  }
+
+  #playerButtons .actCol > :only-child {
+    grid-column: 1 / -1;
   }
 
   /* the cells run ≈97px at 320 — a "Call 1234" at the full size would
@@ -1039,52 +1071,19 @@ p {
     white-space: nowrap;
   }
 
-  /* the slider and the preset rows' rows sit inside the raise component
-     now; the Sit down button and the "need N chips" note take a full row
-     of their own */
-  #playerButtons .sitDown,
-  #playerButtons .hint {
-    grid-column: 1 / -1;
-  }
-
-  /* the full raise stack folds to two rows: Check/Call, Raise, and Fold
-     share the first; the raise component — slider, presets, All in — takes
-     the full-width second. The :has hook is the raise stack itself —
-     without a Raise button (no range, or the stood view) the two-column
-     auto-placement above stands. Every cell keeps its 2.75rem tap height;
-     at 320 the columns run ≈97px. */
-  #playerButtons:has(.btnRaise) {
-    grid-template-columns: repeat(3, 1fr);
-  }
-
-  #playerButtons:has(.btnRaise) > :first-child {
-    grid-area: 1 / 1;             /* the Check *or* Call opens the row */
-  }
-
-  #playerButtons:has(.btnRaise) .btnRaise {
-    grid-area: 1 / 2;
-  }
-
-  #playerButtons:has(.btnRaise) .btnFold {
-    grid-area: 1 / 3;
-  }
-
-  #playerButtons:has(.btnRaise) .raiseBox {
-    grid-area: 2 / 1 / 3 / -1;    /* the component closes the grid */
-  }
-
-  #playerButtons:has(.btnRaise) .sliderRow {
-    flex-direction: row;          /* the caption rides beside the track,
-                                     not above it — one 2.75rem row */
+  /* the caption rides beside the track on the phone's folded component,
+     not above it — one 2.75rem row */
+  #playerButtons .sliderRow {
+    flex-direction: row;
     align-items: center;
     gap: 0.4rem;
   }
 
-  #playerButtons:has(.btnRaise) .raiseLabel {
+  #playerButtons .raiseLabel {
     flex: 0 0 auto;
   }
 
-  #playerButtons:has(.btnRaise) .raiseSlider {
+  #playerButtons .raiseSlider {
     flex: 1 1 0;
     min-width: 0;
   }
@@ -1275,15 +1274,23 @@ p {
     margin-left: 0.1rem;   /* the portrait phone's overlap undoes here */
   }
 
+  /* the landscape keeps one line: the actions' column folds back to a
+     wrapping row and the component rides beside it, dropping below when
+     the row runs short */
   #playerButtons {
+    flex-wrap: wrap;
+    align-items: center;
+    height: auto;
+    gap: 0.35rem;
+  }
+
+  #playerButtons .actCol {
     display: flex;
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     width: auto;
-    flex: 1 1 auto;
-    height: auto;
     gap: 0.35rem;
   }
 
@@ -1297,9 +1304,10 @@ p {
   }
 
   /* the caption rides beside the track on the portrait phone's folded
-     grid — the landscape row undoes it back above, gap included (the
-     :has selector's specificity has to be matched to win) */
-  #playerButtons:has(.btnRaise) .sliderRow {
+     component (the two queries overlap on a landscape SE) — the landscape
+     undoes it back above, gap included; the query's own later position in
+     the file wins the plain selector's tie */
+  #playerButtons .sliderRow {
     flex-direction: column;
     align-items: stretch;
     gap: 0.1rem;
