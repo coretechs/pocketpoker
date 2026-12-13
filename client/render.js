@@ -14,11 +14,11 @@ const DOM = {
 	connLabel: document.getElementById("connLabel"),
 	tableInfo: document.getElementById("tableInfo"),
 	leave: document.getElementById("leave"),
+	away: document.getElementById("away"),
 	lobby: document.getElementById("lobby"),
 	lobbyList: document.getElementById("lobbyList"),
 	main: document.getElementById("main"),
 	player: document.getElementById("player"),
-	dealerButtons: document.getElementById("dealerButtons"),
 	gameCards: document.getElementById("gameCards"),
 	pot: document.getElementById("pot"),
 	playerBox: document.getElementById("playerBox"),
@@ -40,7 +40,7 @@ const KIND_CLASS = {
 };
 
 const seatEls = new Map(); // player id → row element refs
-let boardSig = "", handSig = "", handCards = "", logSig = "", chatSig = "", dealerSig = "", actionsSig = "", lobbySig = "";
+let boardSig = "", handSig = "", handCards = "", logSig = "", chatSig = "", statusSig = "", actionsSig = "", lobbySig = "";
 let lastPotTotal = null;
 
 function el (tag, cls, text) {
@@ -80,7 +80,6 @@ export function render () {
 	let s = STATE.snapshot;
 	renderHeader(s);
 	renderLobby();
-	renderDealer(s);
 	renderSeats(s);
 	renderBoard(s);
 	renderPot(s);
@@ -106,9 +105,11 @@ function renderHeader (s) {
 	DOM.main.hidden = !seated;
 	DOM.player.hidden = !seated;
 	DOM.chatRow.hidden = !seated;
-	// the table info rides the header's middle, and the way out rides right
-	// after it — one button for every view that has a table: your seat, the
-	// stood bench, and the watch alike. The lobby has nothing to leave.
+	// the table info rides the header's middle, and the seat controls ride
+	// right after it: the way out — one button for every view that has a
+	// table: your seat, the stood bench, and the watch alike (the lobby has
+	// nothing to leave) — and the sit-out toggle, which only a held seat
+	// carries
 	DOM.tableInfo.textContent = seated ? s.table + "  ·  blinds " + s.sb + "/" + s.bb : "";
 	// an escalating table's header carries its place in the schedule and the
 	// next level: a ticking countdown when minutes drive it (renderTimers
@@ -130,11 +131,24 @@ function renderHeader (s) {
 		DOM.tableInfo.append(more);
 	}
 	DOM.leave.hidden = !seated;
+	// the sit-out toggle rides the header beside the way out: your seat's
+	// state, not the table's — out of the rounds (the seat, the chips, and
+	// the session all stay; the next deal skips the seat) or back in.
+	// Mid-hand, the toggle out folds the live hand at once. The stood bench
+	// and the watch hold no seat, and the toggle goes with them.
+	let seat = s ? s.players.find(p => p.id === STATE.playerId) || null : null;
+	DOM.away.hidden = !seat;
+	if(seat) {
+		DOM.away.textContent = seat.away ? "Back in" : "Sit out";
+		DOM.away.title = seat.away
+			? "Rejoin the rounds — the next deal deals you cards"
+			: "Sit out the rounds — your seat and chips stay";
+		DOM.away.onclick = () => setAway(!seat.away);
+	}
 	// the identity arm in the player box is the fallback for the
 	// seated-without-a-seat views — stood and spectating — whose name carries
 	// the standing/spectating suffix; it stands down the moment you hold a seat
-	let mySeat = !!(s && s.players.some(p => p.id === STATE.playerId));
-	DOM.playerMeta.hidden = mySeat;
+	DOM.playerMeta.hidden = !!seat;
 	DOM.playerName.textContent = seated ?
 		STATE.playerName + (s.stood ? " (standing)" : s.spectator ? " (spectating)" : "") :
 		"";
@@ -229,64 +243,6 @@ function countdownSpan (endsAt, label) {
 	cd.setAttribute("role", "timer");
 	cd.setAttribute("aria-label", label);
 	return cd;
-}
-
-function renderDealer (s) {
-	let box = DOM.dealerButtons,
-		dealer = s && s.players.length ? s.players[s.button] : null,
-		mine = !!(dealer && dealer.id === STATE.playerId),
-		seat = s ? s.players.find(p => p.id === STATE.playerId) || null : null,
-		// the seats the start gate counts — the live ones: a sitting-out seat
-		// draws no hand, so the gate (and the dealer's control) waits with
-		// neither it nor the sitters behind it
-		live = s ? s.players.filter(p => !p.away) : [],
-		// the live seats the start waits for: held by the disconnect grace
-		down = s && s.status === "waiting" ? live.filter(p => !p.connected).map(p => p.name) : [],
-		sig = s ? [ s.status, s.players.length, dealer ? dealer.id : "", s.startsAt ? 1 : 0, down.join(","), seat ? (seat.away ? "out" : "in") : "" ].join(":") : "none";
-
-	if(sig === dealerSig) return;
-	dealerSig = sig;
-
-	box.innerHTML = "";
-	if(!s) return;
-
-	// the dealer's start waits with a held seat too — the gate is the
-	// gate, so no Start control the server would refuse by name; the hint
-	// below says what the table waits for
-	if(s.status === "waiting" && mine && live.length >= 2 && !down.length) {
-		// the dealer's only control: start now, or let the grace period run
-		let b = el("button", null, "Start hand");
-		b.onclick = () => start();
-		box.append(b);
-		if(s.startsAt) {
-			box.append(el("span", "hint", " auto-starts in "));
-			box.append(countdownSpan(s.startsAt, "Time until the hand starts"));
-		}
-	}
-	else if(s.status === "waiting") {
-		// a held seat names itself: the start waits for the reconnect
-		// (the grace holds the seat), not for a player
-		box.append(el("span", "hint", down.length
-			? "Waiting for " + listJoin(down) + " to reconnect…"
-			: "Waiting for players…"));
-		if(live.length >= 2 && s.startsAt) {
-			box.append(el("span", "hint", " auto-starts in "));
-			box.append(countdownSpan(s.startsAt, "Time until the hand starts"));
-		}
-	}
-
-	// the sit-out toggle rides the row's right end whatever the table is
-	// doing: your seat's state, not the table's — out of the rounds (the seat,
-	// the chips, and the session all stay; the next deal skips the seat) or
-	// back in. Mid-hand, the toggle out folds the live hand at once.
-	if(seat) {
-		let b = el("button", "btnQuiet btnAway", seat.away ? "Back in" : "Sit out");
-		b.title = seat.away
-			? "Rejoin the rounds — the next deal deals you cards"
-			: "Sit out the rounds — your seat and chips stay";
-		b.onclick = () => setAway(!seat.away);
-		box.append(b);
-	}
 }
 
 function renderActions (s) {
@@ -416,9 +372,9 @@ function renderActions (s) {
 }
 
 // the game status line, a centred line above the board cards on the felt:
-// what the table is doing while the action row has nothing to offer —
-// waiting, spectating, or whose turn it is. The hints stay exactly where
-// they were semantically: only when there are no controls. A stood
+// what the table is doing — the waiting table's status and the dealer's
+// start control, spectating, or whose turn it is. The hints stay exactly
+// where they were semantically: only when there are no controls. A stood
 // player's chips note stays with the Sit down control, not here.
 //
 // The line keeps its row on the felt empty when the controls speak, never
@@ -428,8 +384,63 @@ function renderActions (s) {
 function renderStatus (s) {
 	let legal = s && s.you && s.turn === STATE.playerId ? s.you.legal : null,
 		showable = !!(s && s.status === "showdown" && s.you && s.you.showable),
-		text = s && !s.stood && !legal && !showable ? hintFor(s) : "";
-	if(DOM.statusLine.textContent !== text) DOM.statusLine.textContent = text;
+		dealer = s && s.players.length ? s.players[s.button] : null,
+		mine = !!(dealer && dealer.id === STATE.playerId),
+		// the seats the start gate counts — the live ones: a sitting-out
+		// seat draws no hand, so the gate (and the dealer's control) waits
+		// with neither it nor the sitters behind it
+		live = s ? s.players.filter(p => !p.away) : [],
+		// the live seats the start waits for: held by the disconnect grace
+		down = s && s.status === "waiting" ? live.filter(p => !p.connected).map(p => p.name) : [],
+		sig = s ? [ s.status, s.turn || "", s.stood ? s.stood.chips + ":" + s.stood.canSit : "",
+			legal ? JSON.stringify(legal) : "", showable ? "show" : "", s.spectator ? "watch" : "",
+			mine ? "dealer" : "", s.startsAt ? s.startsAt : "", down.join(",") ].join(":") : "none";
+
+	if(sig === statusSig) return;
+	statusSig = sig;
+
+	let line = DOM.statusLine;
+	line.innerHTML = "";
+	if(!s) return;
+
+	// the line speaks only when the controls have nothing to say — a stood
+	// player's chips note stays with the Sit down control, the action row
+	// its own buttons, and the uncontested win its Show
+	let speaks = !s.stood && !legal && !showable;
+
+	// the watch's own state leads: a spectator's line reads the watch, not
+	// the table's status — waiting or running alike
+	if(speaks && s.spectator) {
+		line.textContent = "Spectating…";
+		return;
+	}
+
+	// the waiting table's status — and, for the dealer holding the gate, its
+	// one control: start now, or let the grace period run. The gate is the
+	// gate: the dealer's start waits with a held seat too, no Start control
+	// the server would refuse by name, and the hint says what the table
+	// waits for — the reconnect holding the seat, named, or the players.
+	if(speaks && s.status === "waiting") {
+		let autoStart = endsAt => {
+			line.append(el("span", null, " auto-starts in "));
+			line.append(countdownSpan(endsAt, "Time until the hand starts"));
+		};
+		if(mine && live.length >= 2 && !down.length) {
+			let b = el("button", "btnQuiet", "Start hand");
+			b.onclick = () => start();
+			line.append(b);
+			if(s.startsAt) autoStart(s.startsAt);
+		}
+		else {
+			line.append(document.createTextNode(down.length
+				? "Waiting for " + listJoin(down) + " to reconnect…"
+				: "Waiting for players…"));
+			if(live.length >= 2 && s.startsAt) autoStart(s.startsAt);
+		}
+		return;
+	}
+
+	line.textContent = speaks ? hintFor(s) : "";
 }
 
 function clampRaise (value, legal) {
@@ -449,8 +460,6 @@ function actionButton (text, fn, cls) {
 }
 
 function hintFor (s) {
-	if(s.spectator) return "Spectating…";
-	if(s.status === "waiting") return "Waiting…";
 	if(s.status === "showdown") return "Next hand soon…";
 	let actor = s.turn ? s.players.find(p => p.id === s.turn) : null;
 	return actor ? actor.name + " to act…" : "";

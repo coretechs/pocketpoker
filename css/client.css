@@ -98,10 +98,11 @@ p {
 }
 
 /* the sections: the connection lamp holds the left, the table info the
-   middle with the Leave button riding right after it (the one way out, up
-   with the first snapshot), and an empty arm mirrors the lamp's on the
-   right — the two share the slack equally, so the middle stays centred
-   whatever the sides weigh. The links ride the page's foot now. */
+   middle with the seat controls riding right after it (the Leave button,
+   the one way out, up with the first snapshot, and the Sit out toggle a
+   held seat carries), and an empty arm mirrors the lamp's on the right —
+   the two share the slack equally, so the middle stays centred whatever
+   the sides weigh. The links ride the page's foot now. */
 #header .row {
   gap: 0.5rem;
   align-items: center;
@@ -400,22 +401,6 @@ p {
 @keyframes cardFlip {
   from { transform: rotateY(90deg); }
   to { transform: rotateY(0deg); }
-}
-
-/* the dealer's controls: a wrapping row */
-#dealerButtons {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-  min-height: 3rem;
-}
-
-/* the sit-out toggle: your seat's state rides the row's right end, whatever
-   controls the table itself holds to its left — and alone on the row between
-   hands and mid-hand alike */
-#dealerButtons .btnAway {
-  margin-left: auto;
 }
 
 /* the action area beside the cards: two columns — the actions' column and,
@@ -890,17 +875,24 @@ p {
   padding-right: max(0.5rem, env(safe-area-inset-right));
 }
 
-/* the game status line — what the table is doing (waiting, spectating,
-   whose turn it is: the next action's text) — in the aside's quiet voice,
-   a centred line above the board cards on the felt. The line goes empty
-   when the action row has controls to show, but never leaves: it holds its
-   row's height so the felt (and everything below it) stands still as the
-   turn passes — no jump on every action. */
+/* the game status line — what the table is doing (the waiting table's
+   status and the dealer's start control, spectating, whose turn it is: the
+   next action's text) — in the aside's quiet voice, a centred line above
+   the board cards on the felt. The line goes empty when the action row has
+   controls to show, but never leaves: it holds its row's height so the felt
+   (and everything below it) stands still as the turn passes — no jump on
+   every action. */
 #statusLine {
   width: 100%;
   text-align: center;
   margin: 0.1rem 0;
   min-height: 1.2rem;   /* one quiet line of text, held empty between */
+}
+
+/* the dealer's start control rides the waiting line: the quiet tier's
+   chrome, with the line's own text breathing beside it */
+#statusLine button {
+  margin: 0 0.2rem;
 }
 
 /* the top row: the chat's input, alone on its level above the feeds, the
@@ -992,13 +984,6 @@ p {
   #gameCards {
     height: auto;
     min-height: min(160px, 24.7vw);
-  }
-
-  /* the dealer's reserved 3rem — a hand's worth of nothing mid-hand —
-     goes: the row collapses when empty and the band breathes with the
-     hand's state */
-  #dealerButtons {
-    min-height: 0;
   }
 
   /* the pot plaque keeps its own centred line under the board, a step
@@ -1349,11 +1334,6 @@ p {
 
   #gameCards img {
     width: min(90px, 10vh);
-  }
-
-  /* the dealer row reserves 3rem for a hand's worth of nothing mid-hand */
-  #dealerButtons {
-    min-height: 2.2rem;
   }
 
   /* the shorthand would squash the safe-area longhands above, so the

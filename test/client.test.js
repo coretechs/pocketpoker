@@ -275,31 +275,33 @@ test("header: the connection lamp, the table info, chat, and the leave", async (
 test("dealer: start button for the dealer, hints otherwise", async () => {
 	let h = await harness();
 	reset(h.S);
-	let box = h.$("dealerButtons");
+	let line = h.$("statusLine"), away = h.$("away");
 
-	// two seated, I hold the button: Start hand + auto-start countdown
+	// two seated, I hold the button: the status line carries Start hand +
+	// auto-start countdown
 	h.applyState(snap({
 		players: [ seat("you", "You"), seat("ada", "Ada") ],
 		button: 0, startsAt: Date.now() + 5000
 	}));
 	h.render();
-	let startBtn = [ ...box.querySelectorAll("button") ].find(b => b.textContent === "Start hand");
+	let startBtn = [ ...line.querySelectorAll("button") ].find(b => b.textContent === "Start hand");
 	assert.ok(startBtn, "the dealer gets a start control");
-	assert.ok(box.querySelector("[data-countdown]"), "auto-start countdown shown");
+	assert.ok(line.querySelector("[data-countdown]"), "auto-start countdown shown");
 	startBtn.click();
 	await settle();
 	assert.ok(fake.sent.some(e => e.msg === "start"));
 
 	// same table, someone else holds the button: just the hint — and the
-	// sit-out toggle, which rides the row for every seated player
+	// sit-out toggle, which rides the header for every seated player
 	h.applyState(snap({
 		players: [ seat("you", "You"), seat("ada", "Ada") ],
 		button: 1, startsAt: Date.now() + 5000
 	}));
 	h.render();
-	assert.deepEqual([ ...box.querySelectorAll("button") ].map(b => b.textContent), [ "Sit out" ]);
-	assert.match(box.textContent, /Waiting for players…/);
-	assert.ok(box.querySelector("[data-countdown]"));
+	assert.equal(away.hidden, false, "the header carries the toggle");
+	assert.equal(away.textContent, "Sit out");
+	assert.match(line.textContent, /Waiting for players…/);
+	assert.ok(line.querySelector("[data-countdown]"));
 
 	// a held-away seat: the countdown is dead and the hint names who the
 	// table waits for, not "players"
@@ -308,9 +310,8 @@ test("dealer: start button for the dealer, hints otherwise", async () => {
 		button: 1, startsAt: null
 	}));
 	h.render();
-	assert.deepEqual([ ...box.querySelectorAll("button") ].map(b => b.textContent), [ "Sit out" ]);
-	assert.match(box.textContent, /Waiting for Ada to reconnect…/);
-	assert.equal(box.querySelector("[data-countdown]"), null);
+	assert.match(line.textContent, /Waiting for Ada to reconnect…/);
+	assert.equal(line.querySelector("[data-countdown]"), null);
 
 	// the dealer with a held-away seat: the gate is the gate — no Start
 	// control the server would refuse by name, and the hint names the
@@ -320,39 +321,41 @@ test("dealer: start button for the dealer, hints otherwise", async () => {
 		button: 0, startsAt: null
 	}));
 	h.render();
-	assert.deepEqual([ ...box.querySelectorAll("button") ].map(b => b.textContent), [ "Sit out" ], "the dealer's start waits with the seat");
-	assert.match(box.textContent, /Waiting for Ada to reconnect…/);
+	assert.equal(line.querySelectorAll("button").length, 0, "the dealer's start waits with the seat");
+	assert.match(line.textContent, /Waiting for Ada to reconnect…/);
 
 	// alone at the table: no countdown yet
 	h.applyState(snap({ players: [ seat("you", "You") ], startsAt: Date.now() + 5000 }));
 	h.render();
-	assert.match(box.textContent, /Waiting for players…/);
-	assert.equal(box.querySelector("[data-countdown]"), null);
+	assert.match(line.textContent, /Waiting for players…/);
+	assert.equal(line.querySelector("[data-countdown]"), null);
 
-	// mid-hand: the table's controls stand down, the toggle stays
+	// mid-hand: the line's waiting status stands down, the toggle stays
 	h.applyState(snap({ status: "inhand", players: [ seat("you", "You"), seat("ada", "Ada") ] }));
 	h.render();
-	assert.deepEqual([ ...box.querySelectorAll("button") ].map(b => b.textContent), [ "Sit out" ]);
+	assert.equal(line.querySelectorAll("button").length, 0);
+	assert.equal(away.hidden, false, "the toggle rides whatever the table does");
 
-	// a spectator holds no seat: the row is theirs alone to leave empty
+	// a spectator holds no seat: no toggle, and the watch's hint on the line
 	h.applyState(snap({ spectator: true, players: [ seat("ada", "Ada"), seat("bo", "Bo") ] }));
 	h.render();
-	assert.equal(box.querySelectorAll("button").length, 0, "the watch takes no toggle");
+	assert.equal(away.hidden, true, "the watch takes no toggle");
+	assert.match(line.textContent, /Spectating…/);
 });
 
 test("sit out: the toggle flips and emits, the seat reads sitting out", async () => {
 	let h = await harness();
 	reset(h.S);
-	let box = h.$("dealerButtons");
-	let toggle = () => [ ...box.querySelectorAll("button") ].find(b => b.textContent === "Sit out" || b.textContent === "Back in");
+	let away = h.$("away");
 
 	h.applyState(snap({
 		button: 1,
 		players: [ seat("you", "You"), seat("ada", "Ada") ]
 	}));
 	h.render();
-	assert.ok(toggle(), "the seated player gets the toggle");
-	toggle().click();
+	assert.equal(away.hidden, false, "the seated player gets the toggle");
+	assert.equal(away.textContent, "Sit out");
+	away.click();
 	await settle();
 	let sent = fake.sent.find(e => e.msg === "away");
 	assert.ok(sent, "the click emits the away intent");
@@ -365,14 +368,14 @@ test("sit out: the toggle flips and emits, the seat reads sitting out", async ()
 		players: [ seat("you", "You", { away: true }), seat("ada", "Ada") ]
 	}));
 	h.render();
-	assert.equal(toggle().textContent, "Back in", "the toggle offers the way back");
+	assert.equal(away.textContent, "Back in", "the toggle offers the way back");
 	let rows = [ ...h.$("playerList").children ];
 	let you = rows[0];
 	assert.ok(you.className.includes("away"));
 	assert.equal(you.querySelector(".seatStatus").textContent, "sitting out");
 
 	// back in: the plain toggle again, and the intent mirrors
-	toggle().click();
+	away.click();
 	await settle();
 	let last = fake.sent[fake.sent.length - 1];
 	assert.equal(last.msg, "away");
@@ -556,9 +559,11 @@ test("actions: the status line carries the hints while it is not my turn", async
 	assert.equal(line.hidden, false);
 	assert.match(line.textContent, /Ada to act…/);
 
-	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
+	// the waiting table's hint rides the line too — the dealer's seat is
+	// Ada's here, so the line waits with the players, not a start control
+	h.applyState(snap({ button: 1, players: [ seat("you", "You"), seat("ada", "Ada") ] }));
 	h.render();
-	assert.match(line.textContent, /Waiting…/);
+	assert.match(line.textContent, /Waiting for players…/);
 
 	h.applyState(snap({ status: "showdown", players: [ seat("you", "You"), seat("ada", "Ada") ] }));
 	h.render();
@@ -612,11 +617,11 @@ test("stand: the sit-down button appears once the stack covers the big blind", a
 	});
 
 	// re-seated: the stand view goes away, the action row returns
-	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
+	h.applyState(snap({ button: 1, players: [ seat("you", "You"), seat("ada", "Ada") ] }));
 	h.render();
 	assert.equal(h.$("playerName").textContent, "You");
 	assert.equal(box.querySelectorAll("button").length, 0);
-	assert.match(h.$("statusLine").textContent, /Waiting…/);
+	assert.match(h.$("statusLine").textContent, /Waiting for players…/);
 });
 
 test("showdown: the winner's Show button replaces the action column", async () => {
@@ -1095,10 +1100,10 @@ test("chat: its own pane beside the game log, newest first, plain text", async (
 test("links: the page's foot carries the Admin and GitHub links, centred", async () => {
 	let h = await harness();
 
-	// the header holds no links any more — the lamp, the table info, and
-	// the leave
+	// the header holds no links any more — the lamp, the table info, the
+	// leave, and the sit-out toggle
 	let header = [ ...h.$("header").querySelector(".row").children ].map(e => e.id);
-	assert.deepEqual(header, [ "conn", "tableInfo", "leave" ]);
+	assert.deepEqual(header, [ "conn", "tableInfo", "leave", "away" ]);
 
 	// the foot's last row closes the page: the two links with a separator
 	// between them, the admin's and the repository's

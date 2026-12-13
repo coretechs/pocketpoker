@@ -1,9 +1,45 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-slider-side-of-the-cards move — 2026-12-13.)
+dealer-row dismantling — 2026-12-13.)
 
 ## Where things stand
+
+- **The dealer row is gone — the start control rides the status line, the
+  toggle the header (2026-12-13)**: `#main`'s first row was the dealer's
+  controls alone — the Start hand button and the waiting hints on its left,
+  the Sit out toggle pinned to its right — a 3rem band that sat above the
+  felt empty for the whole hand, and the felt's DOM began with a row of
+  nothing. It is dismantled: the dealer's Start control (with the auto-start
+  countdown) and the waiting status now ride the game status line above the
+  board cards, where the table's voice already lives, and the Sit out / Back
+  in toggle rides the header beside Leave — the seat's state, next to the
+  other seat control, out of the felt's way. In the client, `renderDealer`
+  is gone and `renderStatus` grew into the sig-guarded renderer it replaces:
+  the watch's "Spectating…" leads (the spectator's line reads the watch, not
+  the table's status), the waiting branch carries the dealer's gate (the
+  same live-seat and held-seat rules the row kept — no Start control the
+  server would refuse by name, the hint naming the reconnecting seat or the
+  players), and `hintFor` shrinks to the showdown note and the "…to act…"
+  line; `dealerSig` becomes `statusSig`, widened to cover the legal, stood,
+  and spectator states the line now renders. The header's `renderHeader`
+  owns the `#away` button (label, title, and the away intent as before, off
+  the seated seat alone). The felt's first row is the table itself. Tests
+  re-pinned one for one: the dealer test pins the Start control and the
+  countdown on the line and the toggle in the header, the sit-out test the
+  header toggle's flip and intent, the status-line and stand tests the
+  waiting hint's new shape ("Waiting for players…" where "Waiting…" was),
+  and the links test the header's fourth child. Probed against the live
+  server at 1280 and 390 (probe kept at
+  /tmp/opencode/ppyou/dealerrow-probe.js): the dealer area is gone from the
+  page, the header's children are conn/tableInfo/leave/away, the line
+  carries the Start button and its ticking countdown, the toggle flips and
+  the line falls to the waiting hint while sat out, and no overflow at
+  either width. One honest wrinkle: the line stretches to the control's
+  height (32px with the Start button, ≈19px for a plain hint), so the felt
+  moves a dozen pixels across the waiting→inhand boundary — within a hand
+  it still holds still, and the phone already moved there. 206 tests, lint
+  clean.
 
 - **The raise component rides the cards' row on the phone (2026-12-13)**:
   on the phone's folded layout the chip slider and its buttons — the whole
