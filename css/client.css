@@ -420,7 +420,9 @@ p {
 
 /* the action area beside the cards: two columns — the actions' column and,
    when there is one, the raise component — stretching to the row's end, as
-   tall as the cards */
+   tall as the cards. The area wears its own type: every control in it —
+   the action buttons, the pot presets, the slider's caption — inherits one
+   size, 25% above the body's, so the pair beside the track stays level */
 #playerButtons {
   display: flex;
   flex-direction: row;
@@ -428,6 +430,7 @@ p {
   gap: 0.8rem;
   flex: 1 1 auto;
   height: 228px;
+  font-size: 1.25rem;
 }
 
 /* the actions' column: Check *or* Call, Raise, Fold — one card wide as
@@ -575,11 +578,12 @@ p {
 }
 
 /* The Raise button's ALL IN face: render.js adds this class once the slider
-   rides the top of the range. The shove announces itself — larger type, and
-   the gold flares and breathes on a pulse, a brighter and tighter cousin of
-   the acting seat's turnPulse. */
+   rides the top of the range. The shove announces itself — larger type
+   (the area's own 1.25rem face carried to 1.3×, as ever), and the gold
+   flares and breathes on a pulse, a brighter and tighter cousin of the
+   acting seat's turnPulse. */
 #playerButtons button.btnRaise.raiseAllin {
-  font-size: 1.3rem;
+  font-size: 1.625rem;
   animation: raiseAllinPulse 1.4s ease-in-out infinite;
 }
 
@@ -1196,12 +1200,12 @@ p {
   }
 
   /* the cells run ≈97px at 320 — a "Call 1234" at the full size would
-     wrap and grow its row, so the grid's buttons step down a touch and
-     hold one line; the slider's caption steps with them, matching the
-     buttons it rides beside */
+     wrap and grow its row, so the grid's buttons (and the caption riding
+     beside the track) step down from the area's 1.25rem face, carrying the
+     old step's proportion, and hold one line */
   #playerButtons button,
   #playerButtons .raiseLabel {
-    font-size: 0.9rem;
+    font-size: 1.125rem;
     white-space: nowrap;
   }
 
