@@ -120,10 +120,10 @@ Design rules:
   semantics; short all-ins don't reopen the action.
 - Exact side pots from commitment totals; folded money is dead and joins the
   pot below; odd chips go to the first winner left of the button.
-- At a real showdown any live player may **muck** or **show**: the `muck`
-  intent hides a hand from the reveal (the mucker's own view keeps it) or
-  puts it back, until the next hand begins — the payouts are settled
-  regardless. An uncontested win has no reveal to muck.
+- At a contested showdown every live hand is revealed to the table. An
+  uncontested win (everyone else folded) reveals nobody: the winner gets a
+  **Show** button — the `show` intent puts their hand up for the table,
+  once, until the next hand begins. The payouts are settled regardless.
 - Room lifecycle: `waiting → inhand → showdown → waiting`. The dealer starts
   hands, or the table auto-starts (`startMs`); each turn has an action timer
   (`turnMs`, timeout checks if it can, else folds); results hold for
@@ -154,7 +154,7 @@ the socket.io ack.
 | `leave`   | `{}`                             | stands the player and records their cash-out stack; mid-hand wagers become dead money |
 | `start`   | `{}`                             | dealer-only; starts the hand now |
 | `action`  | `{ type, to? }`                  | `type`: fold/check/call/raise/allin; `to`: raise target (total wager) |
-| `muck`    | `{ muck }`                       | the showdown's choice: `true` mucks your hand out of the reveal, `false` shows it again; a live player at a real showdown only |
+| `show`    | `{}`                             | the uncontested win's reveal: the winner puts their hand up for the table, once; the winner of an uncontested hand only |
 | `chat`    | `{ text }`                       | logged line, broadcast to the table |
 
 ### server → client
@@ -163,7 +163,7 @@ the socket.io ack.
 |----------|---------|-------|
 | `hello`  | `{ version }` | this boot's version (the package's plus the boot's stamp), pushed on every (re)connection; a client whose page first connected to a different version reloads itself, so a restarted server's CSS/JS changes reach open tabs |
 | `tables` | `[ { name, players, max, status, sb, bb, escalation } ]` | the lobby registry: every table on offer (`max` is the seat cap, 9; `escalation` the table's schedule view, or `null`); broadcast on connect-time requests and whenever players join or leave tables |
-| `state`  | `{ v, table, status, round, stage, sb, bb, escalation, button, dealer, spectator, stood, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null only for the viewer and at showdown, and `players[].mucked` flags a hand mucked out of the reveal; `you.legal` only for the actor, `you.muckable` for a live player at a real showdown; a spectator (`spectator: true`, `you: null`) gets no hole cards at all; a stood player's snapshot carries `stood: { chips, canSit }` — the sit-down view |
+| `state`  | `{ v, table, status, round, stage, sb, bb, escalation, button, dealer, spectator, stood, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null for the viewer, at a contested showdown, and at an uncontested win once the winner shows; `you.legal` only for the actor, `you.showable` for an uncontested win's winner before they show; a spectator (`spectator: true`, `you: null`) gets no hole cards at all; a stood player's snapshot carries `stood: { chips, canSit }` — the sit-down view |
 | `event`  | `{ at, text, kind }`             | log line: `join`, `leave`, `hand`, `street`, `action`, `result`, `chat` |
 | `error`  | `{ code, message }`              | also pushed on async failures (out-of-turn emits, being replaced) |
 

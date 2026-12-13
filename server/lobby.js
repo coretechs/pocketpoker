@@ -84,7 +84,7 @@ class TableRoom {
 		this.turnTimer = null;
 		this.resultTimer = null;
 		this.stood = [];          // players stood for busting, newest last
-		this.mucked = new Set();  // player ids that mucked the current showdown's reveal
+		this.shown = new Set();   // player ids that showed their hand at an uncontested showdown
 	}
 
 	get options () {
@@ -202,12 +202,12 @@ class TableRoom {
 			// …unless the seatless viewer is a stood player holding a session
 			// here: their snapshot carries the sit-down view instead
 			stood = !viewer && this.isStanding(viewerId) ? this.stoodView(viewerId) : null,
-			// the showdown reveal is real only when hands were actually
-			// compared: an uncontested win shows nobody the winner's cards
-			reveal = this.status === "showdown" && !this.table.byFold,
-			// a mucked hand is out of the reveal — the table sees nothing of it,
-			// while the mucker's own view (you.hand) still carries their cards
-			mucked = pid => this.mucked.has(pid),
+			// the showdown's reveal: a contested hand shows every live hand to
+			// the table, while an uncontested win shows nobody until its winner
+			// shows — the shown set carries that one hand until the next deal
+			showdown = this.status === "showdown",
+			contested = showdown && !this.table.byFold,
+			shown = pid => this.shown.has(pid),
 			betting = t.betting,
 			turnId = null,
 			legal = null;
@@ -248,14 +248,11 @@ class TableRoom {
 				folded: p.folded,
 				allIn: p.allIn,
 				connected: this.isConnected(p.id),
-				// the muck flag rides the reveal: it is only meaningful at a
-				// real showdown, and only while the hand is out of the reveal
-				mucked: reveal && mucked(p.id),
-				// hole cards: the owner always sees them; everyone at a real
-				// showdown does — a spectator never, an uncontested win
-				// reveals nobody but the winner (their own you.hand below),
-				// and a mucked hand reveals nobody at all
-				hand: !spectator && (p.id === viewerId || (reveal && !mucked(p.id))) ? drawableHand(p) : null
+				// hole cards: the owner always sees them; everyone at a
+				// contested showdown does — a spectator never, and an
+				// uncontested win reveals nobody but the winner until they
+				// show (their own you.hand below)
+				hand: !spectator && (p.id === viewerId || (showdown && (contested || shown(p.id)))) ? drawableHand(p) : null
 			})),
 			turn: turnId,
 			turnEndsAt: this.turnEndsAt,
@@ -266,9 +263,9 @@ class TableRoom {
 				seat: this.seatOf(viewer.id),
 				hand: drawableHand(viewer),
 				legal: legal,
-				// the muck/show choice: a real showdown and a live hand in it —
-				// the client offers the buttons off this alone
-				muckable: reveal && !viewer.folded && drawableHand(viewer) !== null
+				// the show button: an uncontested win's winner, before they
+				// show — the client offers the button off this alone
+				showable: showdown && this.table.byFold && !viewer.folded && drawableHand(viewer) !== null && !shown(viewer.id)
 			} : null
 		};
 	}
@@ -370,7 +367,7 @@ class TableRoom {
 		}
 
 		this.lastResult = null;
-		this.mucked.clear();
+		this.shown.clear();
 
 		// the schedule's level for this hand: rounds count hands, minutes
 		// count wall clock since the room was created. The rise lands here —
@@ -547,19 +544,19 @@ class TableRoom {
 		return { ok: true };
 	}
 
-	// the showdown's muck/show choice: a live player may hide their hand from
-	// the reveal (muck) or put it back (show) until the next hand begins. The
-	// payouts are settled regardless — this decides only what the table sees.
-	setMuck (playerId, muck) {
-		if(this.status !== "showdown") return err("no-hand", "there is no hand to muck or show");
+	// the uncontested win's show: the winner may put their hand up for the
+	// table to see, once, until the next hand begins. A contested showdown
+	// already reveals every live hand — there is nothing to show. The payout
+	// is settled regardless; this decides only what the table sees.
+	setShow (playerId) {
+		if(this.status !== "showdown") return err("no-hand", "there is no hand to show");
 
 		let p = this.table.getPlayer(playerId);
-		if(!p || this.table.byFold || p.folded || !drawableHand(p)) return err("rejected", "you hold no live hand at a showdown");
+		if(!p || !this.table.byFold || p.folded || !drawableHand(p)) return err("rejected", "you hold no uncontested win to show");
+		if(this.shown.has(playerId)) return err("rejected", "your hand is already shown");
 
-		if(muck) this.mucked.add(playerId);
-		else this.mucked.delete(playerId);
-
-		this.logLine(p.name + (muck ? " mucks" : " shows"), "action");
+		this.shown.add(playerId);
+		this.logLine(p.name + " shows", "action");
 		this.sync();
 		return { ok: true };
 	}

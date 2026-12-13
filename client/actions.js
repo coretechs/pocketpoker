@@ -110,9 +110,9 @@ export function act (type, to) {
 	return intent("action", to === undefined ? { type: type } : { type: type, to: to });
 }
 
-// the showdown's choice: true mucks the hand out of the reveal, false shows it
-export function muck (muck) {
-	return intent("muck", { muck: muck });
+// the uncontested win's show: the winner puts their hand up for the table
+export function show () {
+	return intent("show", {});
 }
 
 export function chat (text) {

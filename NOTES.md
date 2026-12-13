@@ -1,9 +1,32 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the raise component fills its unit too — 2026-12-13.)
+the winner's Show replaced the showdown's muck/show choice — 2026-12-13.)
 
 ## Where things stand
+
+- **The winner's Show replaces the muck/show choice (2026-12-13)**: the
+  muck button made no sense — all the table ever needed was the win's
+  Show. The whole choice goes: the `muck` intent, `you.muckable`,
+  `players[].mucked`, and the "mucked" seat flag with it. What stands in
+  its place is narrower: a contested showdown keeps auto-revealing every
+  live hand with no button, and an uncontested win (everyone else
+  folded) — the one case that revealed nobody — now hands the winner a
+  lone green **Show** button. The server's `setShow` takes the winner's
+  show once (`you.showable` gates the button: showdown, `byFold`, a live
+  hand, not yet shown), logs "Ann shows", and reveals the winner's hand
+  to the table through the room's `shown` set, which `beginHand` clears
+  with the next hand; refusals are `no-hand` (wrong phase) and `rejected`
+  (the folder, the contested reveal, the second show). The client's
+  toggle collapses to the lone btnShow off `you.showable` alone, the
+  status line stands down for it as before. Pinned by the fold test (the
+  winner's show, the folder's refusal, the button stepping aside), a
+  lobby room test (the contested showdown's silent reveal and its
+  refusals, the shown set's reset), a protocol test (the intent over
+  real sockets — the waiting gate, the fold-driven uncontested win, the
+  reveal landing in the folder's view, the once-only refusal), and a
+  client test (the button, its intent, the plain hint without the flag).
+  189 tests, lint clean.
 
 - **The raise component fills its unit too (2026-12-13)**: the right
   column takes the actions' column's treatment — the slider row, the

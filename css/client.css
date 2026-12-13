@@ -437,8 +437,8 @@ p {
 }
 
 /* the fill itself: the buttons share the column's height evenly — a lone
-   button (Sit down, the muck/show choice, the short-shove All in) takes
-   the whole of it */
+   button (Sit down, the win's Show, the short-shove All in) takes the
+   whole of it */
 .actCol > button {
   flex: 1 1 0;
 }
@@ -506,9 +506,9 @@ p {
 
 /* The action buttons carry a class per role — render.js's actionButton()
    names them (btnFold, btnCall, btnCheck, btnPreset, btnRaise, btnAllin,
-   sitDown, btnMuck, btnShow) — so the colours below never guess a button's
-   place: the actions' column stacks as Check *or* Call, Raise, Fold (the
-   lone All in short of a raise range; the lone Muck/Show at a showdown),
+   sitDown, btnShow) — so the colours below never guess a button's place:
+   the actions' column stacks as Check *or* Call, Raise, Fold (the lone
+   All in short of a raise range; the lone Show at an uncontested win),
    and the component holds the presets and All in. They wear the header's
    plain button chrome — Join Table and friends — each in its flat role
    colour. */
@@ -545,7 +545,7 @@ p {
 }
 
 /* Check: green — nothing committed to call; shares its face with Sit down
-   and Show (the showdown's reveal-the-hand button) */
+   and Show (the uncontested win's reveal-the-hand button) */
 .btnCheck, .sitDown, .btnShow {
   color: var(--green-text);
   background-color: #33993c;
@@ -600,9 +600,8 @@ p {
   }
 }
 
-/* All in: dark — shares its face with Muck (the showdown's hide-the-hand
-   button) */
-.btnAllin, .btnMuck {
+/* All in: dark */
+.btnAllin {
   color: #f0f0f0;
   background-color: #303030;
 }
@@ -1130,7 +1129,7 @@ p {
   /* the action area folds for the phone: the actions' column becomes one
      row of thirds — Check/Call, Raise, and Fold — and the raise component
      takes the full-width row beneath, as ever. A lone control (the Sit down
-     button, the muck/show choice, the chips note) spans the row alone.
+     button, the win's Show, the chips note) spans the row alone.
      Every cell keeps its 2.75rem tap height; at 320 the columns run ≈97px. */
   #playerButtons {
     flex-direction: column;

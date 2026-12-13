@@ -527,51 +527,35 @@ test("stand: the sit-down button appears once the stack covers the big blind", a
 	assert.match(h.$("statusLine").textContent, /Waiting…/);
 });
 
-test("showdown: the muck/show buttons replace the action column", async () => {
+test("showdown: the winner's Show button replaces the action column", async () => {
 	let h = await harness();
 	reset(h.S);
 	let box = h.$("playerButtons"), line = h.$("statusLine");
 
-	// a live player at a showdown is offered the Muck — the status line
+	// the uncontested win's winner is offered the Show — the status line
 	// stands down for the control the way it does for the action row
 	h.applyState(snap({
 		status: "showdown",
-		players: [ seat("you", "You", { hand: [ "As", "Kh" ] }), seat("ada", "Ada") ],
-		you: { seat: 0, hand: [ "As", "Kh" ], legal: null, muckable: true }
+		players: [ seat("you", "You", { hand: [ "As", "Kh" ] }), seat("ada", "Ada", { folded: true }) ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: null, showable: true }
 	}));
 	h.render();
 	let buttons = [ ...box.querySelectorAll("button") ];
 	assert.equal(buttons.length, 1);
-	assert.equal(buttons[0].textContent, "Muck");
-	assert.ok(buttons[0].className.includes("btnMuck"));
-	assert.equal(line.hidden, true, "the status line stands down for the controls");
-
-	// the muck intent goes out…
-	buttons[0].click();
-	await settle();
-	assert.deepEqual(fake.sent[fake.sent.length - 1], { msg: "muck", payload: { muck: true } });
-
-	// …and the mucked seat flips to Show, its seat box flagging the muck
-	h.applyState(snap({
-		status: "showdown",
-		players: [ seat("you", "You", { hand: [ "As", "Kh" ], mucked: true }), seat("ada", "Ada") ],
-		you: { seat: 0, hand: [ "As", "Kh" ], legal: null, muckable: true }
-	}));
-	h.render();
-	buttons = [ ...box.querySelectorAll("button") ];
 	assert.equal(buttons[0].textContent, "Show");
 	assert.ok(buttons[0].className.includes("btnShow"));
-	assert.equal(h.$("playerList").children[0].querySelector(".seatStatus").textContent, "mucked");
+	assert.equal(line.hidden, true, "the status line stands down for the controls");
 
+	// the show intent goes out…
 	buttons[0].click();
 	await settle();
-	assert.deepEqual(fake.sent[fake.sent.length - 1], { msg: "muck", payload: { muck: false } });
+	assert.deepEqual(fake.sent[fake.sent.length - 1], { msg: "show", payload: {} });
 
-	// no choice without the flag: the plain showdown hint returns
+	// no button without the flag: the plain showdown hint returns
 	h.applyState(snap({
 		status: "showdown",
 		players: [ seat("you", "You"), seat("ada", "Ada") ],
-		you: { seat: 0, hand: null, legal: null, muckable: false }
+		you: { seat: 0, hand: null, legal: null, showable: false }
 	}));
 	h.render();
 	assert.equal(box.querySelectorAll("button").length, 0);

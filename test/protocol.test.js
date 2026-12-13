@@ -230,44 +230,46 @@ test("start: dealer-only, then a full hand plays out to the next round", async t
 	assert.equal(s.button, 1);
 });
 
-test("muck: showdown players hide or reveal their hands", async t => {
+test("show: the uncontested winner puts their hand up for the table", async t => {
 	let srv = await boot({ startMs: 5000, turnMs: 5000, resultMs: 3000 });
 	let [p0, p1] = await joinAll(srv, 2);
 	t.after(() => shutdown(srv, [p0, p1]));
 
-	// the choice is shut while the hand is live
-	let ack = await p0.emit("muck", { muck: true });
+	// the button is shut while the table waits
+	let ack = await p0.emit("show", {});
 	assert.equal(ack.ok, false);
 	assert.equal(ack.code, "no-hand");
 
-	// a bad payload fails validation
-	ack = await p0.emit("muck", {});
-	assert.equal(ack.ok, false);
-	assert.equal(ack.code, "bad-payload");
-
-	// all-call/check drives a real showdown to the reveal
+	// p0 raises, p1 folds: an uncontested win — the reveal stays shut, but
+	// the winner may show
 	ack = await p0.emit("start", {});
 	assert.equal(ack.ok, true);
-	await p0.until(x => x.status === "inhand", "hand starts");
-	await driveToHandOver([p0, p1]);
-
-	let s = await p0.until(x => x.status === "showdown", "showdown reached");
-	assert.equal(s.you.muckable, true, "a live player may choose");
-	assert.ok(s.players.find(p => p.id !== "p0").hand, "the reveal is the default");
-
-	// the muck hides the hand from the table — the mucker keeps their own view
-	ack = await p0.emit("muck", { muck: true });
-	assert.equal(ack.ok, true, "muck acked: " + JSON.stringify(ack));
-	let other = await p1.until(x => x.players.find(p => p.id === "p0").hand === null, "the muck lands");
-	assert.equal(other.players.find(p => p.id === "p0").mucked, true, "the muck flag rides the snapshot");
-	assert.equal(p0.latest().you.hand.length, 2, "the mucker still sees their own hand");
-	assert.ok(p1.events.some(e => e.kind === "action" && /Player0 mucks/.test(e.text)), "the muck is logged");
-
-	// …and the show puts it back
-	ack = await p0.emit("muck", { muck: false });
+	let s = await p0.until(x => x.status === "inhand" && x.turn === "p0", "hand starts");
+	ack = await p0.emit("action", { type: "raise", to: s.you.legal.raiseTo });
 	assert.equal(ack.ok, true);
-	await p1.until(x => x.players.find(p => p.id === "p0").hand !== null, "the reveal returns");
-	assert.ok(p1.events.some(e => /Player0 shows/.test(e.text)), "the show is logged");
+	await p1.until(x => x.status === "inhand" && x.turn === "p1", "p1 to act");
+	ack = await p1.emit("action", { type: "fold" });
+	assert.equal(ack.ok, true);
+
+	s = await p0.until(x => x.status === "showdown", "showdown reached");
+	assert.equal(s.you.showable, true, "the winner may show");
+	assert.equal(s.you.hand.length, 2, "the winner still sees their own hand");
+
+	// the folder holds no won hand
+	ack = await p1.emit("show", {});
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "rejected");
+
+	// the show puts the winner's hand up for the table — once
+	ack = await p0.emit("show", {});
+	assert.equal(ack.ok, true, "show acked: " + JSON.stringify(ack));
+	let other = await p1.until(x => x.players.find(p => p.id === "p0").hand !== null, "the show lands");
+	assert.equal(other.players.find(p => p.id === "p0").hand.length, 2, "the winner's hand rides the folder's view");
+	assert.ok(p1.events.some(e => e.kind === "action" && /Player0 shows/.test(e.text)), "the show is logged");
+
+	ack = await p0.emit("show", {});
+	assert.equal(ack.ok, false, "the hand shows once");
+	assert.equal(ack.code, "rejected");
 });
 
 test("blinds: server options flow through to the room and the hand", async t => {
