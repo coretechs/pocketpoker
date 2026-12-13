@@ -403,15 +403,23 @@ p {
 }
 
 /* the actions' column: Check *or* Call, Raise, Fold — one card wide as
-   ever, the buttons stacked and centred in the area's height */
+   ever, the buttons filling it whole: each takes its share of the
+   column's height and its full width, the stack running the area top
+   to bottom */
 .actCol {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  justify-content: center;
   gap: 0.25rem;
   flex: 0 0 auto;
   width: 156px;   /* one card's width */
+}
+
+/* the fill itself: the buttons share the column's height evenly — a lone
+   button (Sit down, the muck/show choice, the short-shove All in) takes
+   the whole of it */
+.actCol > button {
+  flex: 1 1 0;
 }
 
 /* a row inside the column: the preset trio shares one; the slider's caption
@@ -1294,6 +1302,12 @@ p {
     justify-content: center;
     width: auto;
     gap: 0.35rem;
+  }
+
+  /* the buttons' filling share is the vertical column's — folded to a
+     wrapping row they keep their content size, the row centred as ever */
+  #playerButtons .actCol > button {
+    flex: 0 0 auto;
   }
 
   #playerButtons .btnRow {

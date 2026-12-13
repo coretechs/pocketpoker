@@ -1,10 +1,24 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-every button wears the Leave's corners — 2026-12-13.)
+the actions' column fills its container — 2026-12-13.)
 
 ## Where things stand
 
+- **The actions' column fills its container (2026-12-13)**: the Check
+  *or* Call, Raise, and Fold buttons were content-sized (32px each, the
+  stack centred in the column's 228px) — they take the container whole
+  now: `.actCol > button` wears `flex: 1 1 0`, so each button runs the
+  column's full 156px width and takes an even share of its height
+  (73.33px each, the stack flush top to bottom), and a lone button (the
+  sit-down control, the muck/show choice, the short-shove All in) takes
+  the whole of it. The fill is the vertical column's: the landscape
+  query, which folds the column to a wrapping row, undoes it back to
+  content-sized buttons, and the phone's grid ignores flex on its items
+  — the thirds row keeps its 44px taps. CSS only, no test churn: probed
+  against the live server on the actor's turn — 156×73.33 buttons flush
+  top to bottom at 1280, the thirds row and the landscape row unchanged,
+  overflow clean at all three. 192 tests, lint clean.
 - **Every button wears the Leave's corners (2026-12-13)**: the quiet
   tier's 4px radius moves onto the base `button` rule in `base.css`, so
   every button in the app — the lobby's Join and Spec, the dealer's Start
