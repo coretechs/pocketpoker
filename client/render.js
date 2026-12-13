@@ -368,9 +368,8 @@ function hintFor (s) {
 function renderSeats (s) {
 	let box = DOM.playerList;
 
-	// the seat list stands in the player box beside the cards and the
-	// controls: hidden entirely while there is no table, up with the
-	// first snapshot
+	// the seat quadrant stands on its own above the chat: hidden entirely
+	// while there is no table, up with the first snapshot
 	box.hidden = !s;
 
 	// the grid's column scheme follows the table's size: client.css picks

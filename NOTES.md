@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-seat list moves into the player box — 2026-12-13.)
+showdown's muck/show choice — 2026-12-13.)
 
 ## Where things stand
 
@@ -446,23 +446,6 @@ seat list moves into the player box — 2026-12-13.)
   (the intent over real sockets, both views, the log lines, the payload
   validation), and a client test (the button, its intents, the seat flag,
   the plain hint without the flag). 176 tests, lint clean.
-- **The seat list moves into the player box (2026-12-13)**: the quadrant
-  section retires. `#playerList` becomes the third child of `#playerBox` —
-  the hole cards, the action column, and the seat list in one wrapped row —
-  and `#playerBox` takes the entire row (`flex: 1 1 auto`). The list stands
-  to the right of the actions off a `flex: 1 1 16rem` basis and wraps
-  beneath the cards and the action grid when the row is too tight to hold
-  it beside them — which is the phone's shape anyway (the phone query's
-  "list beside the cards" comment was stale from the two-homes era; it
-  follows the DOM's real order now, and `#playerList` leaves the query's
-  margin list with its section margin). The `data-n` grid scheme, the
-  phone restack, the landscape compaction, the winner's floating title,
-  and the hidden-while-unseated toggle all ride unchanged; gotcha 11 is
-  rewritten around the one home. Probed against the live server: at 1280
-  mid-hand the box measures the full row (cards 7–326, the actions to
-  495, the list from 507, no overflow), at 390 the list wraps beneath the
-  action grid inside the box, and the three-player grid keeps its shape.
-  The structure tests pin the new home. 176 tests, lint clean.
 
 ## Gotchas worth remembering
 
@@ -527,18 +510,16 @@ These cost debugging time; don't "simplify" them away:
     (`nextHand` after `resultMs`, which sets `waiting` first). The protocol
     test waits on `x.stood`, so keep the push in `Lobby.stand` and don't
     expect the view on the first frame.
-11. **The seat list lives in the player box**: `#playerList` is the third
-    child of `#playerBox` — the hole cards, the action column, and the
-    list — one home on every layout, with the box itself taking the entire
-    row (`flex: 1 1 auto`). Don't reintroduce `matchMedia` moving it, and
-    don't lift it back out to a body-level section: the quadrant era's
-    shape is gone for good, and its `data-n` grid scheme, the phone
-    restack, and the landscape compaction all hang off the one home. Two
-    hooks live outside the CSS: `renderSeats` toggles the list's `hidden`
-    while there is no snapshot (the HTML ships it hidden), and `.seat`
-    carries `position: relative` — the winner's floating title anchors to
-    its box only through that (the phone query folds the title to a static
-    banner, which wants no anchor).
+11. **The seat quadrant is a body-level section, not the felt's**: the ring
+    era's absolute `#playerList` footprint is long gone, and with it the
+    two-homes reparent — the list is a three-column grid section between
+    `#player` and `#footer` in the HTML, one home on every layout. Don't
+    reintroduce `matchMedia` moving it, and don't parent it back under
+    `#main`. Two hooks live outside the CSS: `renderSeats` toggles the
+    section's `hidden` while there is no snapshot (the HTML ships it
+    hidden), and `.seat` carries `position: relative` — the winner's
+    floating title anchors to its box only through that (the phone query
+    folds the title to a static banner, which wants no anchor).
 12. **`appendChild` of a connected node restarts its CSS animation**: the
     ring's order pass used to re-append every seat row on every render, so
     any unrelated `notify()` — the peek toggle from clicking the big cards,

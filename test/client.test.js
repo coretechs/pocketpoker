@@ -764,9 +764,9 @@ test("cards: opponent backs, showdown reveals, board, pot, own hand peek", async
 	}));
 	h.render();
 
-	// the box lays its halves side by side: cards hold the left, the
-	// options flow to their right, and the seat list rides along
-	assert.deepEqual([ ...h.$("playerBox").children ].map(e => e.id), [ "playerCards", "playerButtons", "playerList" ]);
+	// the box lays its two halves side by side: cards hold the left, the
+	// options flow to their right in the same box
+	assert.deepEqual([ ...h.$("playerBox").children ].map(e => e.id), [ "playerCards", "playerButtons" ]);
 
 	// board + pot
 	assert.equal(h.$("gameCards").querySelectorAll("img").length, 3);
@@ -812,24 +812,22 @@ test("cards: opponent backs, showdown reveals, board, pot, own hand peek", async
 	assert.equal(h.$("pot").hidden, true);
 });
 
-test("seat list: it lives in the player box beside the cards and the actions, hidden until seated", async () => {
+test("seat quadrant: its own section above the chat, hidden until seated", async () => {
 	let h = await harness();
 	reset(h.S);
 	h.initDom();
 	h.render();
 
-	// the player box takes the whole row: the hole cards, the action
-	// column, and the seat list — the list's one home, to the right of
-	// the actions on every layout
+	// the player box holds just the hole cards and the action column — the
+	// list no longer shares its row
 	assert.deepEqual([ ...h.$("playerBox").children ].map(e => e.id),
-		[ "playerCards", "playerButtons", "playerList" ]);
-	assert.ok(h.$("playerBox").contains(h.$("playerList")), "the list rides inside the box");
+		[ "playerCards", "playerButtons" ]);
 
-	// the box's section still stands between the felt and the chat's
-	// footer, and the list is no longer a body-level section of its own
+	// the list stands on its own between the player box and the chat's
+	// footer, one home on every layout
 	let body = [ ...h.dom.window.document.body.children ].map(e => e.id);
-	assert.ok(body.indexOf("player") < body.indexOf("footer"), "the box above the chat");
-	assert.ok(!body.includes("playerList"), "the list has no second home");
+	assert.ok(body.indexOf("player") < body.indexOf("playerList"), "below the playing cards");
+	assert.ok(body.indexOf("playerList") < body.indexOf("footer"), "above the chat");
 
 	// hidden while there is no table, up with the first snapshot — a full
 	// nine fills its nine boxes
@@ -849,7 +847,7 @@ test("seat list: it lives in the player box beside the cards and the actions, hi
 	h.$("leave").click();
 	await settle();
 	h.render();
-	assert.equal(h.$("playerList").hidden, true, "back to the lobby, the list stands down");
+	assert.equal(h.$("playerList").hidden, true, "back to the lobby, the quadrant stands down");
 	assert.equal(h.$("playerList").dataset.n, "", "the stale count goes with it");
 });
 
