@@ -81,7 +81,11 @@ function wire (io, lobby, sessions, options) {
 			}
 			else if(!room.joinPlayer(playerId, name)) return fail(socket, ack, "name-taken", "another player already sits under that name");
 
-			let oldSocket = existing && existing.socketId && existing.socketId !== socket.id ? existing.socketId : null;
+			// the log line below reads the session's old type, so it has to be
+			// captured before the bind overwrites it: a player flipping to
+			// spectate is a fresh watch, not a reconnect
+			let wasSpectator = existing && existing.type === "spectator",
+				oldSocket = existing && existing.socketId && existing.socketId !== socket.id ? existing.socketId : null;
 			sessions.bind(playerId, name, socket.id, tableName, spectator ? "spectator" : "player");
 			socket.join(room.roomName());
 
@@ -99,7 +103,7 @@ function wire (io, lobby, sessions, options) {
 
 			room.logLine(
 				spectator
-					? name + (existing && existing.type === "spectator" ? " reconnects" : " joins to watch")
+					? name + (wasSpectator ? " reconnects" : " joins to watch")
 					: name + (reconnecting ? " reconnects" : " joins") + (wasSeated ? "" : " and takes a seat"),
 				"join");
 			room.sync();
@@ -183,7 +187,15 @@ function wire (io, lobby, sessions, options) {
 
 			sessions.disconnect(s);
 			let room = lobby.get(s.tableName);
-			if(!room) return;
+			if(!room) {
+				// a dangling table name — the room went away under the socket
+				// (the admin stand of the last seated player, or any future
+				// path): there is no seat to grace, and the session would sit
+				// in the registry forever, so it goes now
+				sessions.delete(s.id);
+				lobby.broadcastTables();
+				return;
+			}
 
 			room.sync(); // show the seat as disconnected
 

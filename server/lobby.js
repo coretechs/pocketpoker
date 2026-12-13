@@ -559,6 +559,14 @@ class TableRoom {
 		}
 		else if(this.table.handOver && inHand) this.onHandOver();
 		else if(!inHand) {
+			// the countdown dies with the second player: a stale timer would
+			// keep the lone table advertising "auto-starts in Xs" until it
+			// finally fired and beginHand cleared it
+			if(this.table.players.length < 2) {
+				clearTimeout(this.startTimer);
+				this.startTimer = null;
+				this.startsAt = null;
+			}
 			if(this.table.players.length >= 2 && this.status === "waiting") this.scheduleStart();
 			else this.sync();
 		}

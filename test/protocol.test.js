@@ -465,6 +465,31 @@ test("grace: a seat held through a disconnect is stood when it lapses", async t 
 	assert.deepEqual(JSON.parse(fs.readFileSync(stacksPath, "utf8")), { p0: 1000, p1: 1000 });
 });
 
+test("stand: the auto-start countdown dies with the second player", async t => {
+	// a startMs long enough that the armed timer is still running when the
+	// second player leaves
+	let srv = await boot({ startMs: 800, turnMs: 5000 });
+	let [p0, p1] = await joinAll(srv, 2);
+	t.after(() => shutdown(srv, [p0, p1]));
+
+	// the auto-start is armed: a snapshot advertises the countdown
+	await p0.until(x => !!x.startsAt, "the countdown arms");
+
+	let ack = await p1.emit("leave", {});
+	assert.equal(ack.ok, true);
+
+	// the stand's own sync must carry no countdown: the stale startsAt used
+	// to ride along until the timer finally fired into the lone table
+	let s = await p0.until(x => x.players.length === 1, "the table holds one");
+	assert.equal(s.startsAt, null, "the stand's sync carries no stale countdown");
+
+	// and it stays dead: past the old timer's firing time, no hand follows
+	await sleep(1000);
+	s = p0.latest();
+	assert.equal(s.status, "waiting", "a lone table is never dealt");
+	assert.equal(s.startsAt, null, "the countdown stays dead");
+});
+
 test("replaced: a second socket under the same identity takes the seat", async t => {
 	let srv = await boot({ startMs: 5000 }, undefined, "s3cret");
 	let p0 = await makePlayer(srv, "p0", "Player0");
@@ -551,6 +576,29 @@ test("spectate: a watcher follows the hand without a seat or hole cards", async 
 	assert.equal(srv.sessions.get("sp0"), undefined, "the session is gone");
 	let after = await p0.until(x => x.players.length === 2, "the table goes on");
 	assert.equal(after.players.length, 2, "the players never noticed");
+});
+
+test("join: a seated player flipping to spectate logs a fresh watch, not a reconnect", async t => {
+	let srv = await boot({ startMs: 60000 });
+	let [p0, p1] = await joinAll(srv, 2);
+	t.after(() => shutdown(srv, [p0, p1]));
+
+	// the same identity joins again as a spectator: the session's type is
+	// already "spectator" by the time the join logs, so the line must read
+	// the type the session carried *before* the bind
+	let flip = await makePlayer(srv, "p0", "Player0");
+	t.after(() => flip.socket.disconnect());
+	let ack = await flip.emit("join", { playerId: "p0", name: "Player0", spectator: true });
+	assert.equal(ack.ok, true);
+
+	let watched = null;
+	for(let i = 0; i < 50 && !watched; i++) {
+		watched = flip.events.find(e => e.kind === "join" && /Player0 joins to watch/.test(e.text));
+		if(!watched) await sleep(10);
+	}
+	assert.ok(watched, "the seat flip logs as a fresh watch");
+	assert.equal(flip.events.some(e => e.kind === "join" && /Player0 reconnects/.test(e.text)), false,
+		"the flip is not a reconnect");
 });
 
 test("lobby: listTables answers the registry, broadcasts track join and leave", async t => {
@@ -949,6 +997,40 @@ test("admin: stands, tables, broadcasts, sessions, and sign-out", async t => {
 	assert.equal(ack.ok, true);
 	ack = await admin.emit("adminRoster", {});
 	assert.equal(ack.code, "not-admin");
+});
+
+test("disconnect: a session whose table is gone leaves no ghost in the registry", async t => {
+	let srv = await boot({ startMs: 60000 }, undefined, "s3cret");
+	let p0 = await makePlayer(srv, "p0", "Player0"),
+		admin = await makePlayer(srv, "adm", "Adm");
+	t.after(() => shutdown(srv, [p0, admin]));
+
+	let ack = await p0.join();
+	assert.equal(ack.ok, true);
+	await p0.seated();
+
+	// the admin stands the last seated player: the room goes away with the
+	// emptied table, but the connected session survives, still bound to the
+	// dead table's name — the dangling state the admin stand produces
+	await admin.emit("adminLogin", { password: "s3cret" });
+	ack = await admin.emit("adminStand", { playerId: "p0" });
+	assert.equal(ack.ok, true);
+	assert.ok(srv.sessions.get("p0"), "the session rides out the stand, socket and all");
+
+	// the player closes the tab: the room lookup misses, and without the
+	// hardening the detached session would sit in the registry forever
+	p0.socket.disconnect();
+	let gone = false;
+	for(let i = 0; i < 50 && !gone; i++) {
+		await sleep(10);
+		gone = srv.sessions.get("p0") === undefined;
+	}
+	assert.ok(gone, "the roomless disconnect deletes the session");
+
+	// the admin's view agrees: the registry is clean
+	ack = await admin.emit("adminSessions", {});
+	assert.equal(ack.ok, true);
+	assert.equal(ack.sessions.length, 0, "no ghosts in the sessions view");
 });
 
 test("admin: the stacks file browser lists, writes, and deletes", async t => {

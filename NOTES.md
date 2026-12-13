@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
-Progress snapshot and gotchas for the next session. (Last updated after the
-connection/session audit, 2026-12-13.)
+Progress snapshot and gotchas for the next session. (Last updated after
+three of the audit's items shipped, 2026-12-13.)
 
 ## Where things stand
 
@@ -41,7 +41,7 @@ connection/session audit, 2026-12-13.)
   Fold/All-in rules — that re-emits `join`, the plain re-seat; short of the
   big blind it's a hint spelling out the gap instead. An admin top-up
   syncs the view live (`setChips` → `sync`).
-- **162 tests, lint clean.** `npm test` (node --test), `npm run lint`,
+- **165 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
 - **Seat boxes (2026-12-12)**: the ring seats went from one-line bars to
   compact three-row boxes — identity (disc/pill/name), money (stack, street
@@ -235,6 +235,20 @@ connection/session audit, 2026-12-13.)
   reconnect, the doubled failure channel, the stale auto-start countdown,
   and the spectator-flip log line. All seven are documented in the backlog
   section at the bottom of this file.
+- **Three audit items shipped (2026-12-13)**: the audit's easiest three —
+  C, F, and G, all surgical and server-side. The roomless disconnect now
+  deletes the session instead of leaking it: when the `disconnect`
+  handler's room lookup misses (the dangling state an admin stand of the
+  last seated player produces), the detached session goes with a
+  `broadcastTables`, rather than sitting in the registry forever and
+  skewing the admin's sessions view. `standUp`'s waiting branch kills the
+  auto-start countdown once the count drops below two — `startTimer` and
+  `startsAt` nulled — so a lone table stops advertising "auto-starts in
+  Xs" from a stale timer. And the join handler captures the session's
+  type *before* `sessions.bind` overwrites it, so a seated player
+  flipping to spectate logs "joins to watch" instead of "reconnects".
+  Each is pinned by a protocol regression test, and all three were checked
+  to fail against the unfixed server. A, B, D, and E remain open.
 
 ## Gotchas worth remembering
 
@@ -354,12 +368,11 @@ These cost debugging time; don't "simplify" them away:
   survives a rename, names are what the engine's eviction paths use, and a
   determined player controls neither. Persistence belongs beside
   stacks.json (a second JSON file, same shape of store).
-- **Connection/session audit backlog**: seven open items from the 2026-12-13
-  audit of the connect/disconnect/resume paths (section at the bottom) — the
-  room-membership leak, the admin-stand dangling session, the session leak
-  on a roomless disconnect, the buffered-intent reorder, the doubled failure
-  channel, the stale start countdown, and the spectator-flip log. A, B, and
-  E first; all seven are small and surgical.
+- **Connection/session audit backlog**: ~~seven~~ four open items from the
+  2026-12-13 audit of the connect/disconnect/resume paths (section at the
+  bottom) — the room-membership leak, the admin-stand dangling session, the
+  buffered-intent reorder, and the doubled failure channel. C, F, and G
+  shipped (2026-12-13, below); A, B, and E are the next ones up.
 - ~~**adminLogin rate limiting**~~ — done (2026-12-12): wrong passwords
   count per handshake address; `maxFails` (default 5) locks the address out
   for `lockMs` (default 30s), doubling with every failed round. The `locked`
@@ -537,7 +550,8 @@ The connect/disconnect/resume/session paths — `server/connection.js`,
 was reproduced with a probe against a booted server (the scripts live in
 `/tmp/opencode/pp-audit`; symlink the repo's `node_modules` into the probe
 dir, or `/tmp/opencode/node_modules`' stale socket.io-client shadows it).
-Seven open items, severity order; all confirmed, none fixed yet.
+Seven items, severity order, all confirmed; C, F, and G (the three easiest)
+shipped 2026-12-13, and A, B, D, and E remain open.
 
 - **A. Table moves leak the old room's socket.io membership** — `join`
   (`handlers.js`) joins the new room but never leaves the previous one, so a
@@ -566,13 +580,19 @@ Seven open items, severity order; all confirmed, none fixed yet.
   sync and step the client back to the lobby. Verified: after `adminStand`,
   the lobby lists no rooms while the session survives with its old
   `tableName`.
-- **C. A disconnect with no room leaks the session forever** — the
-  `disconnect` handler runs `sessions.disconnect(s)` and then
-  `if(!room) return;` — a session whose `tableName` dangles (item B's
-  product, or any future one) is detached but never graced nor deleted: it
-  sits in the registry forever, `connected: false`, skewing the admin
-  sessions view. Harden regardless of B: delete the session (or grace it)
-  when the room lookup misses.
+- ~~**C. A disconnect with no room leaks the session forever**~~ — done
+  (2026-12-13): the roomless disconnect deletes the session (and
+  `broadcastTables`es, the leave path's convention) instead of returning —
+  with the room gone there is no seat to grace, and the detached session
+  would sit in the registry forever, `connected: false`, skewing the admin
+  sessions view. Hardened regardless of B, as the audit prescribed. The
+  protocol test grows the dangling state the real way — an admin stand of
+  the last seated player, whose connected session survives the stand bound
+  to the dead table — then disconnects and pins both the registry's cleanup
+  and the admin sessions view's. (The original repro still holds: after
+  `adminStand`, the lobby lists no rooms while the session survives with
+  its old `tableName` — until it disconnects, which is now the cleanup's
+  trigger.)
 - **D. Intents buffered during an outage arrive before the resume join** —
   socket.io-client buffers emits made while disconnected (`sendBuffer`) and
   flushes them in `onconnect` — *before* the `"connect"` event fires
@@ -593,18 +613,19 @@ Seven open items, severity order; all confirmed, none fixed yet.
   failures (the event channel stays needed for the un-acked `replaced`
   push). Verified: one `sit` failure arrives as one error event *and* one
   error ack.
-- **F. Stale auto-start countdown when the table drops below two players** —
-  with the start timer armed, a leave drops the table to one player;
-  `standUp`'s waiting branch syncs without touching `startTimer`/`startsAt`,
-  so the solo table keeps showing "auto-starts in Xs" until the stale timer
-  fires and `beginHand` clears it. Cosmetic and self-healing, but `standUp`
-  should null `startsAt` and clear `startTimer` once the count drops below
-  two. Verified.
-- **G. The player→spectator flip logs "reconnects"** — the join log's
-  ternary reads `existing.type` *after* `sessions.bind` has overwritten it,
-  so any existing session joining as a spectator logs "reconnects" instead
-  of "joins to watch" (a seated player flipping to spectate reads "Ann
-  reconnects"). Cosmetic; read the type before `bind`. Verified.
+- ~~**F. Stale auto-start countdown when the table drops below two
+  players**~~ — done (2026-12-13): `standUp`'s waiting branch nulls
+  `startsAt` and clears `startTimer` once the count drops below two, so
+  the lone table stops advertising "auto-starts in Xs" the moment the
+  second player leaves. Verified: the stand's own sync carries
+  `startsAt: null`, and past the old timer's firing time the table is
+  still waiting with no countdown — nothing re-arms.
+- ~~**G. The player→spectator flip logs "reconnects"**~~ — done
+  (2026-12-13): the join handler captures the session's old type into
+  `wasSpectator` *before* `sessions.bind` overwrites it, and the join
+  log's ternary reads that — a seated player flipping to spectate logs
+  "joins to watch" again, and a spectator resume still reads "reconnects".
+  Verified both ways by the protocol test.
 
 Verified sound along the way — don't re-audit from scratch: `close()`'s
 ordering (socket.io's `io.close()` fires every socket's `_onclose`
