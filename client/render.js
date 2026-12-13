@@ -208,7 +208,10 @@ function renderDealer (s) {
 	box.innerHTML = "";
 	if(!s) return;
 
-	if(s.status === "waiting" && mine && s.players.length >= 2) {
+	// the dealer's start waits with the away seat too — the gate is the
+	// gate, so no Start control the server would refuse by name; the hint
+	// below says what the table waits for
+	if(s.status === "waiting" && mine && s.players.length >= 2 && !away.length) {
 		// the dealer's only control: start now, or let the grace period run
 		let b = el("button", null, "Start hand");
 		b.onclick = () => start();

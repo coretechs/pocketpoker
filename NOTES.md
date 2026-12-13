@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the disconnected-seat start gate shipped, 2026-12-13.)
+the seat-vs-connection audit's three shipped, 2026-12-13.)
 
 ## Where things stand
 
@@ -41,7 +41,7 @@ the disconnected-seat start gate shipped, 2026-12-13.)
   Fold/All-in rules — that re-emits `join`, the plain re-seat; short of the
   big blind it's a hint spelling out the gap instead. An admin top-up
   syncs the view live (`setChips` → `sync`).
-- **168 tests, lint clean.** `npm test` (node --test), `npm run lint`,
+- **171 tests, lint clean.** `npm test` (node --test), `npm run lint`,
   `npm start` → http://localhost:8442. Engine + socket tracing: `DEBUG=1`.
 - **Seat boxes (2026-12-12)**: the ring seats went from one-line bars to
   compact three-row boxes — identity (disc/pill/name), money (stack, street
@@ -297,6 +297,34 @@ the disconnected-seat start gate shipped, 2026-12-13.)
   the unfixed server. The room tests seat their dealers through a `seat()`
   helper — an unbound player reads as disconnected and holds the start.
   170 tests, lint clean.
+- **The seat-vs-connection audit's three (2026-12-13)**: the audit re-walked
+  the start-gate class — *counting seats, never connections* — across every
+  path that touches connected state, the timers, and room membership, and
+  probed each finding against the live server (probes kept at
+  /tmp/opencode/pp-audit2). Three shipped, each pinned by a test checked to
+  fail against the unfixed code. **The disconnect handler's `cancelStart` ran
+  for any session bound to the room**: its own comment says "the moment the
+  *seat* goes down," but a spectator's or a stood socket's drop holds no seat
+  for the gate to wait on — and nothing but a join, a stand, or the next hand
+  re-arms `scheduleStart`, so with both seats live and the countdown armed, a
+  watcher closing their tab froze a startable table on "waiting" forever. The
+  cancel is gated on `room.seatOf(s.id) >= 0`; the grace timer stays broad on
+  purpose — it is what deletes a disconnected spectator's session on lapse.
+  **`Lobby.remove` pushed `table-gone` but never evicted the swept socket
+  from the dead room**: the moved-socket fix's (A) own residue, for the room
+  that goes away entirely — a room of the same name grown later pushed its
+  join lines into the ghost's log. The sweep now leaves each socket out of
+  the room with its session. **The client mirrored the start gate halfway**:
+  the dealer's branch showed "Start hand" at `players.length >= 2` even with
+  an away seat — the very count the server refuses by name — while the
+  non-dealer branch got the "Waiting for Bob to reconnect…" hint. The
+  dealer's Start now waits with the seat, hint and all. Also noted, unfixed:
+  `nextHand`'s unguarded `this.lobby.remove` (`beginHand` guards; reachable
+  only roomless, i.e. from a test harness), `standUp`'s unreachable final
+  `else` (showdown rides the `!inHand` branch), the full-table gate counting
+  grace-held seats (arguable by design — the seats own stacks), and seat
+  swaps with an away seat (harmless between hands). Gotcha 14 carries the
+  countdown's owner rule. 171 tests, lint clean.
 
 ## Gotchas worth remembering
 
@@ -386,6 +414,17 @@ These cost debugging time; don't "simplify" them away:
     split. Reorder either list in `payouts()` and the result text silently
     misattributes who took what — the room-path result-text tests are the
     only thing that would catch it.
+14. **The auto-start countdown belongs to the seat, not the room**: the
+    disconnect handler cancels it only when the dropping session holds a
+    seat (`room.seatOf(s.id) >= 0`) — a spectator's or stood socket's drop
+    moves nothing the start gate waits on, and the only re-arms of
+    `scheduleStart` are a join, a stand, and the next hand, so a seatless
+    cancel would freeze a startable table on "waiting" forever. (The grace
+    timer beside it stays broad on purpose: it is what deletes a
+    disconnected spectator's session on lapse.) Symmetrically, `Lobby.remove`
+    evicts each swept socket out of the dead room with its session —
+    stay-subscribed, a ghost collects a re-created table's log lines under
+    the same name. Don't "simplify" either gate away.
 
 ## Next-time candidates
 

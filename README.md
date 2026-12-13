@@ -117,7 +117,9 @@ Design rules:
   street wagers become dead money, indices repaired). A hand never deals to a
   disconnected seat: the start — dealer, auto-start timer, or admin
   force-start — waits for every socket, and the waiting table names the seat
-  it waits for.
+  it waits for (the dealer's Start control steps aside with the away seat);
+  the armed auto-start dies only with a seat's own disconnect or stand — a
+  spectator or stood socket leaving changes nothing the gate waits on.
 - A player stood for busting keeps their connection: the table view offers a
   **Sit down** button once the stack covers the big blind — an admin top-up
   syncs it live — and sitting down is a plain re-join that resumes the
@@ -163,6 +165,7 @@ the socket.io ack.
 | `not-your-turn` / `no-hand` / `rejected` | `action` refusals (engine rejected the wager) |
 | `swap-failed` | `sit` could not complete the swap |
 | `replaced` | *(error event)* the same playerId connected from another socket; the stepped-aside window returns to the lobby |
+| `table-gone` | *(error event)* the room the session was bound to went away (the admin stood the last seated player, the table closed); the window steps back to the lobby and the socket leaves the dead table's room with its session |
 | `bad-password` / `locked` / `not-admin` | admin protocol: wrong password, a lockout after repeated wrong passwords, or a socket that never signed in |
 | `not-found` | admin `setChips`/`stand`/`startTable`/`closeTable`: no such player or table |
 | `not-empty` | admin `closeTable`: the table still holds players |
