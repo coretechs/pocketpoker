@@ -549,6 +549,38 @@ test("start: the hand waits for a disconnected seat, and the reconnect re-arms",
 	assert.ok(s.players.every(p => p.connected), "every seat live for the deal");
 });
 
+test("start: a seatless disconnect leaves the armed countdown alone", async t => {
+	// the gate waits on seats, so only a seat going down may kill the
+	// countdown: a spectator's drop holds no seat for it, and nothing but a
+	// join, a stand, or the next hand re-arms a killed one — a startable
+	// table would wait forever
+	let srv = await boot({ startMs: 1500, turnMs: 5000 });
+	let [p0, p1] = await joinAll(srv, 2);
+	t.after(() => shutdown(srv, [p0, p1]));
+
+	await p0.until(x => !!x.startsAt, "the countdown arms");
+
+	let spec = await makePlayer(srv, "sp0", "Wendy");
+	t.after(() => spec.socket.disconnect());
+	let ack = await spec.emit("join", { playerId: "sp0", name: "Wendy", spectator: true });
+	assert.equal(ack.ok, true);
+	await spec.until(x => x.spectator === true, "the watcher settles");
+
+	// the watcher's tab closes: the disconnect handler's own sync lands,
+	// and it must still carry the countdown
+	let before = p0.states.length;
+	spec.socket.disconnect();
+	let waited = Date.now() + 3000;
+	while(p0.states.length <= before && Date.now() < waited) await sleep(20);
+	assert.ok(p0.states.length > before, "the disconnect synced the table");
+	let s = p0.latest();
+	assert.ok(s.startsAt !== null, "a seatless disconnect keeps the countdown alive");
+
+	// and the hand starts on its own: both seats were live all along
+	s = await p0.until(x => x.status === "inhand", "the hand starts", 3000);
+	assert.ok(s.players.every(p => p.connected), "every seat live for the deal");
+});
+
 test("replaced: a second socket under the same identity takes the seat", async t => {
 	let srv = await boot({ startMs: 5000 }, undefined, "s3cret");
 	let p0 = await makePlayer(srv, "p0", "Player0");

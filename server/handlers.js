@@ -223,11 +223,15 @@ function wire (io, lobby, sessions, options) {
 				return;
 			}
 
-			// the seat just went down: an armed auto-start dies with it —
+			// a seat just went down: an armed auto-start dies with it —
 			// the start gate waits for every socket, so the waiting table
 			// stops advertising a start it cannot make. The reconnect
-			// re-arms it (the join's own scheduleStart).
-			room.cancelStart();
+			// re-arms it (the join's own scheduleStart). A seatless session
+			// (a spectator, a stood socket) holds no seat for the gate to
+			// wait on, so its disconnect must not kill the countdown: no
+			// seat changed, and nothing would re-arm it — a startable
+			// table would wait forever.
+			if(room.seatOf(s.id) >= 0) room.cancelStart();
 
 			room.sync(); // show the seat as disconnected
 
