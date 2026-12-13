@@ -653,7 +653,7 @@ test("seats: the list is not re-appended when nothing moves", async () => {
 	assert.deepEqual([ ...list.children ].map(r => r.querySelector(".seatName").textContent), [ "Ada", "You (you)" ]);
 });
 
-test("seats: the box stacks identity, money, and status rows", async () => {
+test("seats: the cards hold the left and the data stacks to their right", async () => {
 	let h = await harness();
 	reset(h.S);
 	let list = h.$("playerList");
@@ -670,15 +670,22 @@ test("seats: the box stacks identity, money, and status rows", async () => {
 	let rows = [ ...list.children ],
 		ada = rows[1];
 
-	// three stacked rows per seat: identity, money, cards & status
+	// the box lays its halves out: the winner's floating title (hidden),
+	// then the hole cards' column, then the data column beside it
+	assert.deepEqual([ ...ada.children ].map(e => e.className.split(" ")[0]),
+		[ "winnerFlag", "seatCards", "seatData" ]);
+
+	// the data column stacks the three rows: identity, money, cards & status
+	assert.deepEqual([ ...ada.querySelector(".seatData").children ].map(e => e.className.split(" ")[0]),
+		[ "seatHead", "seatMoney", "seatFoot" ]);
 	assert.equal(ada.querySelector(".seatHead .seatName").textContent, "Ada");
 	assert.equal(ada.querySelector(".seatMoney .seatChips").textContent, "800");
 	assert.ok(ada.querySelector(".seatFoot .seatStatus"));
 
-	// the cards lead the foot row — hard left, never shifted by whatever the
-	// status shows — with the status (and the swap button) to their right
+	// the foot row carries the status (and the swap button) — the cards
+	// lead the box itself, hard left, never shifted by what the status shows
 	let foot = [ ...ada.querySelector(".seatFoot").children ].map(e => e.className.split(" ")[0]);
-	assert.deepEqual(foot, [ "seatCards", "seatStatus", "seatSwap" ]);
+	assert.deepEqual(foot, [ "seatStatus", "seatSwap" ]);
 
 	// the money row: the street wager, plus the hand total once it differs
 	assert.equal(ada.querySelector(".seatWager").textContent, "bet 30");

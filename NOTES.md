@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-seat quadrant moved above the chat — 2026-12-13.)
+seat cards moved to the front of the info boxes — 2026-12-13.)
 
 ## Where things stand
 
@@ -58,6 +58,19 @@ seat quadrant moved above the chat — 2026-12-13.)
   and only compact the boxes. The client test pins the new home: the box's
   two children, the section between player and footer, the hidden toggle,
   and nine boxes at a full table.
+- **Seat cards lead the box (2026-12-13)**: the quadrant's seat boxes flip
+  their shape at the user's word — the cards were too small and buried in
+  the foot row. `buildSeat()` grows a `.seatData` column: the hole cards
+  hold the left of the box in their own `.seatCards` column (fixed, never
+  squeezed) and every field — identity, money, status & swap — stacks to
+  their right. The `tinyCard` steps up 36×52 → 52×76 (the deck's 167:243
+  ratio held), the phone's 24×35 → 30×44 and the landscape's 18×26 →
+  24×35; the phone query's two-line fold is undone back to the same
+  cards-left shape, the data column on `flex: 1 1 0` (basis 0, so it never
+  wraps underneath the cards) with its rows wrapping inside the cell, and
+  the landscape query's row-fold gap goes. The structure test pins the new
+  shape: the box's children are the winner flag, the cards, the data
+  column; the foot row is status and swap only.
 - **The log and chat split (2026-12-13)**: the footer's one feed became two
   sections. `STATE.chat` is a feed of its own — `applyState` splits the
   server's single log tail by kind, `applyEvent` routes live lines the same

@@ -391,16 +391,19 @@ function renderSeats (s) {
 
 function buildSeat () {
 	// the seat box: the winner's title leads (it floats above the box while
-	// the list is up), then three stacked rows — identity, money, cards &
-	// status. The turn clock rides to the right of the name in the head row;
-	// the cards lead the foot row so they never shift, and the status
-	// (folded, all in, offline) and the swap button flow to their right.
+	// the list is up), then the hole cards hold the left in their own
+	// column, and all the data stacks to their right in the data column —
+	// identity, money, status. The turn clock rides to the right of the
+	// name in the head row; the status (folded, all in, offline) and the
+	// swap button close the foot row.
 	let row = el("div", "seat"),
+		winner = el("span", "winnerFlag", "Winner"),
+		cards = el("span", "seatCards"),
+		data = el("div", "seatData"),
 		head = el("div", "seatHead"),
 		name = el("span", "seatName"),
 		timer = el("span", "countdown seatTimer"),
 		flag = el("span", "dealerFlag", "D"),
-		winner = el("span", "winnerFlag", "Winner"),
 		blind = el("span", "blindFlag"),
 		money = el("div", "seatMoney"),
 		chips = el("span", "seatChips"),
@@ -408,7 +411,6 @@ function buildSeat () {
 		total = el("span", "seatTotal"),
 		foot = el("div", "seatFoot"),
 		status = el("span", "seatStatus"),
-		cards = el("span", "seatCards"),
 		swap = el("button", "seatSwap btnQuiet", "⇄");
 
 	flag.hidden = true;
@@ -423,9 +425,10 @@ function buildSeat () {
 
 	head.append(flag, name, timer, blind);
 	money.append(chips, wager, total);
-	foot.append(cards, status, swap);
-	row.append(winner, head, money, foot);
-	return { row: row, head: head, name: name, timer: timer, flag: flag, winner: winner, blind: blind, chips: chips, wager: wager, total: total, foot: foot, status: status, cards: cards, swap: swap, cardSig: null };
+	foot.append(status, swap);
+	data.append(head, money, foot);
+	row.append(winner, cards, data);
+	return { row: row, head: head, name: name, timer: timer, flag: flag, winner: winner, blind: blind, chips: chips, wager: wager, total: total, data: data, foot: foot, status: status, cards: cards, swap: swap, cardSig: null };
 }
 
 // seat indices posting the blinds, mirroring Table.blinds() in poker.js: a
