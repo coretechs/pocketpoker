@@ -547,6 +547,39 @@ p {
   background-color: #f2b632;
 }
 
+/* The Raise button's ALL IN face: render.js adds this class once the slider
+   rides the top of the range. The shove announces itself — larger type, and
+   the gold flares and breathes on a pulse, a brighter and tighter cousin of
+   the acting seat's turnPulse. */
+#playerButtons button.btnRaise.raiseAllin {
+  font-size: 1.3rem;
+  animation: raiseAllinPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes raiseAllinPulse {
+  0% {
+    box-shadow: 0 0 4px 1px rgba(242, 182, 50, 0.35);
+    background-color: #f2b632;
+  }
+  50% {
+    box-shadow: 0 0 16px 4px rgba(255, 205, 84, 0.9);
+    background-color: #ffcd54;
+  }
+  100% {
+    box-shadow: 0 0 4px 1px rgba(242, 182, 50, 0.35);
+    background-color: #f2b632;
+  }
+}
+
+/* no pulse for anyone who'd rather not: hold the lit half of the pulse */
+@media (prefers-reduced-motion: reduce) {
+  #playerButtons button.btnRaise.raiseAllin {
+    animation: none;
+    background-color: #ffcd54;
+    box-shadow: 0 0 12px 3px rgba(255, 205, 84, 0.7);
+  }
+}
+
 /* All in: dark — shares its face with Muck (the showdown's hide-the-hand
    button) */
 .btnAllin, .btnMuck {

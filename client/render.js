@@ -352,12 +352,17 @@ function renderActions (s) {
 			Number(slider.value) >= Number(slider.max) ? act("allin") : act("raise", Number(slider.value)),
 			"btnRaise");
 
-		// the caption and the button's face both follow the slider
+		// the caption and the button's face both follow the slider; at the
+		// top of the range the button also takes a pulse class so the CSS
+		// can flare it — bigger type, pulsing gold — as the shove it is
 		let syncRaise = () => {
 			label.textContent = "Raise to " + slider.value;
-			raiseBtn.textContent = Number(slider.value) >= Number(slider.max) ? "ALL IN" : "Raise";
+			let allin = Number(slider.value) >= Number(slider.max);
+			raiseBtn.textContent = allin ? "ALL IN" : "Raise";
+			raiseBtn.classList.toggle("raiseAllin", allin);
 		};
 		slider.oninput = syncRaise;
+		syncRaise(); // face the slider's starting value too, max included
 
 		// quick-raise presets: a fraction of the pot plus the call, kept within the legal range
 		let setRaise = value => {
