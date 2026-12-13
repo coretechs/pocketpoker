@@ -15,6 +15,11 @@ body {
      the toolbar stowed away, so the footer could end a swipe underneath
      it — the dynamic unit follows what's actually on screen */
   min-height: 100dvh;
+  /* the few-pixel breath off the screen's edges: nothing — the header's
+     dark band, the felt, the seat boxes, the chat — touches the glass on
+     the browser or the phone */
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
 }
 
 input {
