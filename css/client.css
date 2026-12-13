@@ -192,7 +192,6 @@ p {
   width: 100%;
   margin-top: 0.5rem;
   padding: 4rem 8rem;
-  position: relative;            /* anchor for the corner-parked pot plaque */
   /* border-box so the 8rem side padding sits inside width:100% — content-box
      pushed the felt ~15rem past the viewport, hiding its right corner */
   box-sizing: border-box;
@@ -200,22 +199,20 @@ p {
     inset 0 2px 12px rgba(255, 255, 255, 0.08);
 }
 
+/* the table area is a centred column: the board cards on top, the pot's
+   plaque a line beneath them — the same stacking on every layout */
 #table {
   width: 100%;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
 }
 
 /* the pot: a chip-like plaque — gold/amber gradient, dark border and a
-   pill shape, so it reads as the stack of chips. Parked in the lower-right
-   corner of the table area (out of the card row's way): absolute against
-   #main, clear of the board cards and the player box.
-   The height override undoes .column's height:100%, which would otherwise
-   resolve against the absolutely-positioned containing block. */
+   pill shape, so it reads as the stack of chips. Centred on its own line
+   below the board cards, on the phone and the browser alike. */
 #pot {
-  position: absolute;
-  right: 1rem;
-  bottom: 0.5rem;
   height: auto;
+  margin-top: 0.25rem;
   padding: 0.15rem 0.8rem;
   border-radius: 1rem;
   font-size: 0.9rem;
@@ -231,6 +228,8 @@ p {
 #gameCards {
   height: 10.3rem;          /* room for the enlarged board cards */
   margin: 0.1rem;
+  width: 100%;              /* the column centres it; the cards centre inside */
+  justify-content: center;
 }
 
 #gameCards img {
@@ -696,17 +695,13 @@ p {
     border-radius: 50% / 2.5rem;
   }
 
-  /* the board row sizes itself to the cards — the desktop's 10.3rem
-     reserved room for cards the phone draws smaller — but reserves the
-     river row's height (min(110px, 17vw) at the cards' 167:243 ratio), so
-     the band, and everything below it, stops jumping as the streets land.
-     It takes the band's full width (cards centred inside) so the pot
-     always rides its own line under the board, never squeezing beside it */
+  /* the board sizes itself to the cards — the desktop's 10.3rem reserved
+     room for cards the phone draws smaller — but reserves the river row's
+     height (min(110px, 17vw) at the cards' 167:243 ratio), so the band,
+     and everything below it, stops jumping as the streets land */
   #gameCards {
     height: auto;
     min-height: min(160px, 24.7vw);
-    flex: 1 1 100%;
-    justify-content: center;
   }
 
   /* the dealer's reserved 3rem — a hand's worth of nothing mid-hand —
@@ -716,17 +711,9 @@ p {
     min-height: 0;
   }
 
-  /* the pot plaque leaves its absolute corner for the flow: the board row
-     takes the band's full width, so the plaque always rides its own
-     centred line under the board — a step smaller, the band's room being
-     what the fold is made of */
-  #table {
-    flex-wrap: wrap;
-  }
-
+  /* the pot plaque keeps its own centred line under the board, a step
+     smaller — the band's room being what the fold is made of */
   #pot {
-    position: static;
-    margin: 0.15rem auto 0;
     font-size: 0.8rem;
   }
 
@@ -1086,17 +1073,8 @@ p {
     border-radius: 50% / 4rem;
   }
 
-  /* the pot plaque takes its absolute corner back, and the board row
-     stops wrapping under it */
-  #table {
-    flex-wrap: nowrap;
-  }
-
-  #pot {
-    position: absolute;
-    margin: 0;
-  }
-
+  /* the pot plaque keeps its centred line under the board here too; the
+     board row simply shrinks with the compressed felt */
   #gameCards {
     height: 3.8rem;
     /* the phone query's river-height reserve beats a height — it goes,

@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-seat cards moved to the front of the info boxes — 2026-12-13.)
+pot plaque centered below the board — 2026-12-13.)
 
 ## Where things stand
 
@@ -71,6 +71,16 @@ seat cards moved to the front of the info boxes — 2026-12-13.)
   the landscape query's row-fold gap goes. The structure test pins the new
   shape: the box's children are the winner flag, the cards, the data
   column; the foot row is status and swap only.
+- **The pot centered below the board (2026-12-13)**: the plaque was
+  absolute-parked in the felt's lower-right corner on the desktop and only
+  flowed centred under the board on the phone — two shapes for one object.
+  `#table` becomes a centred column (board cards on top, `#pot` a line
+  beneath, `margin-top: 0.25rem`), so the plaque rides its own centred row
+  under the board on every layout; `#gameCards` takes the column's full
+  width with the cards centred inside. `#main` loses the `position:
+  relative` that only anchored the corner, and the phone (`flex-wrap`,
+  static re-positioning) and landscape (corner undo) queries lose their
+  pot rules — one shape means nothing to undo.
 - **The log and chat split (2026-12-13)**: the footer's one feed became two
   sections. `STATE.chat` is a feed of its own — `applyState` splits the
   server's single log tail by kind, `applyEvent` routes live lines the same
