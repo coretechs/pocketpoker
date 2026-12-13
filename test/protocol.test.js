@@ -1131,6 +1131,17 @@ test("stand: the last seated player's stand sweeps the room's sessions to the lo
 	await p0.until(x => x.you && x.you.seat >= 0, "the re-seat");
 	assert.ok(p0.events.some(e => /Player0 joins and takes a seat/.test(e.text)), "the rejoin re-seats from the lobby");
 	assert.equal(srv.stacks.get("p0"), 1000, "the cashed-out stack resumed");
+
+	// the swept sockets left the dead table's room with their sessions: the
+	// re-created table's join line stays out of the ghost's log — a room of
+	// the same name grown later must not push to a window that already
+	// stepped back to the lobby. (A beat for the room's log lines to land
+	// on the ghost's socket if it were still subscribed.)
+	await sleep(150);
+	let sock = srv.io.sockets.sockets.get(spec.socket.id);
+	assert.ok(sock && !sock.rooms.has("table:House Table"), "the socket is out of the dead room");
+	assert.ok(spec.events.every(e => !/Player0 joins and takes a seat/.test(e.text)),
+		"the re-created table's log stays out of the ghost's");
 });
 
 test("disconnect: a session bound to a vanished room leaves no ghost in the registry", async t => {

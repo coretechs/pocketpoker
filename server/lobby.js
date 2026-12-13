@@ -636,15 +636,23 @@ class Lobby {
 	// — and a session bound to a vanished room is a dangling binding whose
 	// window freezes on the dead table's last snapshot. The sweep deletes
 	// them and pushes the connected sockets "table-gone", so their windows
-	// step back to the lobby instead. (That is also what closeTable's own
-	// sweep used to do, less the push — it rides the remove now.)
+	// step back to the lobby instead. The swept socket leaves the dead
+	// table's room with its session, though: a stay-subscribed ghost would
+	// collect a re-created table's log lines under the same name — the
+	// moved-socket fix's own residue, for the room that goes away entirely.
+	// (That is also what closeTable's own sweep used to do, less the push —
+	// it rides the remove now.)
 	remove (room) {
 		room.clearTimers();
 		this.rooms.delete(room.name);
 		for(let s of this.deps.sessions.list()) {
 			if(s.tableName !== room.name) continue;
 			this.deps.sessions.delete(s.id);
-			if(s.socketId) this.deps.io.to(s.socketId).emit("error", { code: "table-gone", message: "the table closed" });
+			if(s.socketId) {
+				let sock = this.deps.io.sockets.sockets.get(s.socketId);
+				if(sock) sock.leave(room.roomName());
+				this.deps.io.to(s.socketId).emit("error", { code: "table-gone", message: "the table closed" });
+			}
 		}
 		this.broadcastTables();
 	}
