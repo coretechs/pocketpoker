@@ -498,8 +498,8 @@ p {
 /* the fill, as the actions' column's: the unit's three rows — the slider
    with its caption, the preset trio, and All in — take even shares of
    its height, each running the unit's full width (its auto-height
-   foldings — the phone's row beneath, the landscape's — have no slack
-   to share and keep their content sizes). The bare rows wear the
+   foldings — the phone's beside the cards, the landscape's — have no
+   slack to share and keep their content sizes). The bare rows wear the
    buttons' own chrome transparent — a 2px border (the UA's own width,
    what the buttons compute to) and the buttons' 0.1rem vertical
    padding — so all three start level from the same basis: the buttons
@@ -1150,9 +1150,9 @@ p {
   }
 
   /* the player box is one wrapped row on the phone: the overlapped hole
-     cards hold the left, the compact seat list takes the space to their
-     right, and the action grid (width: 100% below) wraps beneath — the
-     full-row flex lives on the base rule now */
+     cards hold the left, the raise component takes the rest of their row
+     (promoted out of the action area below), and the actions' grid wraps
+     beneath full-width — the full-row flex lives on the base rule now */
   #playerBox {
     flex-direction: row;
     flex-wrap: wrap;
@@ -1165,34 +1165,54 @@ p {
     justify-content: center;
   }
 
-  /* the action area folds for the phone: the actions' column becomes one
-     row of thirds — Check/Call, Raise, and Fold — and the raise component
-     takes the full-width row beneath, as ever. A lone control (the Sit down
-     button, the win's Show, the chips note) spans the row alone.
-     Every cell keeps its 2.75rem tap height; at 320 the columns run ≈97px. */
+  /* the action area unfolds for the phone: the area itself dissolves
+     (display: contents — no box of its own), and its two halves become the
+     player box's own flex items. The actions' column becomes one row of
+     thirds — Check/Call, Raise, and Fold — on the full-width row beneath;
+     the raise component is promoted onto the hole cards' row, filling the
+     rest of it. A lone control (the Sit down button, the win's Show, the
+     chips note) spans the grid alone. Every cell keeps its 2.75rem tap
+     height; at 320 the columns run ≈97px. */
   #playerButtons {
-    flex-direction: column;
-    width: 100%;
-    height: auto;
-    gap: 0.3rem;
+    display: contents;
   }
 
-  /* and the folded area holds its row while the turn is elsewhere: the
-     controls block measures ≈216px (the thirds row plus the raise
-     component's three rows at the 2.75rem taps) — an empty area reserves
-     that, so the box, the quadrant, and the chat below stand still as the
-     turn passes instead of collapsing and springing back on every action
-     (a short stack's turn without a raise range still shrinks the box a
-     touch — rarer, and a fraction of the old jump) */
-  #playerButtons:empty {
-    min-height: 13.5rem;
+  /* the identity arm follows the component to the row's right end (it
+     shows only stood and spectating, when the component is away) */
+  #playerMeta {
+    order: 2;
   }
 
+  /* and the box holds its row while the controls are elsewhere: with the
+     area dissolved, an empty #playerButtons contributes no box and its
+     old min-height reserve goes with it — the bare box would collapse to
+     the cards' height and spring back on every turn. The empty box
+     reserves the full controls' height instead (min-height riding the
+     content box, so the box's own padding is out of the sum): beneath the
+     taller of the cards' height (the 22vw pair at the deck's ratio,
+     ≈32vw) and the raise component's probe-measured 167.56px stack, plus
+     the gap and the grid's row of taps */
+  #playerBox:has(#playerButtons:empty) {
+    min-height: max(32.06vw + 3.69rem, 13.6225rem);
+  }
+
+  /* the raise component rides the cards' row: basis 0, so it takes what
+     the cards leave and no more when packing the line, then grows into
+     all of it — the row's whole remainder beside the cards */
+  #playerButtons .raiseBox {
+    order: 1;
+    flex: 1 1 0;
+  }
+
+  /* the actions' grid falls to the row beneath, its full basis forcing
+     the wrap */
   #playerButtons .actCol {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     width: auto;
     gap: 0.3rem;
+    order: 3;
+    flex: 1 1 100%;
   }
 
   #playerButtons .actCol > :only-child {
@@ -1397,8 +1417,11 @@ p {
 
   /* the landscape keeps one line: the actions' column folds back to a
      wrapping row and the component rides beside it, dropping below when
-     the row runs short */
+     the row runs short. The phone's promotion of the two out of the
+     action area undoes here — the area is a flex box again, its children
+     in their document order at their base sizes */
   #playerButtons {
+    display: flex;
     flex-wrap: wrap;
     align-items: center;
     height: auto;
@@ -1409,9 +1432,14 @@ p {
      measures ≈240px (the raise component's rows on their 9rem slider
      basis) — an empty area holds that, so the box, the quadrant, and the
      chat stand still as the turn passes; out-and-out zero would drop the
-     whole stack below on every action */
+     whole stack below on every action. The phone's box-wide reserve (the
+     dissolved area's stand-in) goes with the promotion */
   #playerButtons:empty {
     min-height: 15rem;
+  }
+
+  #playerBox:has(#playerButtons:empty) {
+    min-height: 0;
   }
 
   #playerButtons .actCol {
@@ -1421,7 +1449,14 @@ p {
     align-items: center;
     justify-content: center;
     width: auto;
+    order: 0;
+    flex: 0 0 auto;
     gap: 0.35rem;
+  }
+
+  #playerButtons .raiseBox {
+    order: 0;
+    flex: 1 1 auto;
   }
 
   /* the buttons' filling share is the vertical column's — folded to a

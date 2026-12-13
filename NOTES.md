@@ -1,9 +1,42 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-cleanup pass — 2026-12-13.)
+slider-side-of-the-cards move — 2026-12-13.)
 
 ## Where things stand
+
+- **The raise component rides the cards' row on the phone (2026-12-13)**:
+  on the phone's folded layout the chip slider and its buttons — the whole
+  raise component, caption and track, pot presets, and All in — now sit to
+  the right of the hole cards and take the rest of that row, with the
+  Check/Call, Raise, Fold grid falling beneath full-width. The move is CSS
+  alone: `#playerButtons` dissolves (`display: contents`) in the 600px
+  query, promoting its two halves to the player box's own flex items, and
+  `order` does the rest — the component (`order: 1`, `flex: 1 1 0`, basis 0
+  so it always packs onto the cards' line and then grows into all of it)
+  beside the cards, the identity arm behind it (`order: 2`, shown only when
+  stood or spectating, when the component is away), and the actions' grid
+  last (`order: 3`, `flex: 1 1 100%` forcing its own row). The child
+  combinator was the first wrinkle — the promoted halves are still the
+  area's DOM children, so the promotion rules answer `#playerButtons
+  .raiseBox` / `.actCol`, not `#playerBox > …`. The no-jump reserve had to
+  move with the box: `#playerButtons:empty`'s min-height dies with the
+  dissolved box (an empty area contributes nothing to reserve), so
+  `#playerBox:has(#playerButtons:empty)` reserves the full controls'
+  height instead — `max(32.06vw + 3.69rem, 13.6225rem)`, the content-box
+  sum of the gap and the grid's taps beneath the taller of the cards'
+  ≈32vw height and the component's probe-measured 167.56px stack. The
+  landscape query (which trails and wins the 600×360-class overlap) undoes
+  the promotion — `display: flex` back on the area, both halves' `order`
+  and `flex` reset, the box-wide reserve zeroed in favour of the area's
+  own 15rem — so the landscape keeps its wrapping row beside the shrunken
+  cards. Probed against the live server at 320, 390, and 600 (and the
+  844×390 and 600×360 undos, and desktop): the component shares the cards'
+  row and lands on the box's inner right edge at every width, the grid runs
+  the box's full inner width beneath, the empty box holds the controls'
+  height to the half-pixel (227.55 vs 227.55 at 320 and 390, 260.95 vs
+  260.98 at 600), and no page overflow anywhere. 206 tests, lint clean.
+  The probe is kept at /tmp/opencode/ppyou/side-probe.js.
 
 - **Cleanup pass (2026-12-13)**: the dead-weight and stale-note sweep, end to
   over engine, server, client, css, html, and both docs. Gone:
