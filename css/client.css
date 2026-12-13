@@ -240,8 +240,9 @@ p {
     inset 0 2px 12px rgba(255, 255, 255, 0.08);
 }
 
-/* the table area is a centred column: the board cards on top, the pot's
-   plaque a line beneath them — the same stacking on every layout */
+/* the table area is a centred column: the status line on top (when the
+   action row has nothing to say), the board cards beneath, and the pot's
+   plaque a line below them — the same stacking on every layout */
 #table {
   width: 100%;
   flex-direction: column;
@@ -866,13 +867,17 @@ p {
   padding-right: max(0.5rem, env(safe-area-inset-right));
 }
 
-/* the top row: the game status line — what the table is doing (waiting,
-   spectating, whose turn it is: the next action's text) — in the aside's
-   quiet voice, with the chat's input beside it on the same level. The
-   status hides itself when the action row has controls to show, and the
-   input rides the row alone. The two children split the row in even
-   halves — the same columns the feeds below ride — so the input's left
-   edge lines up with the chat window's left border. */
+/* the game status line — what the table is doing (waiting, spectating,
+   whose turn it is: the next action's text) — in the aside's quiet voice,
+   a centred line above the board cards on the felt. It hides itself when
+   the action row has controls to show. */
+#statusLine {
+  width: 100%;
+  text-align: center;
+  margin: 0.1rem 0;
+}
+
+/* the top row: the chat's input, alone on its level above the feeds */
 #topRow {
   display: flex;
   align-items: center;
@@ -880,16 +885,12 @@ p {
   margin: 0.25rem 0 0.15rem;
 }
 
-#statusLine {
-  flex: 1 1 0;             /* the game log's column */
-  min-width: 0;
-}
-
 #chatRow {
   display: flex;
   align-items: center;
   gap: 0.3rem;
-  flex: 1 1 0;             /* the chat window's column */
+  flex: 1 1 0;             /* the whole row: its left edge lines up with
+                              the chat window's left border below */
   min-width: 0;
 }
 
@@ -1226,27 +1227,14 @@ p {
     background: var(--accent);
   }
 
-  /* the top row stacks on the phone: the hint on its own line, the input
-     full-width beneath — the chat window below it is full-width too, and
-     the even halves above would start it at the middle of nowhere. The
-     hint's row-basis flex undoes itself in the column. */
-  #topRow {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.25rem;
-  }
-
-  #statusLine {
-    flex: 0 0 auto;
-  }
-
   /* the feeds stack: the game log above, the chat below — the input rides
-     the status line's top row, above both. The stack's shock absorbers,
-     scrolling inside themselves and growing with the viewport, so the fold
-     lands in a feed, never above it. The budget is the compressed stack's
-     own (the probe measured the old single feed's chat row bottom at
-     ≈548 on a 320×568): below it the windows sit at their floor, above it
-     each climbs back toward its 25vh — the two windows matching. */
+     its own row above both, the status line having moved up to the felt
+     above the board. The stack's shock absorbers, scrolling inside
+     themselves and growing with the viewport, so the fold lands in a feed,
+     never above it. The budget is the compressed stack's own (the probe
+     measured the old single feed's chat row bottom at ≈548 on a
+     320×568): below it the windows sit at their floor, above it each
+     climbs back toward its 25vh — the two windows matching. */
   #feeds {
     flex-direction: column;
   }

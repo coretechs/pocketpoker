@@ -399,7 +399,7 @@ function renderActions (s) {
 	if(raiseBox) box.append(raiseBox);
 }
 
-// the game status line, in the footer's top row beside the chat input:
+// the game status line, a centred line above the board cards on the felt:
 // what the table is doing while the action row has nothing to offer —
 // waiting, spectating, or whose turn it is. The hints stay exactly where
 // they were semantically: only when there are no controls. A stood
