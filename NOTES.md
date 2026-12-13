@@ -1,9 +1,39 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after the
-winner pill's move into the seat data — 2026-12-13.)
+phone's hole cards moved onto the component's height — 2026-12-13.)
 
 ## Where things stand
+
+- **The phone's hole cards ride the raise component's height (2026-12-13)**:
+  when the chip slider and its buttons moved onto the cards' row, their
+  probe-measured 167.56px stack made the row taller than the 22vw pair, and
+  the cards floated centred in it — dead bands of box above and below the
+  hand. The pair now scales up to the row: `#playerCards img` is a fixed
+  7.2108rem (115.37px — the stack's 10.4725rem run through the deck's
+  167:243 ratio), and the container's vertical padding goes (its edges are
+  the cards' edges), so the cards' tops and bottoms ride the component's to
+  the half-pixel at every phone width. The taller pair crowds the
+  component, so the overlap deepens as the viewport narrows —
+  `margin-left: min(-38px, calc(100vw - 441px))` keeps the component's
+  inner width at ≈171px, above the preset trio's ≈170px content floor —
+  and the narrowest phones (a new `max-width: 380px` query, the SE class)
+  step the component's type down one more notch (buttons and caption to
+  1rem, row gap to 0.2rem — the floor drops to ≈152px) with the overlap's
+  shallower step behind it (inner width holds at ≈156px; at 320 the first
+  card shows a ≈13px sliver, poker-hand fashion). The empty-box reserve
+  loses its vw branch with the old width-driven cards: the full controls'
+  height is now the one constant `13.6225rem` at every width. Landscape and
+  desktop are untouched — the landscape query's 69px cards and 0.1rem
+  "overlap" undo as before. Probed against the live server at 320, 360,
+  375, 390, 412, and 600 (probe kept at
+  /tmp/opencode/ppyou/cardalign-probe.js): the cards' tops and bottoms ride
+  the component's within 0.25px, the component's rows fit their width and
+  height at every width, the empty box holds the controls' height to the
+  half-pixel, and no page overflow anywhere; the side-probe's 35 pins (the
+  component to the cards' right at the box's inner edge, the grid beneath
+  full-width, the landscape and 600×360 undos) all hold. CSS only, no test
+  churn; 206 tests, lint clean.
 
 - **The Winner pill rides the head row, beside the blind pills (2026-12-13)**:
   the green Winner title used to float above the seat box — absolutely
