@@ -532,6 +532,43 @@ test("join: a name clash at the new table keeps the old seat", async t => {
 	assert.equal(s.players.length, 2, "the High Table holds p2 and the renamed p1");
 });
 
+test("join: a seating failure after the bind cleans the session up", async t => {
+	let srv = await boot({ startMs: 60000 });
+	let p0 = await makePlayer(srv, "p0", "Player0"),
+		p1 = await makePlayer(srv, "p1", "Player1");
+	t.after(() => shutdown(srv, [ p0, p1 ]));
+
+	let ack = await p0.join();
+	assert.equal(ack.ok, true);
+	await p0.seated();
+
+	// the latent path, forced: joinPlayer's nulls are the name clashes the
+	// pre-checks refuse, so nothing on the wire reaches them today — patch
+	// the room to answer null, and the failure path (which runs after the
+	// session is bound and the old seat freed) must clean up after itself
+	// instead of stranding a bound-without-a-seat session in the registry
+	let room = srv.lobby.get("House Table"),
+		real = room.joinPlayer;
+	room.joinPlayer = () => null;
+	try {
+		ack = await p1.join();
+		assert.equal(ack.ok, false);
+		assert.equal(ack.code, "name-taken");
+		assert.equal(srv.sessions.get("p1"), undefined, "the stranded session goes");
+		assert.equal(srv.lobby.get("House Table").seatOf("p1"), -1, "no seat was taken");
+		let sock = srv.io.sockets.sockets.get(p1.socket.id);
+		assert.ok(sock && !sock.rooms.has("table:House Table"), "the socket leaves the room");
+	}
+	finally {
+		room.joinPlayer = real;
+	}
+
+	// and the table carries on: the next join seats for real
+	ack = await p1.join();
+	assert.equal(ack.ok, true);
+	await p1.seated();
+});
+
 test("join: the table holds nine — a tenth fresh joiner is refused", async t => {
 	let srv = await boot({ startMs: 60000 });   // no auto-start: the table just sits waiting
 	let players = await joinAll(srv, 9);
@@ -632,6 +669,38 @@ test("grace: a seat held through a disconnect is stood when it lapses", async t 
 	// since the joins wrote the buy-ins to memory: both seats sit at 1000,
 	// and the grace stand must still flush them
 	assert.deepEqual(JSON.parse(fs.readFileSync(stacksPath, "utf8")), { p0: 1000, p1: 1000 });
+});
+
+test("grace: the lapsed timer stands the seat up in the room it captured", async t => {
+	let srv = await boot({ startMs: 60000, graceMs: 400 });
+	let p0 = await makePlayer(srv, "p0", "Player0");
+	t.after(() => shutdown(srv, [ p0 ]));
+
+	let ack = await p0.joinTable("Temp Table");
+	assert.equal(ack.ok, true);
+	await p0.until(s => s.table === "Temp Table" && s.you && s.you.seat >= 0, "seated at Temp");
+
+	// the socket drops: the grace timer arms against the Temp room
+	p0.socket.disconnect();
+	for(let i = 0; i < 50 && !srv.sessions.get("p0").graceEndsAt; i++) await sleep(10);
+	assert.ok(srv.sessions.get("p0").graceEndsAt, "the grace timer armed");
+
+	// the room goes away without a sweep — the path no shipped removal
+	// takes today, and the invariant the capture guards: the registry
+	// loses the room (the sessions and their timers would normally ride
+	// with it), and a namesake is born in its place before the grace lapses
+	srv.lobby.rooms.delete("Temp Table");
+	let reborn = srv.lobby.getOrCreate("Temp Table");
+	assert.ok(reborn, "the namesake is born");
+
+	// the lapse stands the seat up in the captured room, never the reborn
+	// namesake: the stand empties the captured room, whose empty-check
+	// removal takes the registry's Temp entry — the namesake's, by name.
+	// (A timer resolving the room by name at fire time would instead stand
+	// the seat up in the namesake — where the seat is not — and leave it.)
+	await sleep(600);
+	assert.equal(srv.sessions.get("p0"), undefined, "the session went with the lapse");
+	assert.equal(srv.lobby.get("Temp Table"), undefined, "the captured room's stand took the entry, not the other way round");
 });
 
 test("stand: the auto-start countdown dies with the second player", async t => {

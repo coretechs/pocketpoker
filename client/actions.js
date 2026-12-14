@@ -53,7 +53,10 @@ function flushPending () {
 			item.resolve({ ok: false, code: "stale", message: "the moment passed while the socket was down" });
 			continue;
 		}
-		send(item.msg, item.payload).then(item.resolve);
+		// the tag rides the replay: an ack lost to another outage must
+		// re-queue against the moment the intent was issued for, not a
+		// recomputed one
+		send(item.msg, item.payload, item.tag).then(item.resolve);
 	}
 }
 
@@ -97,14 +100,40 @@ socket.on("hello", hello => {
 	if(applyHello(hello.version, hello.now)) location.reload();
 });
 
-function emit (msg, payload) {
-	return new Promise(resolve => socket.emit(msg, payload, ack => resolve(ack)));
+// the ack's deadline: socket.io-client's acks carry no timeout of their
+// own, so an emit whose connection dies before the ack lands would hang
+// its promise forever — the queue item spliced out of `pending` lost with
+// it, and the action's button (its re-enable rides the ack) left disabled
+// until the next render happens to rebuild it
+export const ACK_TIMEOUT_MS = 5000;
+
+// the wire: one emit under the ack timeout. At the deadline the intent
+// settles either way — down, it re-queues for the reconnect (its tag and
+// its promise ride along, so the flush replays it behind the resume); up,
+// a synthetic failure answers, so the caller never waits on a ghost. A
+// late ack after the re-queue is swallowed.
+function emit (msg, payload, tag) {
+	return new Promise(resolve => {
+		let settled = false;
+		let timer = setTimeout(() => {
+			if(settled) return;
+			settled = true;
+			if(!STATE.socketConnected) pending.push({ msg: msg, payload: payload, resolve: resolve, tag: tag || tagOf(msg) });
+			else resolve({ ok: false, code: "timeout", message: "the server did not answer in time" });
+		}, ACK_TIMEOUT_MS);
+		socket.emit(msg, payload, ack => {
+			clearTimeout(timer);
+			if(settled) return;
+			settled = true;
+			resolve(ack);
+		});
+	});
 }
 
 // the wire itself: one emit, the ack failure logged once (the server
 // answers acked failures through the ack alone)
-function send (msg, payload) {
-	return emit(msg, payload).then(ack => {
+function send (msg, payload, tag) {
+	return emit(msg, payload, tag).then(ack => {
 		if(ack && ack.ok === false) applyError({ message: ack.message || ack.code });
 		return ack;
 	});

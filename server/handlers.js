@@ -132,7 +132,16 @@ function wire (io, lobby, sessions, options, version) {
 				// watchers take no seat: one left over from a player session stands
 				if(wasSeated) room.standUp(playerId);
 			}
-			else if(!room.joinPlayer(playerId, name)) return fail(socket, ack, "name-taken", "another player already sits under that name");
+			else if(!room.joinPlayer(playerId, name)) {
+				// joinPlayer's nulls are the name-clash cases the pre-checks
+				// above already refuse, so today this is latent — but the
+				// session is bound to the new table and the old seat is
+				// already freed: clean up instead of stranding a
+				// bound-without-a-seat session in the registry forever
+				sessions.delete(playerId);
+				socket.leave(room.roomName());
+				return fail(socket, ack, "name-taken", "another player already sits under that name");
+			}
 
 			if(oldSocket) {
 				io.to(oldSocket).emit("error", { code: "replaced", message: "the player reconnected from another connection" });
@@ -273,14 +282,23 @@ function wire (io, lobby, sessions, options, version) {
 
 			room.sync(); // show the seat as disconnected
 
-			// hold the seat for a grace period, then stand the player up
+			// hold the seat for a grace period, then stand the player up.
+			// The callback stands the seat up in the room captured here,
+			// not one resolved by name at fire time: resolving by name is
+			// safe only because Lobby.remove's sweep deletes every bound
+			// session (and sessions.delete kills this timer), so a room
+			// can only vanish from under a live grace through a future
+			// path that removes a room without sweeping — and the capture
+			// then stands the seat in the room it belonged to, never a
+			// re-created namesake. (The invariant is mirrored at the
+			// sweep in Lobby.remove.)
+			let graceRoom = room;
 			clearTimeout(s.graceTimer);
 			s.graceTimer = setTimeout(() => {
 				s.graceTimer = null;
 				if(s.socketId) return; // reconnected in the meantime
-				let live = lobby.get(s.tableName);
 				sessions.delete(s.id);
-				if(live) live.standUp(s.id);
+				graceRoom.standUp(s.id);
 				lobby.broadcastTables();
 			}, options.graceMs);
 			s.graceEndsAt = Date.now() + options.graceMs;

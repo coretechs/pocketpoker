@@ -244,10 +244,13 @@ class Table {
 		this.players.splice(i, 1);
 
 		if(midHand) {
+			// the repaired pair is hasActed and current: startIdx is the
+			// Betting constructor's own bookkeeping (its lead walk runs
+			// before any stand), so nothing reads it after construction
+			// and the repair would be dead weight
 			let b = this.betting,
 				len = this.players.length;
 			b.hasActed.splice(i, 1);
-			if(b.startIdx > i) b.startIdx--;
 			if(b.current === i) {
 				// the leaver was on lead: hand the turn to the next player who can act
 				let next = -1;

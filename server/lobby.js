@@ -838,6 +838,14 @@ class Lobby {
 	// (That is also what closeTable's own sweep used to do, less the push —
 	// it rides the remove now.)
 	//
+	// The sweep is also what keeps the disconnect handler's grace timer
+	// honest: it deletes every bound session — and sessions.delete kills
+	// the timer with it — so the timer's callback (which captures its room
+	// rather than resolving it by name at fire time) can never outlive the
+	// room it stands a seat up in. A removal path that skipped the sweep
+	// would stand the seat in the captured room, never a re-created
+	// namesake; the capture is the belt, the sweep the braces.
+	//
 	// The home table is the one room that never goes: its timers die as
 	// everywhere and the registry rebroadcasts, but the room and the
 	// sessions bound to it stay — no sweep, no table-gone. An emptied home

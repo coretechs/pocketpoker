@@ -4,7 +4,7 @@
 // import of the client modules; state.js is shared and reset between tests.
 // actions.js's socket is a fake that records emitted intents.
 
-const test = require("node:test");
+const { test, mock } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -17,10 +17,11 @@ const fake = {
 	handlers: {},
 	sent: [],
 	reply: null,   // set by a test to make every emit answer with something else
+	lost: false,   // set by a test to make every emit swallow its ack
 	on (ev, fn) { fake.handlers[ev] = fn; },
 	emit (msg, payload, ack) {
 		fake.sent.push({ msg: msg, payload: payload });
-		if(ack) ack(fake.reply || { ok: true });
+		if(ack && !fake.lost) ack(fake.reply || { ok: true });
 	}
 };
 global.io = () => fake;
@@ -105,20 +106,27 @@ test("state: snapshots, event dedupe, cap, errors, me(), clearSeat", async () =>
 	assert.equal(S.chat.length, 1, "the chat tail rides its own feed");
 	assert.equal(h.me().name, "You");
 
-	// the next snapshot's tail reconciles live events
+	// the feed keeps what the wire pushes: a duplicated live line lands —
+	// the old (at, text) key swallowed it, along with genuine identical
+	// lines in the same millisecond — and the next snapshot's tail
+	// reconciles it away
 	h.applyEvent({ at: 1, text: "Hand #1", kind: "hand" });
-	assert.equal(S.log.length, 1, "duplicate tail dropped");
-	h.applyEvent({ at: 2, text: "Ada calls 25", kind: "action" });
-	assert.equal(S.log.length, 2);
+	assert.equal(S.log.length, 2, "the duplicate push lands for now");
+	h.applyEvent({ at: 2, text: "Ada checks", kind: "action" });
+	h.applyEvent({ at: 2, text: "Ada checks", kind: "action" });
+	assert.equal(S.log.length, 4, "two genuine identical lines, one millisecond, both land");
+	h.applyState(s);
+	assert.equal(S.log.length, 1, "the snapshot's tail reconciles the feed");
+
 	h.applyEvent({ at: 2, text: "Ada: hi", kind: "chat" });
-	assert.equal(S.chat.length, 1, "a duplicated chat line drops too");
+	assert.equal(S.chat.length, 2, "a duplicated chat line lands for now too");
 
 	// each feed caps on its own: sixty chat lines neither fill nor evict
 	// the game log, and their own history keeps the newest fifty
 	for(let i = 0; i < 60; i++) h.applyEvent({ at: 10 + i, text: "line " + i, kind: "chat" });
 	assert.equal(S.chat.length, 50, "chat capped at 50");
 	assert.equal(S.chat[49].text, "line 59", "newest kept");
-	assert.equal(S.log.length, 2, "the game log rides beside it, untouched");
+	assert.equal(S.log.length, 1, "the game log rides beside it, untouched");
 
 	h.applyError({ message: "not your turn" });
 	let last = S.log[S.log.length - 1];
@@ -351,6 +359,62 @@ test("reconnect: the queue dies with the seat — replaced or gone", async () =>
 	fake.handlers.connect();
 	await settle();
 	assert.equal(fake.sent.filter(e => e.msg === "chat").length, 0, "the orphaned chat died with the table");
+});
+
+test("the wire: a lost ack settles — synthetic failure up, re-queue down", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.initDom();
+	let actions = await import("../client/actions.js");
+
+	// the emit's timer is the mock's: tick the ack deadline without waiting
+	// it out, and restore the real timers afterwards
+	mock.timers.enable({ apis: [ "setTimeout" ] });
+	let drain = async () => { for(let i = 0; i < 20; i++) await null; };
+	let sendChat = text => {
+		h.$("chatInput").value = text;
+		h.$("chatSend").click();
+	};
+
+	try {
+		// connected, but the ack never lands: at the deadline the intent
+		// settles with a synthetic failure — logged once — instead of
+		// hanging its promise (and the button's ack-riding re-enable) forever
+		fake.lost = true;
+		sendChat("hello?");
+		await drain();
+		assert.ok(fake.sent.some(e => e.msg === "chat"), "the emit rode");
+		assert.equal(h.S.log.length, 0, "nothing logged before the deadline");
+		mock.timers.tick(actions.ACK_TIMEOUT_MS);
+		await drain();
+		assert.equal(h.S.log[h.S.log.length - 1].text, "⚠ the server did not answer in time",
+			"the synthetic failure settles the promise");
+
+		// the connection dies under an in-flight emit: at the deadline the
+		// intent re-queues for the reconnect instead, and the reconnect's
+		// flush replays it behind the resume
+		reset(h.S);
+		fake.sent.length = 0;
+		sendChat("hold that");
+		await drain();
+		h.applyConnection(false);
+		await drain();
+		mock.timers.tick(actions.ACK_TIMEOUT_MS);
+		await drain();
+		assert.equal(h.S.log.length, 0, "the re-queue stays quiet");
+		assert.equal(fake.sent.filter(e => e.msg === "chat").length, 1, "the re-queue has not re-sent yet");
+
+		fake.lost = false;
+		fake.sent.length = 0;
+		fake.handlers.connect();
+		await drain();
+		assert.deepEqual(fake.sent.map(e => e.msg), [ "listTables", "join", "chat" ],
+			"the re-queued chat rides the resume");
+	}
+	finally {
+		mock.reset();
+		fake.lost = false;
+	}
 });
 
 test("header: the connection lamp, the table info, chat, and the leave", async () => {

@@ -56,15 +56,14 @@ export function applyState (s) {
 }
 
 export function applyEvent (e) {
-	// a live log line — chat routes to its own feed; the next snapshot
-	// reconciles each tail
+	// a live log line — chat routes to its own feed. No dedupe here: two
+	// genuine lines can share a millisecond and a text, and an (at, text)
+	// key swallowed the second; a duplicated push is transient anyway —
+	// the next snapshot replaces each tail wholesale
 	let feed = e.kind === "chat" ? STATE.chat : STATE.log;
-	let last = feed[feed.length - 1];
-	if(!last || last.at !== e.at || last.text !== e.text) {
-		feed.push(e);
-		if(feed.length > 50) feed.splice(0, feed.length - 50);
-		notify();
-	}
+	feed.push(e);
+	if(feed.length > 50) feed.splice(0, feed.length - 50);
+	notify();
 }
 
 export function applyError (e) {
