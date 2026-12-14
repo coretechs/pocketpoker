@@ -13,8 +13,9 @@ npm start          # serves on http://localhost:8442 (PORT env to change)
 
 Open the URL in two or more browser windows. Before joining, a lobby lists
 every open table with its players and blinds — the default "House Table" is
-among them from the server's first moment, and no removal path takes it down;
-an escalating table's row cues
+among them from the server's first moment, and no removal path takes it down —
+beside a column of the players connected right now, by the table each holds.
+An escalating table's row cues
 its schedule beside the blinds ("↑2 rounds", "↑5 minutes"). Pick one, watch
 one from the sidelines with Spec, or name a new table to open it. A
 password-protected table's row carries a padlock, and joining it asks for
@@ -177,7 +178,7 @@ the socket.io ack.
 | message   | payload                          | notes |
 |-----------|----------------------------------|-------|
 | `joinLobby` | `{}`                           | asks for the table registry; aliased by `listTables` |
-| `listTables` | `{}`                          | same registry request: `{ ok, tables }` |
+| `listTables` | `{}`                          | same registry request: `{ ok, tables, players }` — the connected players ride the ack beside the registry |
 | `join`    | `{ playerId, name, tableName?, spectator?, password? }` | seats (or resumes) the player; `spectator: true` joins as a watcher with no seat; default table "House Table"; an unknown table name falls back to the home table — a join never opens one; a locked table asks a fresh joiner for its `password` — a session already bound to the table resumes without it |
 | `leave`   | `{}`                             | stands the player and records their cash-out stack; mid-hand wagers become dead money |
 | `start`   | `{}`                             | dealer-only; starts the hand now |
@@ -192,6 +193,7 @@ the socket.io ack.
 |----------|---------|-------|
 | `hello`  | `{ version, now }` | this boot's version (the package's plus the boot's stamp), pushed on every (re)connection; a client whose page first connected to a different version reloads itself, so a restarted server's CSS/JS changes reach open tabs. `now` is the server's clock: the snapshots' deadlines (`turnEndsAt`, `startsAt`, the escalation's `next.at`) ride as server epochs, and the client ticks them against its own clock through the offset this sets, so a skewed clock cannot misread them |
 | `tables` | `[ { name, players, max, status, sb, bb, escalation, locked, home } ]` | the lobby registry: every table on offer (`max` is the seat cap, 9; `escalation` the table's schedule view, or `null`; `locked` the join-password flag — the password itself never rides the row; `home` marks the permanent default table, on every row); broadcast on connect-time requests and whenever players join or leave tables |
+| `players` | `[ { id, name, table, status } ]` | the lobby's connected players: every session holding a live socket, by the table it holds — `status` `seated`, `watching`, or `stood`; a session in the reconnect grace waits off the list. Broadcast with every `tables` push |
 | `state`  | `{ v, table, status, round, stage, sb, bb, escalation, button, dealer, spectator, stood, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null for the viewer, at a contested showdown, and at an uncontested win once the winner shows, `players[].away` flagging a sitting-out seat (the gate counts the live ones); `you.legal` only for the actor, `you.showable` for an uncontested win's winner before they show; a spectator (`spectator: true`, `you: null`) gets no hole cards at all; a stood player's snapshot carries `stood: { chips, canSit }` — the sit-down view |
 | `event`  | `{ at, text, kind }`             | log line: `join`, `leave`, `hand`, `street`, `action`, `result`, `chat` |
 | `error`  | `{ code, message }`              | also pushed on async failures (out-of-turn emits, being replaced) |

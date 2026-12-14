@@ -3,8 +3,8 @@
 // client → server: joinLobby, listTables, join (optional spectator flag and
 // password), leave, start, action, show, away, chat
 // server → client: hello (this boot's version, and the server's clock),
-// state (sanitized snapshot), tables (lobby registry), event (log line),
-// error (the un-acked pushes only)
+// state (sanitized snapshot), tables (lobby registry), players (the lobby's
+// connected players), event (log line), error (the un-acked pushes only)
 //
 // Every handler validates its payload and answers through the socket.io ack;
 // the room does the state work and syncs snapshots to all seated sockets.
@@ -53,8 +53,10 @@ function wire (io, lobby, sessions, options, version) {
 
 		const me = () => sessions.bySocket(socket.id);
 
-		// the lobby registry: on demand, and broadcast whenever tables change
-		const listTables = (payload, ack) => done(ack, { ok: true, tables: lobby.list() });
+		// the lobby registry: on demand, and broadcast whenever tables change.
+		// The ack carries the connected players alongside, so a page's first
+		// lobby view has both without waiting for a push
+		const listTables = (payload, ack) => done(ack, { ok: true, tables: lobby.list(), players: lobby.connectedPlayers() });
 		socket.on("listTables", listTables);
 		socket.on("joinLobby", listTables);
 
@@ -288,6 +290,11 @@ function wire (io, lobby, sessions, options, version) {
 			if(seat && !seat.away) room.cancelStart();
 
 			room.sync(); // show the seat as disconnected
+
+			// the seat's window just left: the lobby's connected players lose
+			// it now, not at the grace's expiry — the registry push carries the
+			// players alongside
+			lobby.broadcastTables();
 
 			// hold the seat for a grace period, then stand the player up.
 			// The callback stands the seat up in the room captured here,

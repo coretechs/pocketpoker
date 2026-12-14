@@ -17,6 +17,7 @@ const DOM = {
 	away: document.getElementById("away"),
 	lobby: document.getElementById("lobby"),
 	lobbyList: document.getElementById("lobbyList"),
+	lobbyPlayers: document.getElementById("lobbyPlayers"),
 	main: document.getElementById("main"),
 	player: document.getElementById("player"),
 	gameCards: document.getElementById("gameCards"),
@@ -29,6 +30,7 @@ const DOM = {
 	chatRow: document.getElementById("chatRow"),
 	chatInput: document.getElementById("chatInput"),
 	chatSend: document.getElementById("chatSend"),
+	feeds: document.getElementById("feeds"),
 	messages: document.getElementById("messages"),
 	chatLog: document.getElementById("chatLog")
 };
@@ -40,7 +42,7 @@ const KIND_CLASS = {
 };
 
 const seatEls = new Map(); // player id → row element refs
-let boardSig = "", handSig = "", handCards = "", logSig = "", chatSig = "", statusSig = "", actionsSig = "", lobbySig = "";
+let boardSig = "", handSig = "", handCards = "", logSig = "", chatSig = "", statusSig = "", actionsSig = "", lobbySig = "", lobbyPlayersSig = "";
 let lastPotTotal = null;
 
 function el (tag, cls, text) {
@@ -131,6 +133,9 @@ function renderHeader (s) {
 		DOM.tableInfo.append(more);
 	}
 	DOM.leave.hidden = !seated;
+	// the feeds belong to the table: the lobby stands in their place, the
+	// chat's own window and the game log alike staying out of its way
+	DOM.feeds.hidden = !seated;
 	// the sit-out toggle rides the header beside the way out: your seat's
 	// state, not the table's — out of the rounds (the seat, the chips, and
 	// the session all stay; the next deal skips the seat) or back in.
@@ -162,10 +167,16 @@ function renderConn () {
 	DOM.connLabel.textContent = STATE.socketConnected ? "Connected" : "Disconnected";
 }
 
-// the multi-table lobby: name, seats, and blinds of every table on offer
+// the multi-table lobby: the tables on offer on the left, the connected
+// players' column on the right
 function renderLobby () {
 	if(DOM.lobby.hidden) return;
+	renderLobbyTables();
+	renderLobbyPlayers();
+}
 
+// name, seats, and blinds of every table on offer
+function renderLobbyTables () {
 	let sig = JSON.stringify(STATE.tables);
 	if(sig === lobbySig) return;
 	lobbySig = sig;
@@ -222,6 +233,33 @@ function renderLobby () {
 		if(esc) row.append(esc);
 		row.append(status, joinBtn, specBtn);
 		DOM.lobbyList.appendChild(row);
+	}
+}
+
+// the connected players' column: every session holding a live socket, by
+// the table it holds — the seat's name plain, the watch and the stood bench
+// cued. The lobby's own browse carries no session, so the list is the
+// server's alone: whoever is here now, not who was
+function renderLobbyPlayers () {
+	let players = STATE.players || [],
+		sig = JSON.stringify(players);
+	if(sig === lobbyPlayersSig) return;
+	lobbyPlayersSig = sig;
+
+	DOM.lobbyPlayers.innerHTML = "";
+	DOM.lobbyPlayers.append(el("div", "hint",
+		!players.length ? "Nobody connected yet…" :
+		players.length === 1 ? "1 player connected" : players.length + " players connected"));
+
+	for(let p of players) {
+		let row = el("div", "lobbyPlayer"),
+			name = el("span", "lobbyPlayerName", p.name),
+			where = el("span", "lobbyPlayerWhere",
+				p.status === "watching" ? "watching " + p.table :
+				p.status === "stood" ? "stood at " + p.table :
+				p.table);
+		row.append(name, where);
+		DOM.lobbyPlayers.appendChild(row);
 	}
 }
 

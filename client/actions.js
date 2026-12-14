@@ -3,7 +3,7 @@
 // The client never advances the game directly: every intent goes through an
 // emit, and ack failures surface as log errors.
 
-import { STATE, applyState, applyEvent, applyError, applyConnection, applyHello, applyTables, clearSeat } from "./state.js";
+import { STATE, applyState, applyEvent, applyError, applyConnection, applyHello, applyTables, applyPlayers, clearSeat } from "./state.js";
 
 const socket = io(window.location.origin, { autoConnect: true });
 
@@ -70,12 +70,16 @@ export function clearPending () {
 
 socket.on("connect", () => {
 	applyConnection(true);
-	// the lobby registry arrives on connect and with every table change —
-	// the connect's own answer is the ack, not a broadcast: a page loaded
-	// onto a running server must see its tables without waiting for the
-	// next join, leave, or status change to push one
+	// the lobby registry — and the connected players beside it — arrive on
+	// connect and with every table change: the connect's own answer is the
+	// ack, not a broadcast, so a page loaded onto a running server must see
+	// its tables without waiting for the next join, leave, or status change
+	// to push one
 	emit("listTables", {}).then(ack => {
-		if(ack && ack.ok) applyTables(ack.tables);
+		if(ack && ack.ok) {
+			applyTables(ack.tables);
+			applyPlayers(ack.players);
+		}
 	});
 	// a stored identity resumes its seat automatically; the buffered
 	// intents ride along behind it — a refused resume would refuse them
@@ -90,6 +94,7 @@ socket.on("connect", () => {
 socket.on("disconnect", () => applyConnection(false));
 socket.on("state", s => applyState(s));
 socket.on("tables", tables => applyTables(tables));
+socket.on("players", players => applyPlayers(players));
 socket.on("event", e => applyEvent(e));
 socket.on("error", e => applyError(e));
 socket.on("hello", hello => {

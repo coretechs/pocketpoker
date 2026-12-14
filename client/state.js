@@ -16,6 +16,7 @@ export const STATE = {
 	socketConnected: false,
 	snapshot: null,     // latest `state` payload, or null when not seated
 	tables: [],         // lobby registry: the tables on offer
+	players: [],        // the lobby's connected players: name, table, and what they do there
 	log: [],            // game log: snapshot tail, extended by live events
 	chat: [],           // chat lines — their own feed, with their own cap
 	peek: false,        // hole cards toggled face-up
@@ -117,6 +118,14 @@ export function applyHello (version, now) {
 // the lobby registry from the server: every table on offer, live
 export function applyTables (tables) {
 	STATE.tables = tables || [];
+	notify();
+}
+
+// the lobby's connected players from the server: every session holding a
+// live socket, live. A push without one leaves the list empty rather than
+// stale, the registry's own rule
+export function applyPlayers (players) {
+	STATE.players = players || [];
 	notify();
 }
 

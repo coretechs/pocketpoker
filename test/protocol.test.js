@@ -32,7 +32,7 @@ async function boot (options, stacksPath, adminPassword, adminThrottle) {
 
 function makePlayer (srv, id, name) {
 	let socket = connect("http://localhost:" + srv.port, { transports: [ "websocket" ], forceNew: true }),
-		w = { socket: socket, id: id, name: name, states: [], tables: [], events: [], errors: [], hellos: [], waiters: [] };
+		w = { socket: socket, id: id, name: name, states: [], tables: [], players: [], events: [], errors: [], hellos: [], waiters: [] };
 
 	socket.on("hello", h => w.hellos.push(h));
 	socket.on("state", s => {
@@ -43,11 +43,16 @@ function makePlayer (srv, id, name) {
 		w.tables.push(list);
 		for(let fn of [ ...w.waiters ]) fn();
 	});
+	socket.on("players", list => {
+		w.players.push(list);
+		for(let fn of [ ...w.waiters ]) fn();
+	});
 	socket.on("event", e => w.events.push(e));
 	socket.on("error", e => w.errors.push(e));
 
 	w.latest = () => w.states[w.states.length - 1];
 	w.latestTables = () => w.tables[w.tables.length - 1];
+	w.latestPlayers = () => w.players[w.players.length - 1];
 
 	w.until = (pred, what, timeout = 3000) => new Promise((resolve, reject) => {
 		let finish = () => {
@@ -89,6 +94,25 @@ function makePlayer (srv, id, name) {
 		let timer = setTimeout(() => {
 			w.waiters = w.waiters.filter(x => x !== finish);
 			reject(new Error("timeout waiting for " + what + "; tables: " + JSON.stringify(w.latestTables())));
+		}, timeout);
+		w.waiters.push(finish);
+		finish();
+	});
+
+	// the same for the connected players' pushes (the registry rides them
+	// together, so the shared waiters fire on both)
+	w.playersUntil = (pred, what, timeout = 3000) => new Promise((resolve, reject) => {
+		let finish = () => {
+			let list = w.latestPlayers();
+			if(list && pred(list)) {
+				clearTimeout(timer);
+				w.waiters = w.waiters.filter(x => x !== finish);
+				resolve(list);
+			}
+		};
+		let timer = setTimeout(() => {
+			w.waiters = w.waiters.filter(x => x !== finish);
+			reject(new Error("timeout waiting for " + what + "; players: " + JSON.stringify(w.latestPlayers())));
 		}, timeout);
 		w.waiters.push(finish);
 		finish();
@@ -1103,6 +1127,40 @@ test("lobby: a running hand is reflected in the registry", async t => {
 	// the idle hand times out and the table waits again
 	list = await p0.tablesUntil(l => l[0].status === "waiting", "the table waits again");
 	assert.equal(list[0].players, 2);
+});
+
+test("lobby: the connected players ride the registry pushes", async t => {
+	let srv = await boot({ startMs: 5000, turnMs: 5000 });
+	let p0 = await makePlayer(srv, "p0", "Player0"),
+		p1 = await makePlayer(srv, "p1", "Player1"),
+		p2 = await makePlayer(srv, "p2", "Player2");
+	t.after(() => shutdown(srv, [ p0, p1, p2 ]));
+
+	// the registry's own ack carries the players beside the tables: the
+	// joiner shows up seated under the table, nobody else on the server yet
+	let ack = await p0.join();
+	assert.equal(ack.ok, true);
+	ack = await p1.emit("listTables", {});
+	assert.equal(ack.ok, true);
+	assert.deepEqual(ack.players, [ { id: "p0", name: "Player0", table: "House Table", status: "seated" } ]);
+
+	// every join pushes the list to all sockets: Player1 sees both players
+	ack = await p1.join();
+	assert.equal(ack.ok, true);
+	let list = await p0.playersUntil(l => l.length === 2, "both players connected");
+	assert.deepEqual(list.map(p => p.name).sort(), [ "Player0", "Player1" ]);
+
+	// the watch joins beside them, cued as watching — no seat, same table
+	ack = await p2.emit("join", { playerId: "p2", name: "Player2", spectator: true });
+	assert.equal(ack.ok, true);
+	list = await p1.playersUntil(l => l.some(p => p.id === "p2"), "the watch shows up");
+	assert.equal(list.find(p => p.id === "p2").status, "watching");
+
+	// a dropped window leaves the list at once: the grace holds the seat,
+	// not the connected column
+	p0.socket.disconnect();
+	list = await p1.playersUntil(l => !l.some(p => p.id === "p0"), "the dropped window leaves the list");
+	assert.equal(list.some(p => p.id === "p2" && p.status === "watching"), true, "the watch stays");
 });
 
 test("bust: leave and rejoin cannot start a hand with one player", async t => {

@@ -1,9 +1,30 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the winner's cycle narrows to the medal — 2026-12-13.)
+the lobby gains its connected players' column — 2026-12-13.)
 
 ## Where things stand
+
+- **The lobby gains a connected players' column, and the feeds step aside
+  (2026-12-13)**: the lobby is two columns now — the tables on offer on
+  the left, and on the right the players who are here: `Lobby.
+  connectedPlayers()` walks the session registry for every session holding
+  a live socket and reports each with its table and what it does there (a
+  seat, `watching`, or the stood bench), sorted by table then name; a
+  session in the reconnect grace (socket detached, seat held) waits off
+  the list. The list rides the registry's every push — `broadcastTables`
+  emits a `players` event beside `tables`, and the `listTables`/
+  `joinLobby` ack carries `players` alongside `tables`, so a page's first
+  lobby view has both without waiting for a push. A disconnect now
+  re-broadcasts too, so a dropped window leaves the column at once rather
+  than at the grace's expiry. The client keeps the list in `STATE.
+  players` (`applyPlayers`) and renders it in `#lobbyPlayers` — a matching
+  dark panel, the count's hint on top, one row per player: the name bold,
+  the table (cued for the watch and the bench) dimmed beside it. On the
+  phone the two columns stack. And the feeds belong to the table now:
+  `renderHeader` hides `#feeds` while the lobby stands, so the chat window
+  and the game log rise with the first snapshot instead of sitting out
+  under the lobby. 229 tests, lint clean.
 
 - **The winner's cycle narrows to the medal (2026-12-13)**: the seat box
   stops stepping the colour wheel — the `winnerEdge` keyframes come off

@@ -274,18 +274,45 @@ test("lobby: broadcastTables pushes the registry to every socket", () => {
 	room.joinPlayer("a", "Ann");
 
 	lobby.broadcastTables();
-	assert.equal(emitted.length, 1);
+	assert.equal(emitted.length, 2, "the connected players ride the registry's push");
 	assert.equal(emitted[0][0], "tables");
 	assert.deepEqual(emitted[0][1], [ { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true } ]);
+	assert.deepEqual(emitted[1], [ "players", [] ], "no session bound, nobody connected");
 
 	// emptying and removing a room reaches the watchers too — a non-home one;
 	// the home room's own removal is pinned by the busted-rejoiner's spare
 	room.table.stand("a");
 	let other = lobby.getOrCreate("High Table");
 	lobby.remove(other);
-	assert.equal(emitted.length, 2);
+	assert.equal(emitted.length, 4);
 	assert.equal(lobby.get(HOME_TABLE), room, "the emptied home room stays");
-	assert.deepEqual(emitted[1][1], [ { name: "House Table", players: 0, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true } ]);
+	assert.deepEqual(emitted[2][1], [ { name: "House Table", players: 0, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true } ]);
+	assert.deepEqual(emitted[3], [ "players", [] ]);
+});
+
+test("lobby: connectedPlayers lists the live sockets by their table", () => {
+	let lobby = fakeLobby();
+	let house = lobby.get(HOME_TABLE),
+		high = lobby.getOrCreate("High Table");
+
+	// a seated player at each table, a stood session, and the watch: the
+	// seat's name plain, the bench and the watcher cued
+	seat(lobby, house, "a", "Ann");
+	seat(lobby, high, "b", "Bo");
+	high.joinPlayer("c", "Cy");
+	high.standUp("c");                                                   // busted off the seat…
+	lobby.deps.sessions.bind("c", "Cy", "sock-c", high.name);            // …but the window holds on
+	lobby.deps.sessions.bind("w", "Wendy", "sock-w", house.name, "spectator");
+
+	// Ann's window drops into the reconnect grace: the seat holds, the
+	// socket is gone, and the lobby's list is the live ones alone
+	lobby.deps.sessions.disconnect(lobby.deps.sessions.get("a"));
+
+	assert.deepEqual(lobby.connectedPlayers(), [
+		{ id: "b", name: "Bo", table: "High Table", status: "seated" },
+		{ id: "c", name: "Cy", table: "High Table", status: "stood" },
+		{ id: "w", name: "Wendy", table: "House Table", status: "watching" }
+	], "sorted by table, then name; the disconnected seat waits off the list");
 });
 
 test("lobby: a spectator snapshot carries no hole cards, not even at showdown", () => {

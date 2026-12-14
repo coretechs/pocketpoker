@@ -52,6 +52,7 @@ function reset (S, patch) {
 	S.log = [];
 	S.chat = [];
 	S.tables = [];
+	S.players = [];
 	S.tablePasswords = {};
 	S.peek = false;
 	S.spectator = false;
@@ -1342,20 +1343,33 @@ test("lobby: the registry arrives on connect, not only on broadcasts", async () 
 
 	// the connect's listTables ack fills the registry: a page loaded onto a
 	// running server sees its tables without waiting for the next change to
-	// push one
-	fake.reply = { ok: true, tables: [ { name: "House Table", players: 2, status: "inhand", sb: 10, bb: 25 } ] };
+	// push one — and the connected players ride the same ack
+	fake.reply = {
+		ok: true,
+		tables: [ { name: "House Table", players: 2, status: "inhand", sb: 10, bb: 25 } ],
+		players: [ { id: "ada", name: "Ada", table: "House Table", status: "seated" } ]
+	};
 	fake.handlers.connect();
 	await settle();
 	fake.reply = null;
 	assert.equal(h.S.tables.length, 1);
 	assert.equal(h.S.tables[0].name, "House Table");
+	assert.equal(h.S.players.length, 1);
+	assert.equal(h.S.players[0].name, "Ada");
+
+	// the players' own push keeps the list live
+	h.applyPlayers([ { id: "bob", name: "Bob", table: "High Table", status: "watching" } ]);
+	assert.equal(h.S.players.length, 1);
+	assert.equal(h.S.players[0].status, "watching");
 
 	// a bare ok (no registry on it) leaves the list empty rather than stale
 	reset(h.S);
+	h.applyPlayers([ { id: "ada", name: "Ada", table: "House Table", status: "seated" } ]);
 	h.applyTables([ { name: "Old Table", players: 1, status: "waiting", sb: 10, bb: 25 } ]);
 	fake.handlers.connect();
 	await settle();
 	assert.deepEqual(h.S.tables, []);
+	assert.deepEqual(h.S.players, [], "the players list empties with the registry");
 });
 
 test("lobby: the table list drives the pre-join view", async () => {
@@ -1441,6 +1455,46 @@ test("lobby: the table list drives the pre-join view", async () => {
 	assert.equal(h.local.getItem("spectator"), null, "the watch's flag goes with it");
 	assert.equal(h.$("lobby").hidden, false);
 	assert.equal(h.$("main").hidden, true);
+});
+
+test("lobby: the connected players stand in their own column, and the feeds stay out of it", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.initDom();
+
+	h.applyTables([ { name: "House Table", players: 2, status: "waiting", sb: 10, bb: 25 } ]);
+	h.render();
+
+	// the panel stands beside the table list; an empty server reads the hint
+	let panel = h.$("lobbyPlayers");
+	assert.equal(panel.hidden, false);
+	assert.equal(panel.children[0].className, "hint");
+	assert.equal(panel.children[0].textContent, "Nobody connected yet…");
+
+	h.applyPlayers([
+		{ id: "ada", name: "Ada", table: "House Table", status: "seated" },
+		{ id: "bob", name: "Bob", table: "High Table", status: "watching" },
+		{ id: "cal", name: "Cal", table: "House Table", status: "stood" }
+	]);
+	h.render();
+
+	assert.equal(panel.children[0].textContent, "3 players connected");
+	let rows = [ ...panel.querySelectorAll(".lobbyPlayer") ];
+	assert.equal(rows.length, 3);
+	assert.equal(rows[0].querySelector(".lobbyPlayerName").textContent, "Ada");
+	assert.equal(rows[0].querySelector(".lobbyPlayerWhere").textContent, "House Table");
+	assert.equal(rows[1].querySelector(".lobbyPlayerWhere").textContent, "watching High Table");
+	assert.equal(rows[2].querySelector(".lobbyPlayerWhere").textContent, "stood at House Table");
+
+	// the feeds belong to the table: the lobby stands in their place, the
+	// chat window and the game log alike out of its way — and back with the
+	// first snapshot
+	assert.equal(h.$("feeds").hidden, true);
+
+	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
+	h.render();
+	assert.equal(h.$("lobby").hidden, true);
+	assert.equal(h.$("feeds").hidden, false, "seated: the feeds come back");
 });
 
 test("lobby: a locked table's row carries the padlock, and joining asks for the password", async () => {

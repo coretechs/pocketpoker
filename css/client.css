@@ -152,6 +152,7 @@ p {
 
 #lobby {
   justify-content: center;
+  gap: 0.5rem;
   margin-top: 0.1rem;
 }
 
@@ -162,6 +163,50 @@ p {
   flex-direction: column;
   align-items: stretch;
   padding: 0.3rem;
+}
+
+/* the connected players' column: the lobby's right-hand box beside the
+   table list — a matching dark panel, the count's hint on top, one row per
+   connected player: the name bold, and the table they hold dimmed beside
+   it (the watch and the stood bench cued) */
+#lobbyPlayers {
+  background-color: #222222;
+  border-radius: 4px;
+  min-width: 25%;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.15rem;
+  padding: 0.3rem;
+}
+
+.lobbyPlayer {
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.6rem;
+  padding: 0.15rem 0.3rem;
+  border-radius: 3px;
+}
+
+.lobbyPlayer:hover {
+  background-color: #333333;
+}
+
+/* the name holds one line and ellipsizes when the cell runs short; the
+   table cue gives way the same way */
+.lobbyPlayer .lobbyPlayerName {
+  font-weight: bold;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lobbyPlayer .lobbyPlayerWhere {
+  color: var(--status-grey);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .lobbyTable {
@@ -1097,6 +1142,17 @@ p {
      the base rule now) */
   .seatHead, .seatMoney, .seatFoot {
     flex-wrap: wrap;
+  }
+
+  /* the lobby's two columns no longer stand side by side: the connected
+     players' panel falls beneath the table list, full width, the pair
+     stacking as the phone's own column */
+  #lobby {
+    flex-wrap: wrap;
+  }
+
+  #lobbyList, #lobbyPlayers {
+    min-width: 100%;
   }
 
   /* the lobby row's min-widths (10 + 6 + 7 + 6 + 5rem) total ≈590px and land

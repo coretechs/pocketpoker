@@ -942,6 +942,29 @@ class Lobby {
 		return out;
 	}
 
+	// the lobby's connected players: every session holding a live socket,
+	// each with the table it is bound to and what it does there — a seat,
+	// the watch, or the stood bench. A session in the reconnect grace (the
+	// socket detached, the seat held) waits off the list: the lobby shows
+	// who is here now, not who was. Sorted by table, then name, so the
+	// column reads the same on every push.
+	connectedPlayers () {
+		let out = [];
+		for(let s of this.deps.sessions.list()) {
+			if(!s.socketId) continue;
+			let room = this.rooms.get(s.tableName),
+				seated = room ? room.seatOf(s.id) >= 0 : false;
+			out.push({
+				id: s.id,
+				name: s.name,
+				table: s.tableName,
+				status: s.type === "spectator" ? "watching" : seated ? "seated" : "stood"
+			});
+		}
+		out.sort((a, b) => a.table.localeCompare(b.table) || a.name.localeCompare(b.name));
+		return out;
+	}
+
 	// admin override: set a player's stack to `chips`, right now — mid-hand
 	// or between. Seated players carry it immediately: it persists to the
 	// stacks file (the admin's word is the new settled truth), the table logs
@@ -1093,10 +1116,12 @@ class Lobby {
 		return { ok: true };
 	}
 
-	// push the table registry to every socket watching the lobby; the admin
-	// back office (deps.adminSync, wired by server.js) rides along
+	// push the table registry — and the connected players beside it — to
+	// every socket watching the lobby; the admin back office (deps.adminSync,
+	// wired by server.js) rides along
 	broadcastTables () {
 		this.deps.io.emit("tables", this.list());
+		this.deps.io.emit("players", this.connectedPlayers());
 		if(this.deps.adminSync) this.deps.adminSync();
 	}
 }
