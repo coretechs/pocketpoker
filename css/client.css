@@ -309,11 +309,20 @@ p {
   text-overflow: ellipsis;
 }
 
+/* the row wraps from the base rule up: the two lobby columns share the
+   width, and the table list shrinks toward its 50% floor on the way down —
+   between ≈800px and the phone's 600px its box goes narrower than the row's
+   content, and the buttons riding the right end (margin-left: auto) overflowed
+   under the players panel's opaque background, or past the viewport on the
+   risers' wider rows: the Join and Spec buttons simply vanished. Wrapped, the
+   fields stack onto as many lines as the room needs; on the wide desktop the
+   row still fits one line, the cells' min-widths keeping the columns aligned. */
 .lobbyTable {
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 0.6rem;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.6rem;
   padding: 0.15rem 0.3rem;
   border-radius: 3px;
 }
@@ -1277,15 +1286,11 @@ p {
     min-width: 100%;
   }
 
-  /* the lobby row's min-widths (10 + 6 + 7 + 6 + 5rem) total ≈590px and land
-     the Join button's right edge past a 390px screen — one row wider than
-     the viewport widens the whole layout viewport, so the lobby zoomed out
-     entirely. The fields shed their columns and wrap onto as many lines as
-     they need; the name ellipsizes like the seat's does. */
-  .lobbyTable {
-    flex-wrap: wrap;
-    gap: 0.2rem 0.6rem;
-  }
+  /* the lobby row wraps from the base rule now; what the phone band still
+     sheds are the cells' min-widths (10 + 6 + 7 + 6 + 5rem, ≈590px total),
+     which would land the buttons' line past a 390px screen even wrapped —
+     the fields pack tight instead, and the name ellipsizes like the seat's
+     does. */
 
   .lobbyTable .lobbyName {
     min-width: 0;
