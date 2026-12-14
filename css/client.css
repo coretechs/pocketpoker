@@ -810,6 +810,15 @@ p {
   background-image: linear-gradient(var(--you-wash), var(--you-wash));
 }
 
+/* your own seat holding the button: the edge goes white — the ring out with
+   it, so the two read as one — over a dim gray face. The shorthand resets the
+   accent wash, so the gray is the whole face */
+.seat.you.dealer {
+  border-color: white;
+  box-shadow: 0 0 0 1px white, var(--card-shadow);
+  background: dimgray;
+}
+
 .seat.folded {
   opacity: 0.45;
 }
