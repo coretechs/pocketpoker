@@ -104,7 +104,7 @@ export function applyError (e) {
 		return;
 	}
 	// the table-gone push: the room the session was bound to went away
-	// under it — the admin stood the last seated player, the table was
+	// under it — the last player left or was ended out, the table was
 	// closed. Without this the window freezes on the dead table's last
 	// snapshot with every action failing not-seated, so it steps back to
 	// the lobby the way clearTable does: the name stays, the dead table's

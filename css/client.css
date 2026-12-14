@@ -168,7 +168,7 @@ p {
 /* the connected players' column: the lobby's right-hand box beside the
    table list — a matching dark panel, the count's hint on top, one row per
    connected player: the name bold, and the table they hold dimmed beside
-   it (the watch and the stood bench cued) */
+   it (the watch cued) */
 #lobbyPlayers {
   background-color: #222222;
   border-radius: 4px;
@@ -477,7 +477,7 @@ p {
 }
 
 /* the fill itself: the buttons share the column's height evenly — a lone
-   button (Sit down, the short-shove All In) takes the whole of it. The
+   button (the short-shove All In) takes the whole of it. The
    win's Show is the exception: a plain button at its content size,
    centred in the column, not the area's whole height */
 .actCol > button {
@@ -548,7 +548,7 @@ p {
 
 /* The action buttons carry a class per role — render.js's actionButton()
    names them (btnFold, btnCall, btnCheck, btnPreset, btnRaise, btnAllin,
-   sitDown, btnShow) — so the colours below never guess a button's place:
+   btnShow) — so the colours below never guess a button's place:
    the actions' column stacks as Check *or* Call, Raise, Fold (the lone
    All In short of a raise range; the lone Show at an uncontested win),
    and the component holds the presets and All In. They wear the header's
@@ -586,9 +586,9 @@ p {
   background-color: #2f6fc2;
 }
 
-/* Check: green — nothing committed to call; shares its face with Sit down
-   and Show (the uncontested win's reveal-the-hand button) */
-.btnCheck, .sitDown, .btnShow {
+/* Check: green — nothing committed to call; shares its face with Show
+   (the uncontested win's reveal-the-hand button) */
+.btnCheck, .btnShow {
   color: var(--green-text);
   background-color: #33993c;
 }
@@ -1223,15 +1223,15 @@ p {
      player box's own flex items. The actions' column becomes one row of
      thirds — Check/Call, Raise, and Fold — on the full-width row beneath;
      the raise component is promoted onto the hole cards' row, filling the
-     rest of it. A lone control (the Sit down button, the win's Show, the
-     chips note) spans the grid alone. Every cell keeps its 2.75rem tap
-     height; at 320 the columns run ≈97px. */
+     rest of it. A lone control (the lone All In, the win's Show) spans the
+     grid alone. Every cell keeps its 2.75rem tap height; at 320 the columns
+     run ≈97px. */
   #playerButtons {
     display: contents;
   }
 
   /* the identity arm follows the component to the row's right end (it
-     shows only stood and spectating, when the component is away) */
+     shows only spectating, when the component is away) */
   #playerMeta {
     order: 2;
   }

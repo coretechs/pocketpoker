@@ -13,7 +13,7 @@
   --gold-plate: linear-gradient(180deg, #ffe28a 0%, #f2b632 55%, #cf8f1e 100%);
   --gold-rim: #4a3505;      /* the pot plaque's border */
   --gold-text: #3a2c08;     /* dark text on gold: the plaque, the Raise button */
-  --green-text: #eeffee;    /* Check and Sit down */
+  --green-text: #eeffee;    /* Check and Show */
   /* the dark card language: seat boxes and the player box share it */
   --card-face: rgba(12, 18, 14, 0.78);
   --card-edge: rgba(255, 255, 255, 0.28);

@@ -80,7 +80,7 @@ function snap (over) {
 		sb: 10, bb: 25, escalation: null, button: 0, dealer: "Ada", board: [],
 		pot: { inPot: 0, inFront: 0, total: 0 },
 		players: [], turn: null, turnEndsAt: null, startsAt: null,
-		log: [], result: null, you: null, stood: null
+		log: [], result: null, you: null
 	}, over);
 }
 
@@ -261,8 +261,8 @@ test("state: a vanished table steps the window back to the lobby", async () => {
 	h.local.setItem("tableName", "House Table");
 	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
 
-	// the table-gone push — the admin stood the last seated player, the
-	// table closed: the frozen view clears and the window steps back the
+	// the table-gone push — the admin ended the last seated player's
+	// session, the table closed: the frozen view clears and the window steps back the
 	// way clearTable does, the name kept and the dead table's name not
 	h.applyError({ code: "table-gone", message: "the table closed" });
 	assert.equal(h.S.snapshot, null, "the dead table's view clears");
@@ -478,7 +478,7 @@ test("header: the connection lamp, the table info, chat, and the leave", async (
 	assert.ok(!h.$("conn").classList.contains("off"));
 
 	// seated: the table info fills the middle, and the header's Leave rises
-	// right after it — the one way out, seat, stood bench, or watch
+	// right after it — the one way out, your seat or the watch alike
 	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
 	h.render();
 	assert.equal(h.$("tableInfo").textContent, "House Table  ·  blinds 10/25");
@@ -822,48 +822,35 @@ test("actions: the status line carries the hints while it is not my turn", async
 	assert.equal(line.textContent, "", "the status line stands down while the controls show, keeping its row");
 });
 
-test("stand: the sit-down button appears once the stack covers the big blind", async () => {
+test("sit out: a busted seat stays put — no sit-down control, the line reads the wait", async () => {
 	let h = await harness();
 	reset(h.S);
 	h.initDom();
-	let box = h.$("playerButtons");
+	let box = h.$("playerButtons"), line = h.$("statusLine"), away = h.$("away");
 
-	// a stood snapshot: no seat, the stand view, chips below the big blind
+	// the busted snapshot: chips below the big blind, the seat away. The seat
+	// stays — the header's toggle carries the way back (the toggle's own test
+	// above), and the action row keeps its quiet for the sitter
 	h.applyState(snap({
-		spectator: true, you: null, stood: { chips: 5, canSit: false },
-		players: [ seat("ada", "Ada") ]
+		button: 1, startsAt: null,
+		players: [ seat("you", "You", { away: true, chips: 5 }), seat("ada", "Ada") ]
 	}));
 	h.render();
-	assert.equal(h.$("playerName").textContent, "You (standing)");
-	assert.equal(box.querySelectorAll("button").length, 0, "broke: no button yet");
-	assert.match(box.textContent, /You have 5 — you need 25 chips to sit down/);
-	assert.equal(h.$("statusLine").textContent, "", "the stood note stays with the button, not the status line");
+	assert.equal(h.$("playerName").textContent, "You", "the seat holder's name carries no suffix");
+	assert.equal(box.querySelectorAll("button").length, 0, "the action row stays quiet");
+	assert.match(line.textContent, /Waiting for players…/);
+	assert.equal(line.querySelector("[data-countdown]"), null, "one live seat: no countdown to arm");
+	assert.equal(away.textContent, "Back in", "the toggle offers the way back");
 
-	// the admin's top-up syncs the view: the button appears
+	// the admin's top-up syncs live: the chips land on the seated stack, the
+	// seat still sitting out — the player's own toggle is the way back in
 	h.applyState(snap({
-		spectator: true, you: null, stood: { chips: 500, canSit: true },
-		players: [ seat("ada", "Ada") ]
+		button: 1, startsAt: null,
+		players: [ seat("you", "You", { away: true, chips: 500 }), seat("ada", "Ada") ]
 	}));
 	h.render();
-	let buttons = [ ...box.querySelectorAll("button") ];
-	assert.equal(buttons.length, 1);
-	assert.equal(buttons[0].textContent, "Sit down");
-	assert.ok(buttons[0].className.includes("sitDown"), "styled off the positional rules");
-
-	// sitting down is the join intent — a plain re-seat
-	buttons[0].click();
-	await settle();
-	assert.deepEqual(fake.sent[fake.sent.length - 1], {
-		msg: "join",
-		payload: { playerId: "you", name: "You", tableName: "House Table" }
-	});
-
-	// re-seated: the stand view goes away, the action row returns
-	h.applyState(snap({ button: 1, players: [ seat("you", "You"), seat("ada", "Ada") ] }));
-	h.render();
-	assert.equal(h.$("playerName").textContent, "You");
 	assert.equal(box.querySelectorAll("button").length, 0);
-	assert.match(h.$("statusLine").textContent, /Waiting for players…/);
+	assert.match(line.textContent, /Waiting for players…/);
 });
 
 test("showdown: the winner's Show button replaces the action column", async () => {
@@ -1512,7 +1499,7 @@ test("lobby: the connected players stand in their own column, and the feeds stay
 	h.applyPlayers([
 		{ id: "ada", name: "Ada", table: "House Table", status: "seated" },
 		{ id: "bob", name: "Bob", table: "High Table", status: "watching" },
-		{ id: "cal", name: "Cal", table: "House Table", status: "stood" }
+		{ id: "cal", name: "Cal", table: "House Table", status: "seated" }
 	]);
 	h.render();
 
@@ -1522,7 +1509,7 @@ test("lobby: the connected players stand in their own column, and the feeds stay
 	assert.equal(rows[0].querySelector(".lobbyPlayerName").textContent, "Ada");
 	assert.equal(rows[0].querySelector(".lobbyPlayerWhere").textContent, "House Table");
 	assert.equal(rows[1].querySelector(".lobbyPlayerWhere").textContent, "watching High Table");
-	assert.equal(rows[2].querySelector(".lobbyPlayerWhere").textContent, "stood at House Table");
+	assert.equal(rows[2].querySelector(".lobbyPlayerWhere").textContent, "House Table", "a seated row reads plain — the sitter included");
 
 	// the feeds belong to the table: the lobby stands in their place, the
 	// chat window and the game log alike out of its way — and back with the

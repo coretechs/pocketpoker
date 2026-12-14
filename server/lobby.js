@@ -4,8 +4,8 @@
 // needs: waiting → inhand → showdown → waiting, auto-start, per-turn action
 // timers, the event log, and sanitized per-viewer state snapshots. Spectators
 // ride along: they receive snapshots (without hole cards) but never sit.
-// Stood players keep a seatless session too — their snapshots carry the
-// sit-down view (chips + whether the stack covers the big blind).
+// A busted player keeps their seat — they sit out the rounds until an admin
+// tops the stack up and they toggle back in.
 
 const poker = require("../poker.js");
 
@@ -26,8 +26,6 @@ const DEFAULTS = {
 const HOME_TABLE = "House Table";
 
 const STREET_NAMES = { 2: "Flop", 3: "Turn", 4: "River" };
-
-const STOOD_KEEP = 50;    // stood entries the roster remembers per room
 
 const MAX_PLAYERS = 9;    // seats per table: the ring's slot count (client/render.js)
 
@@ -92,7 +90,6 @@ class TableRoom {
 		this.startTimer = null;
 		this.turnTimer = null;
 		this.resultTimer = null;
-		this.stood = [];          // players stood for busting, newest last
 		this.shown = new Set();   // player ids that showed their hand at an uncontested showdown
 	}
 
@@ -154,7 +151,6 @@ class TableRoom {
 		if(typeof stack === "number") p.chips = stack;
 		if(!this.table.join(p)) return null;
 		if(this.deps.stacks) this.deps.stacks.set(p.id, p.chips);
-		this.forgetStood(playerId);
 		return p;
 	}
 
@@ -179,9 +175,8 @@ class TableRoom {
 
 	// ---- state plumbing ----
 
-	// push a fresh sanitized snapshot to every seated socket, to the
-	// spectators watching this table, and to the stood players holding a
-	// seatless session here (their sit-down view tracks chip overrides)
+	// push a fresh sanitized snapshot to every seated socket, and to the
+	// seatless sessions bound here — the spectators watching this table
 	sync () {
 		for(let p of this.table.players) {
 			let s = this.deps.sessions.get(p.id);
@@ -208,9 +203,6 @@ class TableRoom {
 			// a viewer without a seat is a spectator: the snapshot carries no
 			// hole cards at all, not even the showdown reveal
 			spectator = !viewer,
-			// …unless the seatless viewer is a stood player holding a session
-			// here: their snapshot carries the sit-down view instead
-			stood = !viewer && this.isStanding(viewerId) ? this.stoodView(viewerId) : null,
 			// the showdown's reveal: a contested hand shows every live hand to
 			// the table, while an uncontested win shows nobody until its winner
 			// shows — the shown set carries that one hand until the next deal
@@ -243,9 +235,6 @@ class TableRoom {
 			button: t.button,
 			dealer: dealer ? dealer.name : null,
 			spectator: spectator,
-			// the sit-down view of a stood player: { chips, canSit }; null
-			// for everyone else
-			stood: stood,
 			board: t.cards,
 			pot: { inPot: inPot, inFront: inFront, total: inPot + inFront },
 			players: t.players.map(p => ({
@@ -282,43 +271,20 @@ class TableRoom {
 
 	// ---- lifecycle ----
 
-	// stand anyone who cannot cover the big blind — no rebuy system yet.
-	// nextHand runs this between hands; beginHand runs it again before the
-	// two-player check, because a busted player can re-seat from the
-	// persisted stacks (leave + rejoin rebuilds the room from scratch)
-	evictShortStacks () {
+	// sit out anyone who cannot cover the big blind — no rebuy system yet:
+	// the seat, the chips, and the session stay, and the rounds skip the
+	// seat. nextHand runs this between hands; beginHand runs it again before
+	// the two-player check, because a fresh joiner can carry a short stack
+	// from the persisted stacks (leave + rejoin rebuilds the room from
+	// scratch). An admin top-up lands on the seated stack; the player's own
+	// toggle brings them back in.
+	sitOutShortStacks () {
 		for(let p of [ ...this.table.players ]) {
-			if(p.chips < this.table.bb) {
-				let name = p.name;
-				this.table.stand(p.id);
-				// the stood player stays on the admin roster (status "stood")
-				// until they re-seat or the room goes away
-				this.stood.push({ id: p.id, name: name, chips: p.chips });
-				if(this.stood.length > STOOD_KEEP) this.stood.shift();
-				this.logLine(name + (p.chips ? " is short of the big blind" : " is out of chips") + " and stands", "leave");
+			if(p.chips < this.table.bb && !p.away) {
+				p.away = true;
+				this.logLine(p.name + (p.chips ? " is short of the big blind" : " is out of chips") + " and sits out", "leave");
 			}
 		}
-	}
-
-	// a re-seated player leaves the stood list behind: the seat supersedes it
-	forgetStood (playerId) {
-		this.stood = this.stood.filter(e => e.id !== playerId);
-	}
-
-	// a stood session: bound to this room as a player, holding no seat —
-	// stood for busting, waiting to re-seat. Spectators watch by choice;
-	// standers are players between the chip-out and the sit-down button.
-	isStanding (playerId) {
-		let s = this.deps.sessions.get(playerId);
-		return !!s && s.type === "player" && s.tableName === this.name && this.seatOf(playerId) < 0;
-	}
-
-	// the stander's sit-down view: their cashed-out chips, and whether the
-	// stack covers the big blind (evictShortStacks' own bar, so a seated
-	// re-seat is not stood again at once)
-	stoodView (playerId) {
-		let e = this.stood.find(x => x.id === playerId);
-		return e ? { chips: e.chips, canSit: e.chips >= this.table.bb } : null;
 	}
 
 	// the start gate: waiting, two or more live seats, and every live seat
@@ -364,9 +330,9 @@ class TableRoom {
 	beginHand () {
 		if(this.status !== "waiting") return false;
 
-		// short stacks stand before the count: blinds() would evict them
+		// short stacks sit out before the count: blinds() would evict them
 		// mid-start and deal a lone player a hand
-		this.evictShortStacks();
+		this.sitOutShortStacks();
 
 		if(!this.table.players.length) {
 			this.clearTimers();
@@ -487,7 +453,7 @@ class TableRoom {
 		if(this.status === "inhand") return;
 		this.table.nextRound();
 
-		this.evictShortStacks();
+		this.sitOutShortStacks();
 
 		this.status = "waiting";
 
@@ -835,17 +801,16 @@ class Lobby {
 	// a room's exit, one way or another: its timers die, and so do the
 	// sessions bound to it. The leave and grace paths delete the leaver's
 	// session before standUp, but the removal inside standUp (the last
-	// player leaving, the admin stand of the last seated player) leaves the
-	// rest behind — a stood player's connected session, spectators watching
-	// — and a session bound to a vanished room is a dangling binding whose
-	// window freezes on the dead table's last snapshot. The sweep deletes
-	// them and pushes the connected sockets "table-gone", so their windows
-	// step back to the lobby instead. The swept socket leaves the dead
-	// table's room with its session, though: a stay-subscribed ghost would
-	// collect a re-created table's log lines under the same name — the
-	// moved-socket fix's own residue, for the room that goes away entirely.
-	// (That is also what closeTable's own sweep used to do, less the push —
-	// it rides the remove now.)
+	// player leaving, the admin's end-session of the last seated player)
+	// leaves the rest behind — the spectators watching — and a session bound
+	// to a vanished room is a dangling binding whose window freezes on the
+	// dead table's last snapshot. The sweep deletes them and pushes the
+	// connected sockets "table-gone", so their windows step back to the lobby
+	// instead. The swept socket leaves the dead table's room with its session,
+	// though: a stay-subscribed ghost would collect a re-created table's log
+	// lines under the same name — the moved-socket fix's own residue, for the
+	// room that goes away entirely. (That is also what closeTable's own sweep
+	// used to do, less the push — it rides the remove now.)
 	//
 	// The sweep is also what keeps the disconnect handler's grace timer
 	// honest: it deletes every bound session — and sessions.delete kills
@@ -860,9 +825,9 @@ class Lobby {
 	// sessions bound to it stay — no sweep, no table-gone. An emptied home
 	// room is still on offer for the next joiner, so nothing dangles. The
 	// spared room syncs on its way out of the empty checks: the seatless
-	// windows bound to it (the stander, the watchers) would otherwise freeze
-	// on the last snapshot, the callers returning without one — a removed
-	// room's sweep used to push them table-gone instead.
+	// windows bound to it (the watchers) would otherwise freeze on the last
+	// snapshot, the callers returning without one — a removed room's sweep
+	// used to push them table-gone instead.
 	remove (room) {
 		room.clearTimers();
 		if(room.name === HOME_TABLE) {
@@ -908,9 +873,9 @@ class Lobby {
 	}
 
 	// the admin roster: every seated player across the tables with their live
-	// chips and connection flag, plus the players stood for busting (status
-	// "stood"), who stay visible until they re-seat. Spectators hold no chips
-	// and stay off the list.
+	// chips and connection flag. A busted player keeps their seat — sitting
+	// out, flagged `away` — until the stack covers the big blind again and
+	// they toggle back in. Spectators hold no chips and stay off the list.
 	roster () {
 		let out = [];
 		for(let room of this.rooms.values()) {
@@ -923,19 +888,8 @@ class Lobby {
 					chips: p.chips,
 					wager: p.wager,
 					total: p.total,
+					away: p.away,
 					connected: room.isConnected(p.id)
-				});
-			}
-			for(let e of room.stood) {
-				out.push({
-					id: e.id,
-					name: e.name,
-					table: room.name,
-					status: "stood",
-					chips: e.chips,
-					wager: 0,
-					total: 0,
-					connected: room.isConnected(e.id)
 				});
 			}
 		}
@@ -943,22 +897,20 @@ class Lobby {
 	}
 
 	// the lobby's connected players: every session holding a live socket,
-	// each with the table it is bound to and what it does there — a seat,
-	// the watch, or the stood bench. A session in the reconnect grace (the
-	// socket detached, the seat held) waits off the list: the lobby shows
-	// who is here now, not who was. Sorted by table, then name, so the
-	// column reads the same on every push.
+	// each with the table it is bound to and what it does there — a seat, or
+	// the watch. A session in the reconnect grace (the socket detached, the
+	// seat held) waits off the list: the lobby shows who is here now, not who
+	// was. Sorted by table, then name, so the column reads the same on every
+	// push.
 	connectedPlayers () {
 		let out = [];
 		for(let s of this.deps.sessions.list()) {
 			if(!s.socketId) continue;
-			let room = this.rooms.get(s.tableName),
-				seated = room ? room.seatOf(s.id) >= 0 : false;
 			out.push({
 				id: s.id,
 				name: s.name,
 				table: s.tableName,
-				status: s.type === "spectator" ? "watching" : seated ? "seated" : "stood"
+				status: s.type === "spectator" ? "watching" : "seated"
 			});
 		}
 		out.sort((a, b) => a.table.localeCompare(b.table) || a.name.localeCompare(b.name));
@@ -968,8 +920,7 @@ class Lobby {
 	// admin override: set a player's stack to `chips`, right now — mid-hand
 	// or between. Seated players carry it immediately: it persists to the
 	// stacks file (the admin's word is the new settled truth), the table logs
-	// it, and every snapshot syncs so the felt shows the change. Stood players
-	// take it into the store: their re-seat picks the value up from there.
+	// it, and every snapshot syncs so the felt shows the change.
 	setChips (playerId, chips) {
 		if(typeof playerId !== "string" || !playerId.trim()) return err("bad-payload", "playerId is required");
 		if(!Number.isInteger(chips) || chips < 0) return err("bad-payload", "chips must be a whole number of at least 0");
@@ -985,41 +936,26 @@ class Lobby {
 			room.sync();
 			return { ok: true, chips: chips };
 		}
-
-		for(let room of this.rooms.values()) {
-			let e = room.stood.find(x => x.id === id);
-			if(!e) continue;
-
-			e.chips = chips;
-			if(this.deps.stacks && this.deps.stacks.set(id, chips)) this.deps.stacks.save();
-			room.logLine("The admin sets " + e.name + " to " + chips + " chips", "info");
-			room.sync();
-			return { ok: true, chips: chips };
-		}
 		return err("not-found", "no such player at any table");
 	}
 
 	// admin reset-all: every player's history and balance goes back to the
 	// default buy-in. The stacks file loses every entry — ghosts and all — and
-	// each seated and stood player takes the default chips, recorded in the
-	// store, so the next settle, a re-seat, and a restart all agree with the
-	// reset. Every room that holds players logs it and syncs, so the felt
-	// shows the fresh stacks. The tables, the sessions, and any hand in flight
-	// live on: this resets chips, not play.
+	// each seated player takes the default chips, recorded in the store, so
+	// the next settle and a restart both agree with the reset. Every room that
+	// holds players logs it and syncs, so the felt shows the fresh stacks. The
+	// tables, the sessions, and any hand in flight live on: this resets chips,
+	// not play.
 	resetAll () {
 		let store = this.deps.stacks,
 			count = 0;
 		if(store) store.clear();
 
 		for(let room of this.rooms.values()) {
-			let held = room.table.players.length + room.stood.length;
+			let held = room.table.players.length;
 			for(let p of room.table.players) {
 				p.chips = poker.DEFAULT_CHIPS;
 				if(store) store.set(p.id, p.chips);
-			}
-			for(let e of room.stood) {
-				e.chips = poker.DEFAULT_CHIPS;
-				if(store) store.set(e.id, e.chips);
 			}
 			count += held;
 			if(!held) continue;
@@ -1031,18 +967,35 @@ class Lobby {
 		return { ok: true, chips: poker.DEFAULT_CHIPS, players: count };
 	}
 
-	// admin stand: a seated player leaves the table on the admin's word —
-	// standUp cashes them out and repairs the seats, mid-hand or not — and
-	// joins the stood list, the same as a busted stander, so the sit-down
-	// view and the re-seat work. A disconnected seat's grace lapses right
-	// here; a session without a seat (a lapsed spectator, a stood socket)
-	// is simply dropped. The stand can also take the room with it — the
-	// last player leaving outside showdown empties the table — and then
-	// Lobby.remove's sweep has already carried the session out to the
-	// lobby (the player's window steps back with it, cash-out stack and
-	// all), so the stood entry would ride an orphaned room, invisible to
-	// the roster and the sit-down view: it goes only while the room lives.
-	stand (playerId) {
+	// admin sit-out: a seated player sits out on the admin's word — the
+	// seat, the chips, and the session stay, and the rounds skip them. The
+	// player's own toggle is the way back. Mid-hand the sit-out folds the
+	// live hand at once, the toggle's own path. A seatless session is not
+	// found: the roster's button rides a seated row alone.
+	sitOut (playerId) {
+		if(typeof playerId !== "string" || !playerId.trim()) return err("bad-payload", "playerId is required");
+
+		let id = playerId.trim();
+		for(let room of this.rooms.values()) {
+			let seat = room.seatOf(id);
+			if(seat < 0) continue;
+
+			let p = room.table.players[seat];
+			room.logLine("The admin sits out " + p.name, "info");
+			room.setAway(id, true);
+			return { ok: true, name: p.name };
+		}
+		return err("not-found", "no such player at any table");
+	}
+
+	// admin end-session: a held session's grace ends now. A seated player
+	// stands up — standUp cashes them out and repairs the seats, mid-hand or
+	// not — and the seat's graceless session drops; a seatless session (a
+	// lapsed spectator) is simply dropped. The end can also take the room with
+	// it — the last player leaving outside showdown empties the table — and
+	// Lobby.remove's sweep has already carried the session out to the lobby
+	// (the player's window steps back with it, cash-out stack and all).
+	endSession (playerId) {
 		if(typeof playerId !== "string" || !playerId.trim()) return err("bad-payload", "playerId is required");
 
 		let id = playerId.trim();
@@ -1052,19 +1005,10 @@ class Lobby {
 
 			let p = room.table.players[seat],
 				session = this.deps.sessions.get(id);
-			room.logLine("The admin stands " + p.name, "info");
+			room.logLine("The admin ends " + p.name + "'s session", "info");
 			room.standUp(id);
-			if(this.rooms.has(room.name)) {
-				room.stood.push({ id: id, name: p.name, chips: p.chips });
-				if(room.stood.length > STOOD_KEEP) room.stood.shift();
-				if(session && !session.socketId) this.deps.sessions.delete(id);
-				// the syncs standUp and the guarded remove already ran fired
-				// before the stood entry landed — the stander's snapshot
-				// carried stood: null and the sit-down view never arrived.
-				// Sync again now that the entry is there to find.
-				room.sync();
-			}
-			return { ok: true, stood: true, name: p.name };
+			if(session && !session.socketId) this.deps.sessions.delete(id);
+			return { ok: true, name: p.name };
 		}
 
 		let s = this.deps.sessions.get(id);
@@ -1090,10 +1034,10 @@ class Lobby {
 	}
 
 	// admin close: an empty table goes away — its timers die with it, and the
-	// sessions bound to it (spectators, stood sockets) drop with it via
-	// Lobby.remove's sweep, which also steps their windows back to the lobby.
-	// The home table refuses, seated or not — the refusal answers ahead of
-	// the not-empty count so the most specific answer wins.
+	// sessions bound to it (the spectators) drop with it via Lobby.remove's
+	// sweep, which also steps their windows back to the lobby. The home table
+	// refuses, seated or not — the refusal answers ahead of the not-empty
+	// count so the most specific answer wins.
 	closeTable (name) {
 		if(typeof name !== "string" || !name.trim()) return err("bad-payload", "name is required");
 
@@ -1107,7 +1051,7 @@ class Lobby {
 	}
 
 	// admin announcement: one line into every table's log, pushed to whoever
-	// is connected — seated, spectating, or stood
+	// is connected — seated or spectating
 	broadcast (text) {
 		if(typeof text !== "string" || !text.trim()) return err("bad-payload", "text is required");
 

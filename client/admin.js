@@ -1,14 +1,14 @@
 // client/admin.js — the admin back office: password gate, live roster with
-// chip overrides and stands, table management, the session view, the raw
+// chip overrides and sits, table management, the session view, the raw
 // stacks file, and announcements.
 //
 // A standalone page beside the game client: it signs one socket in with the
 // admin password, then renders four keyed tables — players, tables,
-// sessions, stacks — and lets the admin override a stack, stand or drop a
-// session, create a table with its blinds config or a join password, start,
-// close, or delete one, edit the stacks file (a ghost's stack found and
-// cleared, or a new one planted), announce to every table, and reset every
-// player's history and balance back to the default buy-in.
+// sessions, stacks — and lets the admin override a stack, sit a player out,
+// end a session, create a table with its blinds config or a join password,
+// start, close, or delete one, edit the stacks file (a ghost's stack found
+// and cleared, or a new one planted), announce to every table, and reset
+// every player's history and balance back to the default buy-in.
 // The views refresh on server pushes, after every action, and on a
 // two-second poll — rows update in place so a number input never loses focus
 // or the admin's typed value.
@@ -47,7 +47,7 @@ const DOM = {
 	tableAddCreate: document.getElementById("tableAddCreate")
 };
 
-const STATUS_TEXT = { waiting: "waiting", inhand: "in hand", showdown: "showdown", stood: "stood" };
+const STATUS_TEXT = { waiting: "waiting", inhand: "in hand", showdown: "showdown" };
 
 const socket = io(window.location.origin, { autoConnect: true });
 
@@ -181,7 +181,7 @@ function signOut () {
 	});
 }
 
-// ---- the roster: players, chip overrides, stands ----
+// ---- the roster: players, chip overrides, sits ----
 
 function setChips (id, value) {
 	emit("adminSetChips", { playerId: id, chips: value }).then(ack => {
@@ -195,10 +195,23 @@ function setChips (id, value) {
 	});
 }
 
-function standUp (id) {
-	emit("adminStand", { playerId: id }).then(ack => {
+function sitOut (id) {
+	emit("adminSitOut", { playerId: id }).then(ack => {
 		if(ack && ack.ok) {
-			DOM.adminMsg.textContent = ack.stood ? ack.name + " stands" : ack.name + "'s session dropped";
+			DOM.adminMsg.textContent = ack.name + " sits out";
+			refresh();
+		}
+		else if(ack && ack.code === "not-admin") showGate();
+		else fail(ack && ack.message);
+	});
+}
+
+// the sessions view's End now: the held session's grace ends — a held seat
+// frees, a lapsed session drops
+function endSession (id) {
+	emit("adminEndSession", { playerId: id }).then(ack => {
+		if(ack && ack.ok) {
+			DOM.adminMsg.textContent = ack.dropped ? ack.name + "'s session dropped" : ack.name + " leaves the table";
 			refresh();
 		}
 		else if(ack && ack.code === "not-admin") showGate();
@@ -238,19 +251,19 @@ function buildRow () {
 		input.value = "";
 	};
 
-	let stand = document.createElement("button");
-	stand.textContent = "Stand";
-	stand.title = "Stand the player up: the stack cashes out, mid-hand wagers become dead money";
-	stand.onclick = () => standUp(tr.dataset.playerId);
+	let sit = document.createElement("button");
+	sit.textContent = "Sit out";
+	sit.title = "Sit the player out — the seat and chips stay, the rounds skip them";
+	sit.onclick = () => sitOut(tr.dataset.playerId);
 
 	input.onkeydown = e => { if(e.key === "Enter") set.click(); };
 
 	buttonCell.classList.add("actions");
-	buttonCell.append(set, stand);
+	buttonCell.append(set, sit);
 	inputCell.append(input);
 	tr.append(dot, name, table, status, chips, bet, inputCell, buttonCell);
 
-	return { tr: tr, dot: dot, name: name, table: table, status: status, chips: chips, bet: bet, input: input, stand: stand };
+	return { tr: tr, dot: dot, name: name, table: table, status: status, chips: chips, bet: bet, input: input, sit: sit };
 }
 
 function renderRoster (players) {
@@ -268,7 +281,7 @@ function renderRoster (players) {
 		}
 
 		// update in place: the number inputs keep focus and their typed values
-		row.tr.className = p.status === "stood" ? "stood" : "";
+		row.tr.className = "";
 		row.dot.textContent = p.connected ? "●" : "○";
 		row.dot.className = p.connected ? "on" : "off";
 		row.dot.title = p.connected ? "connected" : "disconnected";
@@ -277,8 +290,8 @@ function renderRoster (players) {
 		row.status.textContent = STATUS_TEXT[p.status] || p.status;
 		row.chips.textContent = p.chips;
 		row.bet.textContent = p.wager ? "bet " + p.wager : "";
-		// a stood player holds no seat to stand up
-		row.stand.hidden = p.status === "stood";
+		// a player already sitting out holds nothing to sit out
+		row.sit.hidden = !!p.away;
 	}
 
 	for(let [ id, row ] of rows) {
@@ -451,16 +464,16 @@ function buildSessionRow () {
 
 	held.className = "sessionHeld";
 
-	let standNow = document.createElement("button");
-	standNow.textContent = "Stand now";
-	standNow.title = "End the session now — a seated player stands up, the grace lapses";
-	standNow.onclick = () => standUp(tr.dataset.sessionId);
+	let endNow = document.createElement("button");
+	endNow.textContent = "End now";
+	endNow.title = "End the session's grace now — a held seat frees, a lapsed session drops";
+	endNow.onclick = () => endSession(tr.dataset.sessionId);
 
 	buttonCell.classList.add("actions");
-	buttonCell.append(standNow);
+	buttonCell.append(endNow);
 	tr.append(dot, name, type, table, held, buttonCell);
 
-	return { tr: tr, dot: dot, name: name, type: type, table: table, held: held, standNow: standNow };
+	return { tr: tr, dot: dot, name: name, type: type, table: table, held: held, endNow: endNow };
 }
 
 function renderSessions (sessions) {
@@ -484,9 +497,9 @@ function renderSessions (sessions) {
 		row.type.textContent = s.type;
 		row.table.textContent = s.table;
 		row.held.textContent = s.graceLeftMs === null ? "—" : formatHeld(s.graceLeftMs);
-		// the button earns its place on a held seat: a player stands up, a
+		// the button earns its place on a held seat: a held seat frees, a
 		// lapsed spectator's session drops. A live socket is the roster's job.
-		row.standNow.hidden = s.connected || s.graceLeftMs === null;
+		row.endNow.hidden = s.connected || s.graceLeftMs === null;
 	}
 
 	for(let [ id, row ] of sessionRows) {
@@ -582,7 +595,7 @@ function renderStacks (stacks) {
 		row.tr.dataset.label = e.name || e.id;
 		row.name.textContent = e.name || e.id;
 		row.name.title = e.id;
-		row.status.textContent = e.live ? (e.stood ? "stood at " : "at ") + e.table : "ghost";
+		row.status.textContent = e.live ? "at " + e.table : "ghost";
 		row.chips.textContent = e.chips;
 	}
 

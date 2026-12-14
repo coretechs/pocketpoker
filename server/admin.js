@@ -4,8 +4,10 @@
 // The /admin page speaks a small sibling protocol over the same socket bus:
 // adminLogin marks the socket, adminRoster answers with every seated player,
 // and adminSetChips overrides a stack — persisted, logged, and synced to the
-// table in real time. The rest of the toolkit: adminStand stands (or drops)
-// a player, adminTables/adminStartTable/adminCloseTable manage the rooms,
+// table in real time. The rest of the toolkit: adminSitOut sits a seated
+// player out (the seat, the chips, and the session stay), adminEndSession
+// ends a held session's grace now (a held seat frees, a seatless session
+// drops), adminTables/adminStartTable/adminCloseTable manage the rooms,
 // adminCreateTable opens a named table with its own blinds config,
 // adminDeleteTable removes one seated or not, adminBroadcast announces into
 // every table's log, adminResetAll wipes the stacks file and returns every
@@ -71,8 +73,8 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 	};
 
 	// the stacks view: every persisted stack, annotated with who holds it —
-	// a live entry (seated or stood somewhere, carrying its name and table)
-	// or a ghost (nobody holds it: the file's leftover, the browser's quarry)
+	// a live entry (seated somewhere, carrying its name and table) or a
+	// ghost (nobody holds it: the file's leftover, the browser's quarry)
 	let stackList = () => {
 		let store = lobby.deps.stacks;
 		if(!store) return [];
@@ -80,8 +82,8 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 		return store.list().map(e => {
 			let p = known.get(e.id);
 			return p ?
-				{ id: e.id, chips: e.chips, live: true, stood: p.status === "stood", name: p.name, table: p.table } :
-				{ id: e.id, chips: e.chips, live: false, stood: false, name: null, table: null };
+				{ id: e.id, chips: e.chips, live: true, name: p.name, table: p.table } :
+				{ id: e.id, chips: e.chips, live: false, name: null, table: null };
 		});
 	};
 
@@ -153,8 +155,14 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 			done(ack, result);
 		}));
 
-		socket.on("adminStand", gated((payload, ack) => {
-			let result = lobby.stand(payload && payload.playerId);
+		socket.on("adminSitOut", gated((payload, ack) => {
+			let result = lobby.sitOut(payload && payload.playerId);
+			if(result.ok) push();
+			done(ack, result);
+		}));
+
+		socket.on("adminEndSession", gated((payload, ack) => {
+			let result = lobby.endSession(payload && payload.playerId);
 			if(result.ok) push();
 			done(ack, result);
 		}));
@@ -205,7 +213,7 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 			done(ack, { ok: true, stacks: stackList() });
 		}));
 
-		// the stacks file's set: an id the lobby knows (seated or stood) rides
+		// the stacks file's set: an id the lobby knows (seated somewhere) rides
 		// setChips, so the live stack, the log, and the snapshots follow the
 		// file; an id nobody holds is a plain store write. The same call also
 		// adds an id with no entry yet.
@@ -246,8 +254,8 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 		}));
 
 		// the admin's reset-all: the stacks file and every live stack go back
-		// to the default buy-in — ghosts cleared, seated and stood players
-		// reset — while the tables, the sessions, and the play in them live on
+		// to the default buy-in — ghosts cleared, seated players reset — while
+		// the tables, the sessions, and the play in them live on
 		socket.on("adminResetAll", gated((payload, ack) => {
 			let result = lobby.resetAll();
 			if(result.ok) push();

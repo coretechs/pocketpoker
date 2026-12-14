@@ -295,13 +295,13 @@ test("lobby: connectedPlayers lists the live sockets by their table", () => {
 	let house = lobby.get(HOME_TABLE),
 		high = lobby.getOrCreate("High Table");
 
-	// a seated player at each table, a stood session, and the watch: the
-	// seat's name plain, the bench and the watcher cued
+	// a seated player at each table and the watch: the seat's name plain —
+	// a sitting-out seat included — the watcher cued
 	seat(lobby, house, "a", "Ann");
 	seat(lobby, high, "b", "Bo");
 	high.joinPlayer("c", "Cy");
-	high.standUp("c");                                                   // busted off the seat…
-	lobby.deps.sessions.bind("c", "Cy", "sock-c", high.name);            // …but the window holds on
+	high.setAway("c", true);                                                 // sitting out, the seat stays
+	lobby.deps.sessions.bind("c", "Cy", "sock-c", high.name);
 	lobby.deps.sessions.bind("w", "Wendy", "sock-w", house.name, "spectator");
 
 	// Ann's window drops into the reconnect grace: the seat holds, the
@@ -310,7 +310,7 @@ test("lobby: connectedPlayers lists the live sockets by their table", () => {
 
 	assert.deepEqual(lobby.connectedPlayers(), [
 		{ id: "b", name: "Bo", table: "High Table", status: "seated" },
-		{ id: "c", name: "Cy", table: "High Table", status: "stood" },
+		{ id: "c", name: "Cy", table: "High Table", status: "seated" },
 		{ id: "w", name: "Wendy", table: "House Table", status: "watching" }
 	], "sorted by table, then name; the disconnected seat waits off the list");
 });
@@ -486,7 +486,8 @@ test("lobby: sync delivers snapshots to spectator sockets", () => {
 		to: id => ({ emit: (msg, data) => {
 			if(!sent.has(id)) sent.set(id, []);
 			sent.get(id).push([ msg, data ]);
-		} })
+		} }),
+		emit: () => {}
 	};
 	let sessions = new Sessions();
 	let room = new Lobby({ io: io, sessions: sessions, options: Object.assign({}, DEFAULTS) }).getOrCreate("Watch");
@@ -517,7 +518,7 @@ test("lobby: sync delivers snapshots to spectator sockets", () => {
 	assert.equal(sent.has("sock-b"), true);
 });
 
-test("lobby: a busted rejoiner is stood instead of dealing a one-player hand", () => {
+test("lobby: a busted rejoiner sits out instead of dealing a one-player hand", () => {
 	let stacks = new Map([ [ "a", 0 ], [ "b", 1000 ] ]);
 	let lobby = new Lobby({
 		io: fakeIo(),
@@ -539,14 +540,14 @@ test("lobby: a busted rejoiner is stood instead of dealing a one-player hand", (
 	room.joinPlayer("a", "Ann");
 	room.joinPlayer("b", "Bob");
 
-	// beginHand stands the short stack before the two-player check instead of
-	// letting blinds() evict mid-start and deal Bob a hand of one
+	// beginHand sits the short stack out before the two-player check instead
+	// of letting blinds() evict mid-start and deal Bob a hand of one
 	assert.equal(room.beginHand(), false, "one solvent player is not a hand");
 	assert.equal(room.status, "waiting");
-	assert.equal(room.table.players.length, 1);
-	assert.equal(room.table.players[0].id, "b");
+	assert.equal(room.table.players.length, 2, "the busted seat stays — sitting out");
+	assert.equal(room.table.getPlayer("a").away, true);
 	assert.equal(room.table.betting, null, "nothing was dealt");
-	assert.ok(room.log.some(l => /Ann is out of chips and stands/.test(l.text)), "the stand is logged");
+	assert.ok(room.log.some(l => /Ann is out of chips and sits out/.test(l.text)), "the sit-out is logged");
 
 	// a real second player still gets a hand — the start gate's other half,
 	// every seat connected
@@ -555,7 +556,8 @@ test("lobby: a busted rejoiner is stood instead of dealing a one-player hand", (
 	lobby.deps.sessions.bind("c", "Cy", "sock-c", room.name);
 	assert.equal(room.beginHand(), true);
 	assert.equal(room.status, "inhand");
-	assert.equal(room.table.players.length, 2);
+	assert.equal(room.table.players.length, 3, "the sitter keeps her seat through the deal");
+	assert.equal(room.table.getPlayer("a").hand.length, 0, "the sitter draws no hand");
 });
 
 test("lobby: the start gate holds a disconnected seat, and names it", () => {
@@ -817,7 +819,7 @@ test("lobby: setChips overrides the stack, persists it, and logs the table", () 
 });
 
 test("lobby: resetAll clears the file and returns every live stack to the default", () => {
-	let saved = new Map([ [ "ghost", 40 ], [ "s", 5 ] ]);
+	let saved = new Map([ [ "ghost", 40 ] ]);
 	let clears = 0, saves = 0;
 	let lobby = new Lobby({
 		io: fakeIo(),
@@ -837,21 +839,20 @@ test("lobby: resetAll clears the file and returns every live stack to the defaul
 	saved.set("a", 900);
 	house.table.getPlayer("b").chips = 1500;
 	saved.set("b", 1500);
-	house.stood.push({ id: "s", name: "Sid", chips: 5 });
+	house.table.getPlayer("b").away = true;   // a sitting-out seat holds a seated stack all the same
 	let high = lobby.getOrCreate("High");
 	high.joinPlayer("c", "Cy");
 	high.table.getPlayer("c").chips = 300;
 	saved.set("c", 300);
 
 	let result = lobby.resetAll();
-	assert.deepEqual(result, { ok: true, chips: 1000, players: 4 }, "the count covers the seated and the stood");
+	assert.deepEqual(result, { ok: true, chips: 1000, players: 3 }, "the count covers the seated, the sitter included");
 	assert.equal(clears, 1, "the file lost every entry");
 	assert.equal(saved.get("ghost"), undefined, "the ghost's entry is gone");
 	assert.equal(house.table.getPlayer("a").chips, 1000);
 	assert.equal(saved.get("a"), 1000, "the reset seats persist");
 	assert.equal(saved.get("b"), 1000);
-	assert.equal(house.stood[0].chips, 1000, "the stood entry is reset too");
-	assert.equal(saved.get("s"), 1000);
+	assert.equal(house.table.getPlayer("b").chips, 1000, "the sitter's stack is reset too");
 	assert.equal(high.table.getPlayer("c").chips, 1000);
 	assert.equal(saves, 1, "the wipe is flushed once");
 	assert.ok(house.log.some(l => /The admin resets every stack to 1000 chips/.test(l.text)), "the table logs the reset");
@@ -860,7 +861,7 @@ test("lobby: resetAll clears the file and returns every live stack to the defaul
 	// an empty room logs nothing of its own, and the count stays the players
 	lobby.getOrCreate("Empty");
 	let empty = lobby.get("Empty");
-	assert.deepEqual(lobby.resetAll(), { ok: true, chips: 1000, players: 4 });
+	assert.deepEqual(lobby.resetAll(), { ok: true, chips: 1000, players: 3 });
 	assert.equal(empty.log.length, 0, "the empty room logs nothing");
 
 	// a lobby without a store still resets the live stacks
@@ -872,7 +873,7 @@ test("lobby: resetAll clears the file and returns every live stack to the defaul
 	assert.equal(room.table.getPlayer("x").chips, 1000);
 });
 
-test("lobby: the roster flags stood players, and a re-seat supersedes the flag", () => {
+test("lobby: the roster flags sitting-out players, and the toggle brings them back", () => {
 	let saved = new Map();
 	let lobby = new Lobby({
 		io: fakeIo(),
@@ -888,38 +889,45 @@ test("lobby: the roster flags stood players, and a re-seat supersedes the flag",
 	room.joinPlayer("a", "Ann");
 	room.joinPlayer("b", "Bob");
 
-	// Ann drops below the big blind: the stand keeps her on the roster, flagged
+	// Ann drops below the big blind: the sit-out keeps her seat, on the
+	// roster as ever, flagged away
 	room.table.getPlayer("a").chips = 5;
-	room.evictShortStacks();
+	room.sitOutShortStacks();
 
 	let roster = lobby.roster();
 	assert.equal(roster.length, 2);
-	let stood = roster.find(p => p.id === "a");
+	let sitter = roster.find(p => p.id === "a");
 	assert.deepEqual(
-		{ name: stood.name, table: stood.table, status: stood.status, chips: stood.chips },
-		{ name: "Ann", table: "House Table", status: "stood", chips: 5 });
-	assert.equal(roster.find(p => p.id === "b").status, "waiting");
+		{ name: sitter.name, table: sitter.table, status: sitter.status, chips: sitter.chips, away: sitter.away },
+		{ name: "Ann", table: "House Table", status: "waiting", chips: 5, away: true });
+	assert.equal(roster.find(p => p.id === "b").away, false);
+	assert.ok(room.log.some(l => /Ann is short of the big blind and sits out/.test(l.text)), "the sit-out is logged");
 
-	// the admin tops the stood stack up: the store is their truth
+	// the admin tops Ann's stack up: the seat carries it, still sitting out —
+	// the player's own toggle is the way back in
 	assert.deepEqual(lobby.setChips("a", 500), { ok: true, chips: 500 });
 	assert.equal(saved.get("a"), 500, "the top-up persists");
-	assert.equal(lobby.roster().find(p => p.id === "a").chips, 500);
+	let topped = lobby.roster().find(p => p.id === "a");
+	assert.equal(topped.chips, 500);
+	assert.equal(topped.away, true, "the top-up does not un-sit the seat");
 
-	// re-seating supersedes the stood entry: one row, with the topped-up stack
-	room.joinPlayer("a", "Ann");
+	// the toggle brings the seat back in: one row, live again
+	room.setAway("a", false);
 	roster = lobby.roster();
 	assert.equal(roster.length, 2, "no double listing");
-	assert.equal(roster.find(p => p.id === "a").status, "waiting");
-	assert.equal(roster.find(p => p.id === "a").chips, 500, "the re-seat picks up the topped-up stack");
+	assert.equal(roster.find(p => p.id === "a").away, false);
+	assert.equal(roster.find(p => p.id === "a").chips, 500, "the seat carries the topped-up stack");
+	assert.ok(room.log.some(l => /Ann is back/.test(l.text)), "the return is logged");
 });
 
-test("lobby: a stood player's snapshot carries the sit-down view", () => {
+test("lobby: a sitting-out player's snapshot keeps the seat, flagged away", () => {
 	let sent = new Map();
 	let io = {
 		to: id => ({ emit: (msg, data) => {
 			if(!sent.has(id)) sent.set(id, []);
 			sent.get(id).push([ msg, data ]);
-		} })
+		} }),
+		emit: () => {}
 	};
 	let sessions = new Sessions(),
 		saved = new Map(),
@@ -944,36 +952,42 @@ test("lobby: a stood player's snapshot carries the sit-down view", () => {
 	sessions.bind("a", "Ann", "sock-a", "House Table", "player");
 	sessions.bind("b", "Bob", "sock-b", "House Table", "player");
 
-	// Ann busts below the big blind: the stand reaches her socket as a
-	// sit-down view — no seat, her chips, the bar unmet
+	// Ann busts below the big blind: the sit-out reaches her socket as the
+	// same seat's view — the seat stays, flagged, no hole cards, and the
+	// stand's sit-down view is gone from the wire entirely
 	room.table.getPlayer("a").chips = 5;
-	room.evictShortStacks();
+	room.sitOutShortStacks();
 	room.sync();
 
-	let stoodSnap = last("sock-a");
-	assert.equal(stoodSnap.spectator, true);
-	assert.equal(stoodSnap.you, null);
-	assert.deepEqual(stoodSnap.stood, { chips: 5, canSit: false });
-	assert.equal(stoodSnap.players.length, 1, "the seat is gone");
+	let sitterSnap = last("sock-a");
+	assert.equal(sitterSnap.spectator, false);
+	assert.equal(sitterSnap.you.seat, 0, "the seat stays");
+	assert.equal(sitterSnap.you.hand, null, "the sitter holds no hand");
+	assert.equal(sitterSnap.players.find(p => p.id === "a").away, true);
+	assert.equal(sitterSnap.stood, undefined, "the stand view is gone");
 
-	// the seated player's snapshot carries no stand view
-	assert.equal(last("sock-b").stood, null);
+	// the seated player's snapshot carries the flag per seat, as ever
+	assert.equal(last("sock-b").players.find(p => p.id === "b").away, false);
 
-	// the admin's top-up syncs the stander's view: the bar met, the button's on
+	// the admin's top-up syncs the sitter's chips live — the seat still sits out
 	lobby.setChips("a", 500);
-	stoodSnap = last("sock-a");
-	assert.deepEqual(stoodSnap.stood, { chips: 500, canSit: true });
+	sitterSnap = last("sock-a");
+	assert.equal(sitterSnap.players.find(p => p.id === "a").chips, 500);
+	assert.equal(sitterSnap.players.find(p => p.id === "a").away, true);
 
-	// a spectator of the same table is a watcher, not a stander
+	// a spectator of the same table is a watcher, seatless
 	sessions.bind("w", "Wendy", "sock-w", "House Table", "spectator");
 	room.sync();
-	assert.equal(last("sock-w").stood, null);
+	let watchSnap = last("sock-w");
+	assert.equal(watchSnap.spectator, true);
+	assert.equal(watchSnap.you, null);
 
-	// re-seating supersedes the stood view: the seat returns, the stand clears
-	room.joinPlayer("a", "Ann");
-	room.sync();
-	stoodSnap = last("sock-a");
-	assert.equal(stoodSnap.stood, null);
-	assert.equal(stoodSnap.spectator, false);
-	assert.equal(stoodSnap.you.seat, 1, "the new seat");
+	// the toggle brings the seat back in: the sitter is a player again,
+	// same seat, no stand view anywhere on the way
+	room.setAway("a", false);
+	sitterSnap = last("sock-a");
+	assert.equal(sitterSnap.players.find(p => p.id === "a").away, false);
+	assert.equal(sitterSnap.spectator, false);
+	assert.equal(sitterSnap.you.seat, 0, "the same seat");
+	assert.equal(sitterSnap.stood, undefined);
 });

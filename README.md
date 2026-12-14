@@ -36,15 +36,15 @@ lobby — so playing several seats on one machine wants separate browsers,
 profiles, or an incognito window.
 
 `/admin` (linked in the header) is the password-protected back office: the
-live roster of every seated player — players stood for busting stay listed,
-flagged — with real-time chip overrides and stand buttons, a table panel
+live roster of every seated player — a busted one keeps its seat, flagged as
+sitting out — with real-time chip overrides and Sit out buttons, a table panel
 (create a table with its blinds, an escalating schedule, or a join password,
 force-start a hand, close empty tables, or delete one seated or not — the
 home table refuses both), an
 announcement line
 that reaches every table's log, the session view with each disconnected
-seat's grace countdown, and a Reset all button that wipes the stacks file and
-returns every live stack to the 1000-chip buy-in. The password comes from `ADMIN_PASSWORD` (default `admin`):
+seat's grace countdown and its End now button, and a Reset all button that
+wipes the stacks file and returns every live stack to the 1000-chip buy-in. The password comes from `ADMIN_PASSWORD` (default `admin`):
 `ADMIN_PASSWORD=s3cret npm start`.
 
 ## Test & lint
@@ -135,7 +135,7 @@ Design rules:
   lobby's row shows a padlock, and a fresh join — seat or watch — is asked
   for the password: `password-required` for a missing one, `bad-password`
   for a wrong one. A session already bound to the table (the reconnect, the
-  moved window, the stood player's sit-down) resumes without it; the
+  moved window) resumes without it; the
   registry carries the `locked` flag and never the password, and the client
   keeps the password in memory only.
 - Actions: fold, check, call, raise-to, all-in. Min-raise rules with reopen
@@ -161,12 +161,13 @@ Design rules:
   force-start — waits for every live seat, and the waiting table names the
   seat it waits for (the dealer's Start control steps aside with the held
   seat); the armed auto-start dies only when the gate stops holding — a live
-  seat's disconnect, stand, or sit-out — and a spectator or stood socket
-  leaving changes nothing the gate waits on.
-- A player stood for busting keeps their connection: the table view offers a
-  **Sit down** button once the stack covers the big blind — an admin top-up
-  syncs it live — and sitting down is a plain re-join that resumes the
-  persisted stack.
+  seat's disconnect, stand, or sit-out — and a spectator leaving changes
+  nothing the gate waits on.
+- A player who busts keeps their seat: a hand start sits the short stack out
+  (the `away` flag), and the seat stays — on the roster, in the snapshots —
+  until the stack covers the big blind again and the player toggles back in.
+  An admin top-up lands on the seated stack and syncs live, but does not
+  un-sit the seat on its own.
 
 ## Protocol v1
 
@@ -193,8 +194,8 @@ the socket.io ack.
 |----------|---------|-------|
 | `hello`  | `{ version, now }` | this boot's version (the package's plus the boot's stamp), pushed on every (re)connection; a client whose page first connected to a different version reloads itself, so a restarted server's CSS/JS changes reach open tabs. `now` is the server's clock: the snapshots' deadlines (`turnEndsAt`, `startsAt`, the escalation's `next.at`) ride as server epochs, and the client ticks them against its own clock through the offset this sets, so a skewed clock cannot misread them |
 | `tables` | `[ { name, players, max, status, sb, bb, escalation, locked, home } ]` | the lobby registry: every table on offer (`max` is the seat cap, 9; `escalation` the table's schedule view, or `null`; `locked` the join-password flag — the password itself never rides the row; `home` marks the permanent default table, on every row); broadcast on connect-time requests and whenever players join or leave tables |
-| `players` | `[ { id, name, table, status } ]` | the lobby's connected players: every session holding a live socket, by the table it holds — `status` `seated`, `watching`, or `stood`; a session in the reconnect grace waits off the list. Broadcast with every `tables` push |
-| `state`  | `{ v, table, status, round, stage, sb, bb, escalation, button, dealer, spectator, stood, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null for the viewer, at a contested showdown, and at an uncontested win once the winner shows, `players[].away` flagging a sitting-out seat (the gate counts the live ones); `you.legal` only for the actor, `you.showable` for an uncontested win's winner before they show; a spectator (`spectator: true`, `you: null`) gets no hole cards at all; a stood player's snapshot carries `stood: { chips, canSit }` — the sit-down view |
+| `players` | `[ { id, name, table, status } ]` | the lobby's connected players: every session holding a live socket, by the table it holds — `status` `seated` or `watching`; a session in the reconnect grace waits off the list. Broadcast with every `tables` push |
+| `state`  | `{ v, table, status, round, stage, sb, bb, escalation, button, dealer, spectator, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null for the viewer, at a contested showdown, and at an uncontested win once the winner shows, `players[].away` flagging a sitting-out seat (the gate counts the live ones); `you.legal` only for the actor, `you.showable` for an uncontested win's winner before they show; a spectator (`spectator: true`, `you: null`) gets no hole cards at all |
 | `event`  | `{ at, text, kind }`             | log line: `join`, `leave`, `hand`, `street`, `action`, `result`, `chat` |
 | `error`  | `{ code, message }`              | also pushed on async failures (out-of-turn emits, being replaced) |
 
@@ -217,11 +218,11 @@ at (rounds tables), `next: null` once the schedule's last level holds.
 | `disconnected` | `start` refusal: a seat is held by the disconnect grace; the hand waits for the reconnect (the message names the seat) |
 | `not-your-turn` / `no-hand` / `rejected` | `action` refusals (engine rejected the wager) |
 | `replaced` | *(error event)* the same playerId connected from another socket; the stepped-aside window returns to the lobby |
-| `table-gone` | *(error event)* the room the session was bound to went away (the admin stood the last seated player, the table closed); the window steps back to the lobby and the socket leaves the dead table's room with its session |
+| `table-gone` | *(error event)* the room the session was bound to went away (the admin ended the last seated player's session, the table closed); the window steps back to the lobby and the socket leaves the dead table's room with its session |
 | `password-required` | `join` at a locked table: no password given |
 | `bad-password` | wrong password — `join` at a locked table, or the admin protocol |
 | `locked` / `not-admin` | admin protocol: a lockout after repeated wrong passwords, or a socket that never signed in |
-| `not-found` | admin `setChips`/`stand`/`startTable`/`closeTable`/`deleteTable`: no such player or table |
+| `not-found` | admin `setChips`/`sitOut`/`endSession`/`startTable`/`closeTable`/`deleteTable`: no such player or table |
 | `not-empty` | admin `closeTable`: the table still holds players |
 | `home` | admin `closeTable`/`deleteTable`: the home table — permanent, it refuses both, seated or not (the refusal answers after `not-found`, and ahead of `closeTable`'s `not-empty` count: the most specific answer wins) |
 
@@ -235,24 +236,24 @@ protocol over the same socket bus, gated by the admin password
 |-----------------|------------------------|-------|
 | `adminLogin`    | `{ password }`         | marks the socket as admin; the ack carries the roster. Wrong passwords count per address: `maxFails` (default 5) lock the address out for `lockMs` (default 30s, doubling with every failed round); the `locked` ack spells out the seconds left |
 | `adminLogout`   | `{}`                   | signs the socket out; the page returns to the gate |
-| `adminRoster`   | `{}`                   | `{ ok, players }` — every seated player across the tables, plus players stood for busting (`status: "stood"`): `{ id, name, table, status, chips, wager, total, connected }` |
-| `adminSetChips` | `{ playerId, chips }`  | overrides a player's stack (whole chips ≥ 0): seated, mid-hand or between, or stood — a stood player's re-seat picks the top-up up from the store |
-| `adminStand`    | `{ playerId }`         | stands a seated player up (the stack cashes out, mid-hand wagers become dead money; a disconnected seat's grace lapses at once) and keeps them on the roster as stood; a seatless session (a lapsed spectator, a stood socket) is simply dropped |
+| `adminRoster`   | `{}`                   | `{ ok, players }` — every seated player across the tables; a busted player keeps the seat, flagged `away`: `{ id, name, table, status, chips, wager, total, away, connected }` |
+| `adminSetChips` | `{ playerId, chips }`  | overrides a player's stack (whole chips ≥ 0): seated, mid-hand or between — a top-up on a sitting-out seat lands on the seated stack; the player's own toggle is the way back in |
+| `adminSitOut`   | `{ playerId }`         | sits a seated player out on the admin's word — the seat, the chips, and the session stay, and the rounds skip them; mid-hand the sit-out folds the live hand at once, the toggle's own path. A seatless session is not found: the button rides a seated row alone |
+| `adminEndSession`| `{ playerId }`        | ends a session's grace now: a seated player stands up (the stack cashes out, mid-hand wagers become dead money; a disconnected seat's grace lapses at once), a seatless session (a lapsed spectator) is simply dropped |
 | `adminTables`   | `{}`                   | `{ ok, tables }` — the registry: `{ name, players, max, status, sb, bb, escalation, locked, home }` |
 | `adminCreateTable`| `{ name, smallBlind?, bigBlind?, levels?, escalation?, password? }` | opens a named table (up to 32 characters) with its own config: bare blinds, a `levels` schedule (`"10/25, 15/30"` or `[[sb, bb], …]`), an `escalation` trigger (`{ unit: "rounds"|"minutes", every }` — the schedule is required with it, whole rounds only, minutes may be fractional), and a `password` (1–64 characters, trimmed) that locks the table — fresh joins, seated or watching, must give it. A refused payload leaves no table behind; a taken name answers `exists` |
 | `adminStartTable`| `{ name }`            | starts a hand without the dealer gate; the room's own checks (waiting, two players, short stacks) still apply |
 | `adminCloseTable`| `{ name }`            | removes an empty table — its timers die with it, and the sessions bound to it are dropped; a table holding players refuses `not-empty`, and the home table refuses `home`, seated or not |
 | `adminDeleteTable`| `{ name }`           | removes the table seated or not: the stacks settle to the file first, and the sweep drops the sessions and steps every bound window back to the lobby (`table-gone`); the home table refuses `home` |
-| `adminBroadcast`| `{ text }`             | announces a line into every table's log ("The admin announces: …"), to seated, spectating, and stood sockets alike |
+| `adminBroadcast`| `{ text }`             | announces a line into every table's log ("The admin announces: …"), to seated and spectating sockets alike |
 | `adminSessions` | `{}`                   | `{ ok, sessions }` — the session registry: `{ id, name, type, table, connected, graceLeftMs }`, the held column counting a disconnected seat's grace down |
-| `adminResetAll`| `{}`                   | `{ ok, chips, players }` — resets every player's history and balance: the stacks file loses every entry (ghosts and all), and every seated and stood player's stack goes back to the default buy-in (1000), persisted, logged, and synced. The tables, the sessions, and any hand in flight live on |
+| `adminResetAll`| `{}`                   | `{ ok, chips, players }` — resets every player's history and balance: the stacks file loses every entry (ghosts and all), and every seated player's stack goes back to the default buy-in (1000), persisted, logged, and synced. The tables, the sessions, and any hand in flight live on |
 
 The override is the new settled truth: it persists to the stacks file, logs
 to the table ("The admin sets X to N chips"), and syncs every snapshot, so
-the felt shows it immediately. A short stack stands at the next hand start,
-as always. A player stood for busting stays on the roster, flagged `stood`
-(dimmed on the page), until they re-seat — a busted rejoiner otherwise sits
-only until the next hand start and then stands again, silently gone. The
+the felt shows it immediately. A short stack sits out at the next hand
+start, as always — the seat stays, flagged `away`, until the stack covers
+the big blind again and the player toggles back in. The
 server pushes the roster and the table registry to admin sockets after
 mutations and whenever the registry changes; the page also polls all three
 views every two seconds. Spectators hold no chips and stay off the roster,
@@ -260,9 +261,9 @@ but they do hold sessions — the sessions view lists them with their grace
 countdowns, and closing their table drops them.
 
 `adminResetAll` is the wholesale counterpart: the stacks file is wiped and
-every seated and stood stack returns to the default buy-in (the engine's
-`DEFAULT_CHIPS`, the newcomers' number), so the next settle, a re-seat, and
-a restart all agree with the reset — while the tables, the sessions, and any
+every seated stack returns to the default buy-in (the engine's
+`DEFAULT_CHIPS`, the newcomers' number), so the next settle and
+a restart both agree with the reset — while the tables, the sessions, and any
 hand in flight carry on.
 
 ## Room options

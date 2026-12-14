@@ -1,9 +1,39 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the chat feed merges across snapshots — 2026-12-13.)
+the stood bench dies — a busted player keeps the seat — 2026-12-13.)
 
 ## Where things stand
+
+- **The stood bench dies — a busted player keeps the seat (2026-12-13)**:
+  the stand-for-busting mechanism comes off the room and the wire entirely.
+  A busted player no longer cashes out onto a per-room stood list holding a
+  seatless session, the table view's **Sit down** button the way back. The
+  seat, the chips, and the session stay instead: `evictShortStacks` becomes
+  `sitOutShortStacks`, flagging `p.away` at the hand start and skipping
+  seats already out, and the player's own toggle — the sit-out rule that
+  already existed — is the way back in. The wire loses the stood view: the
+  snapshot's `stood: { chips, canSit }`, the roster's `status: "stood"` rows
+  (now the `away` flag on the seated row), the stacks view's stood
+  annotation, and `connectedPlayers`' third status — seated or watching
+  alone. The admin protocol splits the old `adminStand` in two:
+  `adminSitOut` sits a seated player out (mid-hand the sit-out folds the
+  live hand at once, the toggle's own path), and `adminEndSession` keeps
+  the standing semantics — `standUp`'s cash-out, the seat's grace lapsing,
+  a seatless session dropping — under the sessions view's "End now". An
+  admin top-up lands on the seated stack and syncs live, but no longer
+  un-sits the seat on its own, and `resetAll` counts seated players alone.
+  The client drops the Sit down control, its chips note, and the
+  "(standing)" suffix with the mechanism; the CSS the dimmed `tr.stood` and
+  the `.sitDown` face. Tests re-pin the seat: the lobby's busted rejoiner,
+  roster, and snapshot tests read the flag instead of the stood list, the
+  protocol's sit-down test becomes the sit-out's (the seat stays, the
+  top-up lands, the toggle brings it back, and the hand starts on it), the
+  admin's stand tests split sit-out from end-session, and the harness's
+  `emit` grows a bounded wait — a renamed-out message fails the test
+  instead of hanging the suite. README carries the new protocol rows and
+  the rules' busted-seat rewrite; NOTES the entry, gotcha 10 struck dead,
+  and gotcha 14's stood socket gone. 230 tests, lint clean.
 
 - **The chat feed merges across snapshots (2026-12-13)**: the chat pane
   stops losing its history under game spam. `applyState` split the
@@ -1269,13 +1299,11 @@ These cost debugging time; don't "simplify" them away:
    door. The protocol suite deletes its tmp stacks dir after the last test,
    so the stray write surfaced as an ENOENT uncaughtException attributed to
    an unrelated, long-finished test. Don't move the halt out of `close()`.
-10. **The admin stand pushes its stood entry *after* `standUp`**: a mid-hand
-    `adminStand` resolves the hand and syncs inside `standUp`, before the
-    stood entry exists — the stander's first post-stand snapshot still
-    carries `stood: null`. Their sit-down view arrives with the next sync
-    (`nextHand` after `resultMs`, which sets `waiting` first). The protocol
-    test waits on `x.stood`, so keep the push in `Lobby.stand` and don't
-    expect the view on the first frame.
+10. ~~**The admin stand pushes its stood entry *after* `standUp`**~~ — dead
+    with the stood bench (2026-12-13): `Lobby.stand`, the per-room stood
+    entry, and the snapshot's `stood` view are all gone. `endSession` stands
+    up with no entry to follow, and the protocol test waits on the ender's
+    seatless view instead.
 11. **The seat quadrant is a body-level section, not the felt's**: the ring
     era's absolute `#playerList` footprint is long gone, and with it the
     two-homes reparent — the list is a three-column grid section between
@@ -1302,8 +1330,8 @@ These cost debugging time; don't "simplify" them away:
     only thing that would catch it.
 14. **The auto-start countdown belongs to the seat, not the room**: the
     disconnect handler cancels it only when the dropping session holds a live
-    seat (`getPlayer(s.id)` and not sitting out) — a spectator's, a stood
-    socket's, or a sitter's drop moves nothing the start gate waits on (the
+    seat (`getPlayer(s.id)` and not sitting out) — a spectator's or a
+    sitter's drop moves nothing the start gate waits on (the
     sitter's own `setAway` re-arms the countdown through its own
     cancel-then-schedule), and the only re-arms of `scheduleStart` are a
     join, a stand, a sit-out toggle, and the next hand, so a seatless cancel

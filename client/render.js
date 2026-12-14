@@ -109,9 +109,8 @@ function renderHeader (s) {
 	DOM.chatRow.hidden = !seated;
 	// the table info rides the header's middle, and the seat controls ride
 	// right after it: the way out — one button for every view that has a
-	// table: your seat, the stood bench, and the watch alike (the lobby has
-	// nothing to leave) — and the sit-out toggle, which only a held seat
-	// carries
+	// table: your seat or the watch alike (the lobby has nothing to leave) —
+	// and the sit-out toggle, which only a held seat carries
 	DOM.tableInfo.textContent = seated ? s.table + "  ·  blinds " + s.sb + "/" + s.bb : "";
 	// an escalating table's header carries its place in the schedule and the
 	// next level: a ticking countdown when minutes drive it (renderTimers
@@ -139,8 +138,8 @@ function renderHeader (s) {
 	// the sit-out toggle rides the header beside the way out: your seat's
 	// state, not the table's — out of the rounds (the seat, the chips, and
 	// the session all stay; the next deal skips the seat) or back in.
-	// Mid-hand, the toggle out folds the live hand at once. The stood bench
-	// and the watch hold no seat, and the toggle goes with them.
+	// Mid-hand, the toggle out folds the live hand at once. The watch holds
+	// no seat, and the toggle goes with it.
 	let seat = s ? s.players.find(p => p.id === STATE.playerId) || null : null;
 	DOM.away.hidden = !seat;
 	if(seat) {
@@ -151,11 +150,11 @@ function renderHeader (s) {
 		DOM.away.onclick = () => setAway(!seat.away);
 	}
 	// the identity arm in the player box is the fallback for the
-	// seated-without-a-seat views — stood and spectating — whose name carries
-	// the standing/spectating suffix; it stands down the moment you hold a seat
+	// seated-without-a-seat view — the watch — whose name carries the
+	// spectating suffix; it stands down the moment you hold a seat
 	DOM.playerMeta.hidden = !!seat;
 	DOM.playerName.textContent = seated ?
-		STATE.playerName + (s.stood ? " (standing)" : s.spectator ? " (spectating)" : "") :
+		STATE.playerName + (s.spectator ? " (spectating)" : "") :
 		"";
 	renderConn();
 }
@@ -237,9 +236,9 @@ function renderLobbyTables () {
 }
 
 // the connected players' column: every session holding a live socket, by
-// the table it holds — the seat's name plain, the watch and the stood bench
-// cued. The lobby's own browse carries no session, so the list is the
-// server's alone: whoever is here now, not who was
+// the table it holds — the seat's name plain, the watch cued. The lobby's
+// own browse carries no session, so the list is the server's alone: whoever
+// is here now, not who was
 function renderLobbyPlayers () {
 	let players = STATE.players || [],
 		sig = JSON.stringify(players);
@@ -256,7 +255,6 @@ function renderLobbyPlayers () {
 			name = el("span", "lobbyPlayerName", p.name),
 			where = el("span", "lobbyPlayerWhere",
 				p.status === "watching" ? "watching " + p.table :
-				p.status === "stood" ? "stood at " + p.table :
 				p.table);
 		row.append(name, where);
 		DOM.lobbyPlayers.appendChild(row);
@@ -314,11 +312,10 @@ function countdownSpan (endsAt, label) {
 
 function renderActions (s) {
 	let box = DOM.playerButtons,
-		stood = s && s.stood,
 		legal = s && s.you && s.turn === STATE.playerId ? s.you.legal : null,
 		// the uncontested win's show button: the server gates it on you.showable
 		showable = !!(s && s.status === "showdown" && s.you && s.you.showable),
-		sig = s ? [ stood ? "stood:" + stood.chips + ":" + stood.canSit : "", s.status, s.turn === STATE.playerId, legal ? JSON.stringify(legal) : "", showable ? "show" : "" ].join(":") : "none";
+		sig = s ? [ s.status, s.turn === STATE.playerId, legal ? JSON.stringify(legal) : "", showable ? "show" : "" ].join(":") : "none";
 
 	if(sig === actionsSig) return;
 	actionsSig = sig;
@@ -330,23 +327,6 @@ function renderActions (s) {
 	// when the stack can raise — the raise component on the right. The area
 	// runs the full width of the row; the views below fill its left column.
 	let left = el("div", "actCol");
-
-	// stood for busting: the sit-down control replaces the action row. The
-	// button appears once the stack covers the big blind — a seat below that
-	// would be stood again at the next hand start — until then the gap is
-	// spelled out (an admin top-up syncs the view live)
-	if(stood) {
-		if(stood.canSit) {
-			let b = actionButton("Sit down", () => join(), "sitDown");
-			b.title = "You have " + stood.chips + " chips";
-			left.append(b);
-		}
-		else {
-			left.append(el("span", "hint", "You have " + stood.chips + " — you need " + s.bb + " chips to sit down"));
-		}
-		box.append(left);
-		return;
-	}
 
 	// the uncontested win's show takes the area: the winner's hand alone,
 	// the button standing until the hand is shown and the next hand begins
@@ -441,8 +421,7 @@ function renderActions (s) {
 // the game status line, a centred line above the board cards on the felt:
 // what the table is doing — the waiting table's status and the dealer's
 // start control, spectating, or whose turn it is. The hints stay exactly
-// where they were semantically: only when there are no controls. A stood
-// player's chips note stays with the Sit down control, not here.
+// where they were semantically: only when there are no controls.
 //
 // The line keeps its row on the felt empty when the controls speak, never
 // hiding itself: the felt's height (and its oval's curve) rides the turn,
@@ -459,7 +438,7 @@ function renderStatus (s) {
 		live = s ? s.players.filter(p => !p.away) : [],
 		// the live seats the start waits for: held by the disconnect grace
 		down = s && s.status === "waiting" ? live.filter(p => !p.connected).map(p => p.name) : [],
-		sig = s ? [ s.status, s.turn || "", s.stood ? s.stood.chips + ":" + s.stood.canSit : "",
+		sig = s ? [ s.status, s.turn || "",
 			legal ? JSON.stringify(legal) : "", showable ? "show" : "", s.spectator ? "watch" : "",
 			mine ? "dealer" : "", s.startsAt ? s.startsAt : "", down.join(",") ].join(":") : "none";
 
@@ -470,10 +449,9 @@ function renderStatus (s) {
 	line.innerHTML = "";
 	if(!s) return;
 
-	// the line speaks only when the controls have nothing to say — a stood
-	// player's chips note stays with the Sit down control, the action row
-	// its own buttons, and the uncontested win its Show
-	let speaks = !s.stood && !legal && !showable;
+	// the line speaks only when the controls have nothing to say — the action
+	// row its own buttons, and the uncontested win its Show
+	let speaks = !legal && !showable;
 
 	// the watch's own state leads: a spectator's line reads the watch, not
 	// the table's status — waiting or running alike
@@ -553,8 +531,8 @@ function renderSeats (s) {
 	// my own box always leads the quadrant: the display order lifts my seat
 	// to the front, while the snapshot's seat index rides with the player
 	// unchanged — the dealer flag and the blind pills key off it, not off
-	// the box's position. A spectator (or the stood view) holds no seat
-	// here, and the order stands as the snapshot has it.
+	// the box's position. A spectator holds no seat here, and the order
+	// stands as the snapshot has it.
 	let order = s.players.map((p, idx) => ({ p: p, idx: idx })),
 		me = order.findIndex(o => o.p.id === STATE.playerId);
 	if(me > 0) order.unshift(order.splice(me, 1)[0]);

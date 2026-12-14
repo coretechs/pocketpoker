@@ -64,7 +64,7 @@ const cells = tr => [ ...tr.querySelectorAll("td") ].map(td => td.textContent);
 // the buttons of a row, by label
 const button = (tr, label) => [ ...tr.querySelectorAll("button") ].find(b => b.textContent === label);
 
-test("admin: the gate signs in, the roster renders, and overrides and stands go out", async () => {
+test("admin: the gate signs in, the roster renders, and overrides and sits go out", async () => {
 	let h = await harness();
 	let $ = h.$;
 
@@ -75,7 +75,7 @@ test("admin: the gate signs in, the roster renders, and overrides and stands go 
 	fake.acks.adminSetChips = payload => payload.chips === 2500 ?
 		{ ok: true, chips: 2500 } :
 		{ ok: false, code: "bad-payload", message: "bad chips" };
-	fake.acks.adminStand = { ok: true, stood: true, name: "Ann" };
+	fake.acks.adminSitOut = { ok: true, name: "Ann" };
 
 	// sign in through the gate
 	$("adminPassword").value = "s3cret";
@@ -94,19 +94,18 @@ test("admin: the gate signs in, the roster renders, and overrides and stands go 
 	assert.equal(rows[0].querySelector("td").className, "on");
 	assert.equal(rows[1].querySelector("td").className, "off");
 
-	// a seated row offers Stand; a server push updates the rows in place, and
+	// a seated row offers Sit out; a server push updates the rows in place, and
 	// a leaver's row drops
 	fake.handlers.adminRoster([ players[0], Object.assign({}, players[1], { chips: 900 }) ]);
 	assert.equal(h.rows()[1].querySelectorAll("td")[4].textContent, "900");
 	fake.handlers.adminRoster([ players[0] ]);
 	assert.equal(h.rows().length, 1, "the leaver's row is gone");
 
-	// a stood player renders flagged and dimmed, with no Stand button
-	fake.handlers.adminRoster([ players[0], { id: "c", name: "Cy", table: "High Table", status: "stood", chips: 0, wager: 0, total: 0, connected: false } ]);
-	let stoodRow = h.rows()[1];
-	assert.deepEqual(cells(stoodRow).slice(0, 6), [ "○", "Cy", "High Table", "stood", "0", "" ]);
-	assert.equal(stoodRow.className, "stood");
-	assert.equal(button(stoodRow, "Stand").hidden, true, "a stood player holds no seat to stand up");
+	// a sitting-out player keeps the seat's row, with nothing left to sit out
+	fake.handlers.adminRoster([ players[0], { id: "c", name: "Cy", table: "High Table", status: "waiting", chips: 0, wager: 0, total: 0, away: true, connected: false } ]);
+	let sitterRow = h.rows()[1];
+	assert.deepEqual(cells(sitterRow).slice(0, 6), [ "○", "Cy", "High Table", "waiting", "0", "" ]);
+	assert.equal(button(sitterRow, "Sit out").hidden, true, "a sitting-out player holds nothing to sit out");
 
 	// a bad input never leaves the page
 	let input = h.rows()[0].querySelector("input");
@@ -126,12 +125,12 @@ test("admin: the gate signs in, the roster renders, and overrides and stands go 
 	assert.equal($("adminMsg").textContent, "Ann set to 2500 chips");
 	assert.equal(input.value, "", "the input clears after a set");
 
-	// the stand: press Stand on the seated row
-	button(h.rows()[0], "Stand").click();
+	// the sit-out: press Sit out on the seated row
+	button(h.rows()[0], "Sit out").click();
 	await settle();
-	let stand = fake.sent.find(x => x.msg === "adminStand");
-	assert.deepEqual(stand.payload, { playerId: "a" });
-	assert.equal($("adminMsg").textContent, "Ann stands");
+	let sit = fake.sent.find(x => x.msg === "adminSitOut");
+	assert.deepEqual(sit.payload, { playerId: "a" });
+	assert.equal($("adminMsg").textContent, "Ann sits out");
 
 	// a reconnect re-signs the stored password automatically
 	fake.sent.length = 0;
@@ -170,14 +169,14 @@ test("admin: refusals surface at the gate, and a lost session returns there", as
 	assert.equal(h2.$("panel").hidden, true);
 	assert.equal(h2.$("gateMsg").textContent, "⚠ session lost — sign in again");
 
-	// the same for a stand
+	// the same for a sit-out
 	let h3 = await harness();
 	fake.acks.adminLogin = { ok: true, players: players };
-	fake.acks.adminStand = { ok: false, code: "not-admin", message: "this socket has not signed in" };
+	fake.acks.adminSitOut = { ok: false, code: "not-admin", message: "this socket has not signed in" };
 	h3.$("adminPassword").value = "s3cret";
 	h3.$("adminLogin").click();
 	await settle();
-	button(h3.rows()[0], "Stand").click();
+	button(h3.rows()[0], "Sit out").click();
 	await settle();
 	assert.equal(h3.$("gate").hidden, false, "the gate returns on a lost session too");
 });
@@ -192,7 +191,6 @@ test("admin: the tables panel starts, closes, and follows pushes", async () => {
 		{ name: "Ghost Table", players: 0, status: "waiting", sb: 5, bb: 10, escalation: null, locked: false, home: false },
 		{ name: "Busy Table", players: 1, status: "inhand", sb: 10, bb: 25, escalation: null, locked: false, home: false }
 	] };
-	fake.acks.adminStand = { ok: true, stood: true, name: "Bob" };
 
 	$("adminPassword").value = "s3cret";
 	$("adminLogin").click();
@@ -357,8 +355,8 @@ test("admin: the sessions view counts down the grace and ends it on demand", asy
 		{ id: "b", name: "Bob", type: "player", table: "High Table", connected: false, graceLeftMs: 95000 },
 		{ id: "c", name: "Cat", type: "spectator", table: "House Table", connected: false, graceLeftMs: 30000 }
 	] };
-	fake.acks.adminStand = payload => payload.playerId === "b" ?
-		{ ok: true, stood: true, name: "Bob" } :
+	fake.acks.adminEndSession = payload => payload.playerId === "b" ?
+		{ ok: true, name: "Bob" } :
 		{ ok: true, dropped: true, name: "Cat" };
 
 	$("adminPassword").value = "s3cret";
@@ -371,19 +369,19 @@ test("admin: the sessions view counts down the grace and ends it on demand", asy
 	assert.deepEqual(cells(rows[1]).slice(0, 5), [ "○", "Bob", "player", "High Table", "1:35" ]);
 	assert.deepEqual(cells(rows[2]).slice(0, 5), [ "○", "Cat", "spectator", "House Table", "0:30" ]);
 
-	// the held seat offers its stand-now; a live socket does not
-	assert.equal(button(rows[0], "Stand now").hidden, true);
-	assert.equal(button(rows[1], "Stand now").hidden, false);
-	assert.equal(button(rows[2], "Stand now").hidden, false, "a lapsed spectator's session drops too");
+	// the held seat offers its end-now; a live socket does not
+	assert.equal(button(rows[0], "End now").hidden, true);
+	assert.equal(button(rows[1], "End now").hidden, false);
+	assert.equal(button(rows[2], "End now").hidden, false, "a lapsed spectator's session drops too");
 
-	button(rows[1], "Stand now").click();
+	button(rows[1], "End now").click();
 	await settle();
-	assert.deepEqual(fake.sent.find(x => x.msg === "adminStand").payload, { playerId: "b" });
-	assert.equal($("adminMsg").textContent, "Bob stands");
+	assert.deepEqual(fake.sent.find(x => x.msg === "adminEndSession").payload, { playerId: "b" });
+	assert.equal($("adminMsg").textContent, "Bob leaves the table");
 
-	button(rows[2], "Stand now").click();
+	button(rows[2], "End now").click();
 	await settle();
-	let dropped = fake.sent.filter(x => x.msg === "adminStand").pop();
+	let dropped = fake.sent.filter(x => x.msg === "adminEndSession").pop();
 	assert.deepEqual(dropped.payload, { playerId: "c" });
 	assert.equal($("adminMsg").textContent, "Cat's session dropped");
 
@@ -392,11 +390,11 @@ test("admin: the sessions view counts down the grace and ends it on demand", asy
 	fake.acks.adminSessions = { ok: true, sessions: [
 		{ id: "b", name: "Bob", type: "player", table: "High Table", connected: true, graceLeftMs: null }
 	] };
-	button(rows[1], "Stand now").click(); // any action refreshes the views
+	button(rows[1], "End now").click(); // any action refreshes the views
 	await settle();
 	assert.equal(h.sessionRows().length, 1, "the reconnected view replaces the held ones");
 	assert.equal(h.sessionRows()[0].querySelectorAll("td")[4].textContent, "—");
-	assert.equal(button(h.sessionRows()[0], "Stand now").hidden, true);
+	assert.equal(button(h.sessionRows()[0], "End now").hidden, true);
 });
 
 test("admin: the toolbar announces and signs out", async () => {
@@ -479,9 +477,9 @@ test("admin: the stacks browser lists, sets, deletes, and adds", async () => {
 
 	fake.acks.adminLogin = { ok: true, players: players };
 	fake.acks.adminStacks = { ok: true, stacks: [
-		{ id: "a", chips: 1000, live: true, stood: false, name: "Ann", table: "House Table" },
-		{ id: "c", chips: 0, live: true, stood: true, name: "Cy", table: "High Table" },
-		{ id: "ghost1", chips: 40, live: false, stood: false, name: null, table: null }
+		{ id: "a", chips: 1000, live: true, name: "Ann", table: "House Table" },
+		{ id: "c", chips: 0, live: true, name: "Cy", table: "High Table" },
+		{ id: "ghost1", chips: 40, live: false, name: null, table: null }
 	] };
 	fake.acks.adminSetStack = payload => payload.chips === 2500 ?
 		{ ok: true, chips: 2500, live: true, name: "Ann" } :
@@ -496,7 +494,7 @@ test("admin: the stacks browser lists, sets, deletes, and adds", async () => {
 	let rows = h.stackRows();
 	assert.equal(rows.length, 3);
 	assert.deepEqual(cells(rows[0]).slice(0, 3), [ "Ann", "at House Table", "1000" ]);
-	assert.deepEqual(cells(rows[1]).slice(0, 3), [ "Cy", "stood at High Table", "0" ]);
+	assert.deepEqual(cells(rows[1]).slice(0, 3), [ "Cy", "at High Table", "0" ]);
 	assert.deepEqual(cells(rows[2]).slice(0, 3), [ "ghost1", "ghost", "40" ]);
 	assert.equal(rows[2].querySelectorAll("td")[0].title, "ghost1", "the id rides on the title");
 
@@ -546,8 +544,8 @@ test("admin: the stacks browser lists, sets, deletes, and adds", async () => {
 
 	// a server push updates the rows in place, and a cleared entry's row drops
 	fake.handlers.adminStacks([
-		{ id: "a", chips: 2500, live: true, stood: false, name: "Ann", table: "House Table" },
-		{ id: "newbie", chips: 300, live: false, stood: false, name: null, table: null }
+		{ id: "a", chips: 2500, live: true, name: "Ann", table: "House Table" },
+		{ id: "newbie", chips: 300, live: false, name: null, table: null }
 	]);
 	assert.equal(h.stackRows().length, 2, "the cleared entries' rows are gone");
 	assert.equal(h.stackRows()[0].querySelectorAll("td")[2].textContent, "2500");

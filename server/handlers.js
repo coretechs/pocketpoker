@@ -82,10 +82,9 @@ function wire (io, lobby, sessions, options, version) {
 			// the locked table's gate: a fresh joiner — seated or watching —
 			// must carry the password, compared in constant time like the
 			// admin's. A session already bound to this table resumes without
-			// it: the password was given once, and the reconnect, the moved
-			// window, and the stood player's sit-down ride the seat, not the
-			// gate. The refusal answers before the seat checks — a wrong
-			// password is the more specific news.
+			// it: the password was given once, and the reconnect and the moved
+			// window ride the seat, not the gate. The refusal answers before
+			// the seat checks — a wrong password is the more specific news.
 			if(room.password && !(existing && existing.tableName === tableName)) {
 				if(!password) return fail(socket, ack, "password-required", "this table asks for a password");
 				if(!samePassword(password, room.password)) return fail(socket, ack, "bad-password", "wrong password");
@@ -206,7 +205,7 @@ function wire (io, lobby, sessions, options, version) {
 			let dealer = room.dealer();
 			if(!dealer || dealer.id !== s.id) return fail(socket, ack, "not-dealer", "only the dealer can start a hand");
 
-			// beginHand also stands short stacks; the hand may still be too small
+			// beginHand also sits out short stacks; the hand may still be too small
 			if(!room.beginHand()) return fail(socket, ack, "too-few", "at least two players are needed");
 			done(ack, { ok: true });
 		});
@@ -269,9 +268,9 @@ function wire (io, lobby, sessions, options, version) {
 			let room = lobby.get(s.tableName);
 			if(!room) {
 				// a dangling table name — the room went away under the socket
-				// (the admin stand of the last seated player, or any future
-				// path): there is no seat to grace, and the session would sit
-				// in the registry forever, so it goes now
+				// (the last player leaving or ended out, or any future path):
+				// there is no seat to grace, and the session would sit in the
+				// registry forever, so it goes now
 				sessions.delete(s.id);
 				lobby.broadcastTables();
 				return;
@@ -282,10 +281,9 @@ function wire (io, lobby, sessions, options, version) {
 			// stops advertising a start it cannot make. The reconnect
 			// re-arms it (the join's own scheduleStart). A sitting-out seat
 			// holds no start for the gate to wait on, and a seatless session
-			// (a spectator, a stood socket) holds no seat at all: their drop
-			// must not kill the countdown: no seat the gate counts changed,
-			// and nothing would re-arm it — a startable table would wait
-			// forever.
+			// (a spectator) holds no seat at all: their drop must not kill the
+			// countdown: no seat the gate counts changed, and nothing would
+			// re-arm it — a startable table would wait forever.
 			let seat = room.table.getPlayer(s.id);
 			if(seat && !seat.away) room.cancelStart();
 
