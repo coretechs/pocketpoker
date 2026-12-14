@@ -12,6 +12,22 @@
 <script type="module" src="/client/main.js"></script>
 </head>
 <body>
+<!-- the login gate: the pre-identity home page — the chip, the title, and
+     the one prompt a first visit answers. render() stands it up while the
+     browser holds no name; the answer is the login, stored and never asked
+     again. (A PIN system is the future's door.) -->
+<div id="gate" hidden>
+	<div id="gateBox">
+		<img id="gateLogo" src="images/logo.svg" width="132" height="132" alt="">
+		<h1 id="gateTitle">Pocket Poker</h1>
+		<p id="gateTag" class="hint">Texas Hold'em, straight to the browser. Name yourself to take a seat.</p>
+		<div id="gateRow">
+			<label for="nameInput">Your name?</label>
+			<input type="text" id="nameInput" maxlength="24" autocomplete="off" />
+			<button id="nameGo">Play</button>
+		</div>
+	</div>
+</div>
 <div id="header">
 	<div class="row">
 		<div id="conn"><span class="connDot"></span><span id="connLabel">Connected</span></div>

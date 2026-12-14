@@ -139,8 +139,10 @@ test("state: snapshots, event dedupe, cap, errors, me(), clearSeat", async () =>
 	h.local.setItem("playerName", "You");
 	h.clearSeat();
 	assert.equal(S.snapshot, null);
-	assert.equal(S.playerName, "");
-	assert.equal(h.local.getItem("playerName"), null);
+	// the login's name stays: leaving a table is not signing out — the gate
+	// asked the name once, and the seat's departure does not un-ask it
+	assert.equal(S.playerName, "You");
+	assert.equal(h.local.getItem("playerName"), "You");
 });
 
 test("state: the chat feed merges across snapshots — catch-up, no eviction, per table", async () => {
@@ -394,7 +396,10 @@ test("reconnect: the queue dies with the seat — replaced or gone", async () =>
 	h.initDom();
 
 	// a replaced window: the queued chat dies with the seat it was bound to,
-	// and the next connect rides the resume alone
+	// and the next connect rides the registry alone — the replaced window's
+	// table went with the seat, and the login's name alone rides no resume:
+	// it waits in the lobby rather than war the seat back from the live
+	// window with a home-table rebuy
 	h.applyConnection(false);
 	h.$("chatInput").value = "ghost";
 	h.$("chatSend").click();
@@ -403,7 +408,7 @@ test("reconnect: the queue dies with the seat — replaced or gone", async () =>
 	fake.sent.length = 0;
 	fake.handlers.connect();
 	await settle();
-	assert.deepEqual(fake.sent.map(e => e.msg), [ "listTables", "join" ],
+	assert.deepEqual(fake.sent.map(e => e.msg), [ "listTables" ],
 		"the ghost window's queued chat died with it");
 
 	// a vanished table: the queue dies with the room the same way
@@ -1283,13 +1288,14 @@ test("spectator: the watch view without seat or cards, and leaving it", async ()
 	assert.match(h.$("statusLine").textContent, /Spectating…/);
 
 	// leaving the watch clears back to the lobby: the explicit leave takes
-	// the seat and the stored name alike
+	// the seat — the login's name stays
+	h.local.setItem("playerName", "Wendy");
 	h.$("leave").click();
 	await settle();
 	assert.equal(h.S.spectator, false);
-	assert.equal(h.S.playerName, "");
+	assert.equal(h.S.playerName, "Wendy", "the login's name stays");
 	assert.equal(h.local.getItem("spectator"), null);
-	assert.equal(h.local.getItem("playerName"), null);
+	assert.equal(h.local.getItem("playerName"), "Wendy");
 	assert.equal(h.$("lobby").hidden, false);
 });
 
@@ -1383,6 +1389,45 @@ test("links: the page's foot carries the Admin and GitHub links, centred", async
 	assert.equal(links[2].getAttribute("href"), "https://github.com/coretechs/pocketpoker");
 });
 
+test("login gate: the title page stands up until the browser holds a name", async () => {
+	let h = await harness();
+	reset(h.S, { playerName: "", tableName: "" });
+	h.initDom();
+	h.render();
+
+	// first visit: the gate — the chip, the title, and the prompt, focused
+	assert.equal(h.$("gate").hidden, false);
+	assert.equal(h.$("gateTitle").textContent, "Pocket Poker");
+	assert.equal(h.$("gateLogo").getAttribute("src"), "images/logo.svg");
+	assert.equal(h.$("nameInput").getAttribute("maxlength"), "24", "the server's cap");
+	assert.equal(h.dom.window.document.activeElement, h.$("nameInput"));
+
+	// an empty answer leaves the gate up and rides nothing
+	h.$("nameInput").value = "   ";
+	h.$("nameGo").click();
+	await settle();
+	assert.equal(h.$("gate").hidden, false, "the empty answer leaves the gate up");
+	assert.equal(h.S.playerName, "");
+	assert.equal(fake.sent.length, 0, "and nothing rides the wire");
+
+	// the answer is the login: trimmed, stored, and the gate stands down
+	// under the lobby — Enter rides the button
+	h.$("nameInput").value = "  Bob  ";
+	h.$("nameInput").dispatchEvent(new h.dom.window.KeyboardEvent("keydown", { key: "Enter" }));
+	await settle();
+	assert.equal(h.S.playerName, "Bob", "trimmed");
+	assert.equal(h.local.getItem("playerName"), "Bob", "stored the moment it is given");
+	assert.equal(h.$("gate").hidden, true);
+	assert.equal(h.$("lobby").hidden, false, "the lobby waits under the gate");
+
+	// a stored name opens straight through: no gate, no prompt
+	let h2 = await harness();
+	reset(h2.S);
+	h2.initDom();
+	h2.render();
+	assert.equal(h2.$("gate").hidden, true);
+});
+
 test("lobby: the registry arrives on connect, not only on broadcasts", async () => {
 	let h = await harness();
 	reset(h.S);
@@ -1418,6 +1463,25 @@ test("lobby: the registry arrives on connect, not only on broadcasts", async () 
 	assert.deepEqual(h.S.players, [], "the players list empties with the registry");
 });
 
+test("resume: the stored name alone waits in the lobby — the table rides the resume", async () => {
+	let h = await harness();
+
+	// logged in, browsing the lobby (the stored table gone with a Leave):
+	// the connect's listTables rides, but no resume join — the lobby waits
+	// for the table pick, not a rebuy at the home table
+	reset(h.S, { tableName: "" });
+	fake.handlers.connect();
+	await settle();
+	assert.deepEqual(fake.sent.map(e => e.msg), [ "listTables" ], "no resume join without a stored table");
+
+	// mid-table — name and table both stored: the resume joins as always
+	reset(h.S);
+	fake.sent.length = 0;
+	fake.handlers.connect();
+	await settle();
+	assert.deepEqual(fake.sent.map(e => e.msg), [ "listTables", "join" ], "the mid-table identity resumes its seat");
+});
+
 test("lobby: the table list drives the pre-join view", async () => {
 	let h = await harness();
 	reset(h.S);
@@ -1450,23 +1514,15 @@ test("lobby: the table list drives the pre-join view", async () => {
 	// a static table's row carries no escalation cue
 	assert.equal(rows()[0].querySelector(".lobbyEsc"), null);
 
-	// a first visit with no stored name is asked for one — and a refused
-	// prompt joins nothing
-	h.S.playerName = "";
-	h.dom.window.prompt = () => null;
-	rows()[1].querySelector("button").click();
-	await settle();
-	assert.equal(fake.sent.length, 0, "a cancelled prompt joins nothing");
-
-	// the answer joins the table under it, and the name sticks
-	h.dom.window.prompt = () => "  Bob  ";
+	// the name is the login's, not the lobby's: the gate asked it before the
+	// lobby ever stood, and the click joins the picked table under it
+	h.S.playerName = "Bob";
 	rows()[1].querySelector("button").click();
 	await settle();
 	assert.deepEqual(fake.sent[fake.sent.length - 1], {
 		msg: "join",
 		payload: { playerId: "you", name: "Bob", tableName: "High Table" }
 	});
-	assert.equal(h.S.playerName, "Bob", "trimmed");
 	assert.equal(h.local.getItem("tableName"), "High Table");
 
 	// the Spec button joins the same way — as the watch: the spectator flag
@@ -1488,19 +1544,20 @@ test("lobby: the table list drives the pre-join view", async () => {
 	assert.equal(h.$("player").hidden, false);
 	assert.equal(h.$("tableInfo").textContent, "High Table  ·  blinds 25/50");
 
-	// Leave clears the seat and the stored name alike — back to the lobby,
-	// and the next join asks for a name anew
+	// Leave clears the seat — the login's name stays: signing out is not a
+	// button on the table's face
 	h.$("leave").click();
 	await settle();
 	assert.ok(fake.sent.some(e => e.msg === "leave"));
 	assert.equal(h.S.snapshot, null);
 	assert.equal(h.S.tableName, "");
-	assert.equal(h.S.playerName, "");
+	assert.equal(h.S.playerName, "Bob", "the login's name stays");
 	assert.equal(h.local.getItem("tableName"), null);
-	assert.equal(h.local.getItem("playerName"), null);
+	assert.equal(h.local.getItem("playerName"), "Bob");
 	assert.equal(h.local.getItem("spectator"), null, "the watch's flag goes with it");
 	assert.equal(h.$("lobby").hidden, false);
 	assert.equal(h.$("main").hidden, true);
+	assert.equal(h.$("gate").hidden, true, "the logged-in player never sees the title page again");
 });
 
 test("lobby: the connected players stand in their own column, and the feeds stay out of it", async () => {

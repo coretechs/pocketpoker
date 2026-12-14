@@ -11,18 +11,24 @@ npm install
 npm start          # serves on http://localhost:8442 (PORT env to change)
 ```
 
-Open the URL in two or more browser windows. Before joining, a lobby lists
-every open table with its players and blinds — the default "House Table" is
-among them from the server's first moment, and no removal path takes it down —
-beside a column of the players connected right now, by the table each holds.
+Open the URL in two or more browser windows. The first visit lands on the
+title page — the house chip, the name prompt, and the Play button: the
+login. The name is stored in the browser and asked once; every visit after
+opens straight through, to the lobby or onto the seat a stored table
+resumes. A PIN system is the future's door — today the name is the handle.
+Behind the gate, a lobby lists every open table with its players and
+blinds — the default "House Table" is among them from the server's first
+moment, and no removal path takes it down — beside a column of the players
+connected right now, by the table each holds.
 An escalating table's row cues
-its schedule beside the blinds ("↑2 rounds", "↑5 minutes"). Pick one, watch
-one from the sidelines with Spec, or name a new table to open it. A
+its schedule beside the blinds ("↑2 rounds", "↑5 minutes"). Pick one, or
+watch one from the sidelines with Spec. A
 password-protected table's row carries a padlock, and joining it asks for
 the password — set when the admin opens the table; a session already at the
-table resumes without it. Pick names
-and join the same table, and "Leave" returns
-to the multi-table view. The dealer (button holder) starts each hand, or the
+table resumes without it. Two windows that
+pick the same table sit down together, and "Leave" returns
+to the multi-table view — the login's name stays; leaving a table is not
+signing out. The dealer (button holder) starts each hand, or the
 table auto-starts after a grace period. Blinds default to 10/25 and are
 configurable per table, including an escalating schedule — a list of levels
 that climb every N hands or every N minutes; the admin's back office opens

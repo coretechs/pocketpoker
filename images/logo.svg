@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- pocketpoker logo: the house chip — the dark body, the chip-green edge
+     spots, the felt's own green under a gold ring, and a gold spade at the
+     centre. Drawn for the title page's login gate; the favicon carries the
+     same chip. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+	<defs>
+		<radialGradient id="ppFelt" cx="50%" cy="40%" r="65%">
+			<stop offset="0%" stop-color="#3a8f3f"/>
+			<stop offset="60%" stop-color="#256d2b"/>
+			<stop offset="100%" stop-color="#1a5320"/>
+		</radialGradient>
+		<linearGradient id="ppGold" x1="0" y1="0" x2="0" y2="1">
+			<stop offset="0%" stop-color="#ffe28a"/>
+			<stop offset="55%" stop-color="#f2b632"/>
+			<stop offset="100%" stop-color="#cf8f1e"/>
+		</linearGradient>
+	</defs>
+	<circle cx="60" cy="60" r="56" fill="#131a13" stroke="#2c3c44" stroke-width="2"/>
+	<g fill="#99ff99">
+		<rect x="53.5" y="7" width="13" height="15" rx="3"/>
+		<rect x="53.5" y="7" width="13" height="15" rx="3" transform="rotate(60 60 60)"/>
+		<rect x="53.5" y="7" width="13" height="15" rx="3" transform="rotate(120 60 60)"/>
+		<rect x="53.5" y="7" width="13" height="15" rx="3" transform="rotate(180 60 60)"/>
+		<rect x="53.5" y="7" width="13" height="15" rx="3" transform="rotate(240 60 60)"/>
+		<rect x="53.5" y="7" width="13" height="15" rx="3" transform="rotate(300 60 60)"/>
+	</g>
+	<circle cx="60" cy="60" r="39" fill="url(#ppFelt)" stroke="url(#ppGold)" stroke-width="3.5"/>
+	<path fill="url(#ppGold)" d="M60 31 C55.5 41 39 50.5 39 60.5 C39 67.8 44.8 72.8 51.6 72.8 C55.2 72.8 58.2 71.2 60 68.8 C61.8 71.2 64.8 72.8 68.4 72.8 C75.2 72.8 81 67.8 81 60.5 C81 50.5 64.5 41 60 31 Z M60 66.5 C60 76 56.3 82.6 49.5 86.5 L70.5 86.5 C63.7 82.6 60 76 60 66.5 Z"/>
+</svg>

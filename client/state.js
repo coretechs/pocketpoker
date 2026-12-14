@@ -164,16 +164,15 @@ export function togglePeek () {
 	notify();
 }
 
-// back to the lobby after an explicit leave: the seat clears and the stored
-// identity goes with it — the next lobby join asks for a name anew
+// back to the lobby after an explicit leave: the seat clears, the login
+// identity stays — the name is the login's, asked at the gate once, and
+// leaving a table is not signing out
 export function clearSeat () {
 	STATE.snapshot = null;
 	STATE.tableName = "";
-	STATE.playerName = "";
 	STATE.peek = false;
 	STATE.spectator = false;
 	clearPending(); // the queued intents were bound to the seat that just went
-	localStorage.removeItem("playerName");
 	localStorage.removeItem("spectator");
 	localStorage.removeItem("tableName");
 	notify();

@@ -81,10 +81,13 @@ socket.on("connect", () => {
 			applyPlayers(ack.players);
 		}
 	});
-	// a stored identity resumes its seat automatically; the buffered
-	// intents ride along behind it — a refused resume would refuse them
+	// a stored identity mid-table resumes its seat automatically — the name
+	// and the table both stored. The login's name alone waits in the lobby
+	// for the table pick, so a reload after a Leave lands on the lobby
+	// rather than on a rebuy at the home table. The buffered intents ride
+	// along behind the resume — a refused resume would refuse them
 	// not-seated all the same, so they are dropped instead
-	if(STATE.playerId && STATE.playerName) join().then(ack => {
+	if(STATE.playerId && STATE.playerName && STATE.tableName) join().then(ack => {
 		if(ack && ack.ok) flushPending();
 		else pending = [];
 	});

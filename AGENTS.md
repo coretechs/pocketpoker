@@ -191,3 +191,9 @@ These cost debugging time; don't "simplify" them away.
   and the short-stack sit-out rule interact with the balance; whether
   bank movements ride the ledger as entries; and what the client shows (a
   bank figure in the lobby beside the buy-in?).
+- **PIN authentication**: the login gate (the title page's name prompt)
+  made the name the identity's front door — and the only credential there
+  is: anyone may sit under any free name. A PIN system would put a real
+  secret behind the login — a per-player PIN set or entered at the gate and
+  checked server-side — with the bank and the ban list keying off the
+  authenticated identity. The gate is the surface it lands on.

@@ -2,8 +2,10 @@
 //
 // The identity (playerId, name, table, spectator flag) lives in localStorage:
 // it survives tabs, windows, and restarts, so the player is one player
-// everywhere — the stacks re-buy at every join. Two windows of one browser
-// therefore share the playerId — the second join replaces the first socket.
+// everywhere — the stacks re-buy at every join. The name is the login: the
+// gate in render.js asks it on the first visit and stores it, and every
+// visit after opens straight through. Two windows of one browser therefore
+// share the playerId — the second join replaces the first socket.
 
 import { STATE, onChange } from "./state.js";
 import { initDom, render, renderTimers } from "./render.js";

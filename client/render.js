@@ -4,10 +4,13 @@
 // intents are forwarded to actions.js. Sections re-render in place, keyed by
 // player id, and only when their content signature changes.
 
-import { STATE, togglePeek } from "./state.js";
+import { STATE, togglePeek, notify } from "./state.js";
 import { join, leave, chat, start, act, show, setAway } from "./actions.js";
 
 const DOM = {
+	gate: document.getElementById("gate"),
+	nameInput: document.getElementById("nameInput"),
+	nameGo: document.getElementById("nameGo"),
 	playerName: document.getElementById("playerName"),
 	playerMeta: document.getElementById("playerMeta"),
 	conn: document.getElementById("conn"),
@@ -63,6 +66,24 @@ function cardImg (card, cls) {
 export function initDom () {
 	DOM.leave.onclick = () => leave();
 
+	// the login gate's one prompt: the trimmed name is the login — stored
+	// the moment it is given, before any table, and the gate stands down
+	// under the next render. An empty answer leaves the gate up. The
+	// field's maxlength matches the server's cap (handlers' join, str 24)
+	const takeName = () => {
+		let name = DOM.nameInput.value.trim();
+		if(!name) {
+			DOM.nameInput.focus();
+			return;
+		}
+		STATE.playerName = name;
+		localStorage.setItem("playerName", name);
+		DOM.nameInput.value = "";
+		notify();
+	};
+	DOM.nameGo.onclick = takeName;
+	DOM.nameInput.onkeydown = e => { if(e.key === "Enter") takeName(); };
+
 	DOM.playerCards.onclick = () => {
 		if(STATE.snapshot && STATE.snapshot.status !== "showdown") togglePeek();
 	};
@@ -80,6 +101,7 @@ export function initDom () {
 
 export function render () {
 	let s = STATE.snapshot;
+	renderGate();
 	renderHeader(s);
 	renderLobby();
 	renderSeats(s);
@@ -98,6 +120,17 @@ export function renderTimers () {
 	for(let e of document.querySelectorAll("[data-countdown]")) {
 		e.textContent = Math.max(0, Math.ceil((Number(e.dataset.countdown) - now) / 1000)) + "s";
 	}
+}
+
+// the login gate stands between the page and the game until the browser
+// holds a name: a first visit lands on the title page, and every visit
+// after opens straight through. The gate is an overlay, so the page beneath
+// renders as usual — the lobby waits under it, the table pick one click away
+function renderGate () {
+	let up = !STATE.playerName;
+	if(DOM.gate.hidden === !up) return; // already in the wanted state
+	DOM.gate.hidden = !up;
+	if(up) DOM.nameInput.focus();
 }
 
 function renderHeader (s) {
@@ -262,17 +295,11 @@ function renderLobbyPlayers () {
 }
 
 // take a seat at — or take up a watch over — the table picked in the lobby:
-// the identity is the stored name, a first visit with nothing stored is asked
-// for one, and a locked table asks for its password — the answer is
+// the identity is the login's stored name (the gate asked for it before the
+// lobby ever stood), and a locked table asks for its password — the answer is
 // remembered for this page's later joins, and a wrong one is forgotten by
 // the ack (actions.js), so the next click asks anew
 function enterTableFromLobby (tableName, spectator) {
-	if(!STATE.playerName) {
-		let name = window.prompt("Your name?");
-		if(!name || !name.trim()) return;
-		STATE.playerName = name.trim();
-	}
-
 	let locked = STATE.tables.some(t => t.name === tableName && t.locked);
 	if(locked && !STATE.tablePasswords[tableName]) {
 		let pw = window.prompt("Password for " + tableName + "?");
