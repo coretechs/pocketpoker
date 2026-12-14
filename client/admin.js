@@ -1,11 +1,12 @@
 // client/admin.js — the admin back office: password gate, live roster with
-// chip overrides and sits, table management, the session view, the raw
-// stacks file, and announcements.
+// chip overrides, sits, and kicks, table management, the session view, the
+// raw stacks file, and announcements.
 //
 // A standalone page beside the game client: it signs one socket in with the
 // admin password, then renders four keyed tables — players, tables,
 // sessions, stacks — and lets the admin override a stack, sit a player out,
-// end a session, create a table with its blinds config or a join password,
+// kick one off the table, end a session, create a table with its blinds
+// config or a join password,
 // start, close, or delete one, edit the stacks file (a ghost's stack found
 // and cleared, or a new one planted), announce to every table, and reset
 // every player's history and balance back to the default buy-in.
@@ -181,7 +182,7 @@ function signOut () {
 	});
 }
 
-// ---- the roster: players, chip overrides, sits ----
+// ---- the roster: players, chip overrides, sits, and kicks ----
 
 function setChips (id, value) {
 	emit("adminSetChips", { playerId: id, chips: value }).then(ack => {
@@ -199,6 +200,20 @@ function sitOut (id) {
 	emit("adminSitOut", { playerId: id }).then(ack => {
 		if(ack && ack.ok) {
 			DOM.adminMsg.textContent = ack.name + " sits out";
+			refresh();
+		}
+		else if(ack && ack.code === "not-admin") showGate();
+		else fail(ack && ack.message);
+	});
+}
+
+// the kick: the player goes now — the stack cashes out, the session ends,
+// and the window steps back to the lobby. The roster's rows and the live
+// sessions both ride it
+function kickPlayer (id) {
+	emit("adminKick", { playerId: id }).then(ack => {
+		if(ack && ack.ok) {
+			DOM.adminMsg.textContent = ack.name + " is kicked";
 			refresh();
 		}
 		else if(ack && ack.code === "not-admin") showGate();
@@ -256,14 +271,19 @@ function buildRow () {
 	sit.title = "Sit the player out — the seat and chips stay, the rounds skip them";
 	sit.onclick = () => sitOut(tr.dataset.playerId);
 
+	let kick = document.createElement("button");
+	kick.textContent = "Kick";
+	kick.title = "Kick the player off the table — the stack cashes out, the session ends, and their window steps back to the lobby";
+	kick.onclick = () => kickPlayer(tr.dataset.playerId);
+
 	input.onkeydown = e => { if(e.key === "Enter") set.click(); };
 
 	buttonCell.classList.add("actions");
-	buttonCell.append(set, sit);
+	buttonCell.append(set, sit, kick);
 	inputCell.append(input);
 	tr.append(dot, name, table, status, chips, bet, inputCell, buttonCell);
 
-	return { tr: tr, dot: dot, name: name, table: table, status: status, chips: chips, bet: bet, input: input, sit: sit };
+	return { tr: tr, dot: dot, name: name, table: table, status: status, chips: chips, bet: bet, input: input, sit: sit, kick: kick };
 }
 
 function renderRoster (players) {
@@ -469,11 +489,16 @@ function buildSessionRow () {
 	endNow.title = "End the session's grace now — a held seat frees, a lapsed session drops";
 	endNow.onclick = () => endSession(tr.dataset.sessionId);
 
+	let kick = document.createElement("button");
+	kick.textContent = "Kick";
+	kick.title = "Kick the player off the table now — the stack cashes out, the session ends, and their window steps back to the lobby";
+	kick.onclick = () => kickPlayer(tr.dataset.sessionId);
+
 	buttonCell.classList.add("actions");
-	buttonCell.append(endNow);
+	buttonCell.append(endNow, kick);
 	tr.append(dot, name, type, table, held, buttonCell);
 
-	return { tr: tr, dot: dot, name: name, type: type, table: table, held: held, endNow: endNow };
+	return { tr: tr, dot: dot, name: name, type: type, table: table, held: held, endNow: endNow, kick: kick };
 }
 
 function renderSessions (sessions) {
@@ -497,9 +522,12 @@ function renderSessions (sessions) {
 		row.type.textContent = s.type;
 		row.table.textContent = s.table;
 		row.held.textContent = s.graceLeftMs === null ? "—" : formatHeld(s.graceLeftMs);
-		// the button earns its place on a held seat: a held seat frees, a
-		// lapsed spectator's session drops. A live socket is the roster's job.
+		// the buttons earn their place by the session's state: a held seat
+		// frees (End now), a lapsed spectator's session drops, and a live
+		// socket is the roster's Kick's job — the same kick a seatless watch
+		// takes, the seat standing or not
 		row.endNow.hidden = s.connected || s.graceLeftMs === null;
+		row.kick.hidden = !s.connected;
 	}
 
 	for(let [ id, row ] of sessionRows) {

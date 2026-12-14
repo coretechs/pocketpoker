@@ -7,7 +7,9 @@
 // table in real time. The rest of the toolkit: adminSitOut sits a seated
 // player out (the seat, the chips, and the session stay), adminEndSession
 // ends a held session's grace now (a held seat frees, a seatless session
-// drops), adminTables/adminStartTable/adminCloseTable manage the rooms,
+// drops), adminKick takes a player off the table and the registry now (the
+// stack cashes out, the session ends, the window steps back to the lobby),
+// adminTables/adminStartTable/adminCloseTable manage the rooms,
 // adminCreateTable opens a named table with its own blinds config,
 // adminDeleteTable removes one seated or not, adminBroadcast announces into
 // every table's log, adminResetAll wipes the stacks file and returns every
@@ -163,6 +165,16 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 
 		socket.on("adminEndSession", gated((payload, ack) => {
 			let result = lobby.endSession(payload && payload.playerId);
+			if(result.ok) push();
+			done(ack, result);
+		}));
+
+		// the admin's kick: the player goes now — a seat stands (the stack
+		// cashes out), the session ends, and the window is pushed "kicked"
+		// and steps back to the lobby. A seatless session (a watcher) is
+		// simply detached
+		socket.on("adminKick", gated((payload, ack) => {
+			let result = lobby.kick(payload && payload.playerId);
 			if(result.ok) push();
 			done(ack, result);
 		}));

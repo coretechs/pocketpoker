@@ -272,6 +272,25 @@ test("state: a vanished table steps the window back to the lobby", async () => {
 	assert.match(h.S.log[h.S.log.length - 1].text, /the table closed — back to the lobby/);
 });
 
+test("state: a kicked window steps back to the lobby", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.local.setItem("playerName", "You");
+	h.local.setItem("tableName", "House Table");
+	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
+
+	// the kicked push — the admin's kick took the seat and the session: the
+	// view clears and the window steps back the way clearTable does, the
+	// name kept and the table's name not. The rejoin stays open — the kick
+	// clears the seat, not the door
+	h.applyError({ code: "kicked", message: "the admin kicked you from the table" });
+	assert.equal(h.S.snapshot, null, "the table's view clears");
+	assert.equal(h.S.tableName, "");
+	assert.equal(h.local.getItem("tableName"), null, "the stored table name goes with it");
+	assert.equal(h.local.getItem("playerName"), "You", "the name stays");
+	assert.match(h.S.log[h.S.log.length - 1].text, /the admin kicked you from the table — back to the lobby/);
+});
+
 test("reconnect: intents made while the socket is down wait for the resume", async () => {
 	let h = await harness();
 	reset(h.S);

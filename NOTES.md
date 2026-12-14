@@ -1,9 +1,30 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the stood bench dies — a busted player keeps the seat — 2026-12-13.)
+the admin gains the kick — 2026-12-13.)
 
 ## Where things stand
+
+- **The admin gains the kick (2026-12-13)**: the back office can take a
+  player off the table and the registry right now — `adminKick`. A seated
+  player stands on the leave path's own mechanics (the stack cashes out,
+  mid-hand wagers become dead money, the street repairs around the gone
+  seat — a mid-hand kick of one of two seats resolves the hand at once,
+  the dead money the lone seat's uncontested win), the session ends with
+  its grace, and the socket is detached with both: out of the table's
+  room and pushed a new `kicked` error, which steps the window back to
+  the lobby the way `table-gone` does — the name stays, the rejoin stays
+  open (the ban-list candidate below remains the standing refusal). The
+  session is deleted before the stand, so the last kick's room sweep never
+  doubles the push with a `table-gone`; a seatless session (a watcher) is
+  simply detached. The page grows the button wherever a player can be
+  reached: a Kick on every roster row beside Sit out (a sitting-out seat
+  rides it too), and a Kick on a live session's row — the held rows keep
+  End now. Tests: the protocol's kick test (the mid-hand kick's cash-out
+  and repair, the window's push and step-back, the room surviving the
+  last kick, the watcher's kick, the refusals), the admin page's button
+  pins, and the client's kicked step-back pin. README carries the
+  protocol row and the error code. 232 tests, lint clean.
 
 - **The stood bench dies — a busted player keeps the seat (2026-12-13)**:
   the stand-for-busting mechanism comes off the room and the wire entirely.
@@ -1410,7 +1431,9 @@ These cost debugging time; don't "simplify" them away:
   handler and managed from /admin. The key needs deciding — playerId
   survives a rename, names are what the engine's eviction paths use, and a
   determined player controls neither. Persistence belongs beside
-  stacks.json (a second JSON file, same shape of store).
+  stacks.json (a second JSON file, same shape of store). (The kick —
+  `adminKick` — ships as the immediate counterpart: it clears the seat
+  now, the rejoin stays open; the ban would be the standing refusal.)
 - ~~**A password for an existing table**~~ — moot (2026-12-13): the join
   gap closed first. A join never opens a table anymore — an unknown name
   falls back to the home table — so every table is born from the admin's

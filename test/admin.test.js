@@ -76,6 +76,7 @@ test("admin: the gate signs in, the roster renders, and overrides and sits go ou
 		{ ok: true, chips: 2500 } :
 		{ ok: false, code: "bad-payload", message: "bad chips" };
 	fake.acks.adminSitOut = { ok: true, name: "Ann" };
+	fake.acks.adminKick = { ok: true, name: "Ann" };
 
 	// sign in through the gate
 	$("adminPassword").value = "s3cret";
@@ -102,10 +103,12 @@ test("admin: the gate signs in, the roster renders, and overrides and sits go ou
 	assert.equal(h.rows().length, 1, "the leaver's row is gone");
 
 	// a sitting-out player keeps the seat's row, with nothing left to sit out
+	// — but the kick still stands, seat or no seat
 	fake.handlers.adminRoster([ players[0], { id: "c", name: "Cy", table: "High Table", status: "waiting", chips: 0, wager: 0, total: 0, away: true, connected: false } ]);
 	let sitterRow = h.rows()[1];
 	assert.deepEqual(cells(sitterRow).slice(0, 6), [ "○", "Cy", "High Table", "waiting", "0", "" ]);
 	assert.equal(button(sitterRow, "Sit out").hidden, true, "a sitting-out player holds nothing to sit out");
+	assert.equal(button(sitterRow, "Kick").hidden, false, "a sitting-out player can still be kicked");
 
 	// a bad input never leaves the page
 	let input = h.rows()[0].querySelector("input");
@@ -131,6 +134,13 @@ test("admin: the gate signs in, the roster renders, and overrides and sits go ou
 	let sit = fake.sent.find(x => x.msg === "adminSitOut");
 	assert.deepEqual(sit.payload, { playerId: "a" });
 	assert.equal($("adminMsg").textContent, "Ann sits out");
+
+	// the kick: press Kick on the seated row
+	button(h.rows()[0], "Kick").click();
+	await settle();
+	let kicked = fake.sent.find(x => x.msg === "adminKick");
+	assert.deepEqual(kicked.payload, { playerId: "a" });
+	assert.equal($("adminMsg").textContent, "Ann is kicked");
 
 	// a reconnect re-signs the stored password automatically
 	fake.sent.length = 0;
@@ -358,6 +368,7 @@ test("admin: the sessions view counts down the grace and ends it on demand", asy
 	fake.acks.adminEndSession = payload => payload.playerId === "b" ?
 		{ ok: true, name: "Bob" } :
 		{ ok: true, dropped: true, name: "Cat" };
+	fake.acks.adminKick = { ok: true, name: "Ann" };
 
 	$("adminPassword").value = "s3cret";
 	$("adminLogin").click();
@@ -373,6 +384,17 @@ test("admin: the sessions view counts down the grace and ends it on demand", asy
 	assert.equal(button(rows[0], "End now").hidden, true);
 	assert.equal(button(rows[1], "End now").hidden, false);
 	assert.equal(button(rows[2], "End now").hidden, false, "a lapsed spectator's session drops too");
+
+	// the live session's row offers its kick; the held rows do not — the
+	// roster's kick reaches the seated, this one the seatless watch too
+	assert.equal(button(rows[0], "Kick").hidden, false);
+	assert.equal(button(rows[1], "Kick").hidden, true);
+	assert.equal(button(rows[2], "Kick").hidden, true);
+
+	button(rows[0], "Kick").click();
+	await settle();
+	assert.deepEqual(fake.sent.find(x => x.msg === "adminKick").payload, { playerId: "a" });
+	assert.equal($("adminMsg").textContent, "Ann is kicked");
 
 	button(rows[1], "End now").click();
 	await settle();
@@ -395,6 +417,7 @@ test("admin: the sessions view counts down the grace and ends it on demand", asy
 	assert.equal(h.sessionRows().length, 1, "the reconnected view replaces the held ones");
 	assert.equal(h.sessionRows()[0].querySelectorAll("td")[4].textContent, "—");
 	assert.equal(button(h.sessionRows()[0], "End now").hidden, true);
+	assert.equal(button(h.sessionRows()[0], "Kick").hidden, false, "the reconnected session offers its kick");
 });
 
 test("admin: the toolbar announces and signs out", async () => {

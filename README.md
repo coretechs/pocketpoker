@@ -37,13 +37,15 @@ profiles, or an incognito window.
 
 `/admin` (linked in the header) is the password-protected back office: the
 live roster of every seated player — a busted one keeps its seat, flagged as
-sitting out — with real-time chip overrides and Sit out buttons, a table panel
+sitting out — with real-time chip overrides, Sit out buttons, and a Kick that
+takes a player off the table now, a table panel
 (create a table with its blinds, an escalating schedule, or a join password,
 force-start a hand, close empty tables, or delete one seated or not — the
 home table refuses both), an
 announcement line
 that reaches every table's log, the session view with each disconnected
-seat's grace countdown and its End now button, and a Reset all button that
+seat's grace countdown and its End now button (a live session's row carries
+the Kick instead), and a Reset all button that
 wipes the stacks file and returns every live stack to the 1000-chip buy-in. The password comes from `ADMIN_PASSWORD` (default `admin`):
 `ADMIN_PASSWORD=s3cret npm start`.
 
@@ -219,10 +221,11 @@ at (rounds tables), `next: null` once the schedule's last level holds.
 | `not-your-turn` / `no-hand` / `rejected` | `action` refusals (engine rejected the wager) |
 | `replaced` | *(error event)* the same playerId connected from another socket; the stepped-aside window returns to the lobby |
 | `table-gone` | *(error event)* the room the session was bound to went away (the admin ended the last seated player's session, the table closed); the window steps back to the lobby and the socket leaves the dead table's room with its session |
+| `kicked` | *(error event)* `adminKick` took the player off the table: the seat stands, the session ends, and the socket leaves the table's room; the window steps back to the lobby, and the rejoin stays open |
 | `password-required` | `join` at a locked table: no password given |
 | `bad-password` | wrong password — `join` at a locked table, or the admin protocol |
 | `locked` / `not-admin` | admin protocol: a lockout after repeated wrong passwords, or a socket that never signed in |
-| `not-found` | admin `setChips`/`sitOut`/`endSession`/`startTable`/`closeTable`/`deleteTable`: no such player or table |
+| `not-found` | admin `setChips`/`sitOut`/`endSession`/`kick`/`startTable`/`closeTable`/`deleteTable`: no such player or table |
 | `not-empty` | admin `closeTable`: the table still holds players |
 | `home` | admin `closeTable`/`deleteTable`: the home table — permanent, it refuses both, seated or not (the refusal answers after `not-found`, and ahead of `closeTable`'s `not-empty` count: the most specific answer wins) |
 
@@ -240,6 +243,7 @@ protocol over the same socket bus, gated by the admin password
 | `adminSetChips` | `{ playerId, chips }`  | overrides a player's stack (whole chips ≥ 0): seated, mid-hand or between — a top-up on a sitting-out seat lands on the seated stack; the player's own toggle is the way back in |
 | `adminSitOut`   | `{ playerId }`         | sits a seated player out on the admin's word — the seat, the chips, and the session stay, and the rounds skip them; mid-hand the sit-out folds the live hand at once, the toggle's own path. A seatless session is not found: the button rides a seated row alone |
 | `adminEndSession`| `{ playerId }`        | ends a session's grace now: a seated player stands up (the stack cashes out, mid-hand wagers become dead money; a disconnected seat's grace lapses at once), a seatless session (a lapsed spectator) is simply dropped |
+| `adminKick` | `{ playerId }`        | kicks a player off the table now, seated or watching: the seat stands (the stack cashes out, mid-hand wagers become dead money), the session ends with its grace, and the socket leaves the table's room and is pushed `kicked` — the window steps back to the lobby. The rejoin stays open; the buttons ride a roster row's Kick and a live session's row's Kick alike |
 | `adminTables`   | `{}`                   | `{ ok, tables }` — the registry: `{ name, players, max, status, sb, bb, escalation, locked, home }` |
 | `adminCreateTable`| `{ name, smallBlind?, bigBlind?, levels?, escalation?, password? }` | opens a named table (up to 32 characters) with its own config: bare blinds, a `levels` schedule (`"10/25, 15/30"` or `[[sb, bb], …]`), an `escalation` trigger (`{ unit: "rounds"|"minutes", every }` — the schedule is required with it, whole rounds only, minutes may be fractional), and a `password` (1–64 characters, trimmed) that locks the table — fresh joins, seated or watching, must give it. A refused payload leaves no table behind; a taken name answers `exists` |
 | `adminStartTable`| `{ name }`            | starts a hand without the dealer gate; the room's own checks (waiting, two players, short stacks) still apply |
@@ -258,7 +262,8 @@ server pushes the roster and the table registry to admin sockets after
 mutations and whenever the registry changes; the page also polls all three
 views every two seconds. Spectators hold no chips and stay off the roster,
 but they do hold sessions — the sessions view lists them with their grace
-countdowns, and closing their table drops them.
+countdowns, its Kick (shown on a live session's row, the roster's own kick)
+steps one out now, and closing their table drops them.
 
 `adminResetAll` is the wholesale counterpart: the stacks file is wiped and
 every seated stack returns to the default buy-in (the engine's

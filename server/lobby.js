@@ -1019,6 +1019,54 @@ class Lobby {
 		return err("not-found", "no such player at any table");
 	}
 
+	// admin kick: the player goes now, seated or watching. A seated player
+	// stands up — the leave path's own cash-out and mid-hand repair (wagers
+	// just turned into dead money, the street repairing around the gone
+	// seat) — and the session ends with its grace. The socket is detached
+	// with both: out of the table's room and pushed "kicked", which steps
+	// the window back to the lobby. The session goes before the stand, so
+	// the room's exit sweep — the last kick empties a non-home room — never
+	// pushes the kicked window "table-gone" on top of the kick. A seatless
+	// session (a spectator) is simply detached the same way. The rejoin
+	// stays open: the kick clears the seat, not the door.
+	kick (playerId) {
+		if(typeof playerId !== "string" || !playerId.trim()) return err("bad-payload", "playerId is required");
+
+		// the detach: the socket leaves the table's room and is told the
+		// kick — the window steps back to the lobby on the push
+		let kickOut = (session, room) => {
+			if(!session || !session.socketId) return;
+			let sock = this.deps.io.sockets.sockets.get(session.socketId);
+			if(!sock) return;
+			if(room) sock.leave(room.roomName());
+			sock.emit("error", { code: "kicked", message: "the admin kicked you from the table" });
+		};
+
+		let id = playerId.trim();
+		for(let room of this.rooms.values()) {
+			let seat = room.seatOf(id);
+			if(seat < 0) continue;
+
+			let p = room.table.players[seat],
+				session = this.deps.sessions.get(id);
+
+			room.logLine("The admin kicks " + p.name, "info");
+			kickOut(session, room);
+			this.deps.sessions.delete(id);
+			room.standUp(id);
+			return { ok: true, name: p.name };
+		}
+
+		// a seatless session — a spectator — is simply detached
+		let s = this.deps.sessions.get(id);
+		if(s) {
+			kickOut(s, this.rooms.get(s.tableName));
+			this.deps.sessions.delete(id);
+			return { ok: true, name: s.name };
+		}
+		return err("not-found", "no such player at any table");
+	}
+
 	// admin force-start: the dealer's start intent without the dealer gate —
 	// the room's own checks (waiting status, two-player count, connected
 	// seats, short stacks) all still apply

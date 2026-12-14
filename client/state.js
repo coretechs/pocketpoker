@@ -114,6 +114,15 @@ export function applyError (e) {
 		clearTable();
 		return;
 	}
+	// the kicked push: the admin's kick took the seat and the session — the
+	// window steps back to the lobby the way clearTable does, the name kept
+	// and the table's name not. The rejoin stays open: the kick clears the
+	// seat, not the door
+	if(e && e.code === "kicked") {
+		applyEvent({ at: Date.now(), text: "⚠ " + (e.message || "kicked by the admin") + " — back to the lobby", kind: "error" });
+		clearTable();
+		return;
+	}
 	applyEvent({ at: Date.now(), text: "⚠ " + e.message, kind: "error" });
 }
 

@@ -1560,6 +1560,97 @@ test("admin: sit-outs, tables, broadcasts, sessions, and sign-out", async t => {
 	assert.equal(ack.code, "not-admin");
 });
 
+test("admin: kick takes a player off the table and steps the window back to the lobby", async t => {
+	let srv = await boot({ startMs: 60000, turnMs: 5000 }, undefined, "s3cret");
+	let p0 = await makePlayer(srv, "p0", "Player0"),
+		p1 = await makePlayer(srv, "p1", "Player1");
+
+	let ack = await p0.join();
+	assert.equal(ack.ok, true);
+	await p0.seated();
+	ack = await p1.join();
+	assert.equal(ack.ok, true);
+	await p1.seated();
+
+	let admin = await makePlayer(srv, "admin", "AdminSocket");
+	t.after(() => shutdown(srv, [ p0, p1, admin ]));
+	ack = await admin.emit("adminLogin", { password: "s3cret" });
+	assert.equal(ack.ok, true);
+
+	// the mid-hand kick: p1 posted the big blind, and the kick turns it to
+	// dead money on the way out — the leave path's own cash-out and repair
+	ack = await admin.emit("adminStartTable", { name: "House Table" });
+	assert.equal(ack.ok, true);
+	await p0.until(s => s.status === "inhand", "the hand runs");
+
+	ack = await admin.emit("adminKick", { playerId: "p1" });
+	assert.deepEqual(ack, { ok: true, name: "Player1" });
+	assert.ok(p0.events.some(e => /The admin kicks Player1/.test(e.text)), "the kick is attributed");
+
+	// the window is pushed the kick — the signal that steps it back to the
+	// lobby on its side
+	let pushed = () => p1.errors.some(e => e.code === "kicked");
+	let waited = Date.now() + 3000;
+	while(!pushed() && Date.now() < waited) await sleep(20);
+	assert.ok(pushed(), "the kicked window is told");
+
+	// the seat goes from the table, and the hand resolves around it: the
+	// wagers just turned into dead money are the pot, and the lone seat wins
+	// it uncontested
+	await p0.until(s => s.players.every(p => p.id !== "p1"), "the mid-hand seat");
+	assert.ok(p0.events.some(e => /Player1 leaves the table mid-hand/.test(e.text)), "the stand is logged");
+	assert.ok(p0.events.some(e => /Player0 wins 35 chips/.test(e.text)), "the dead money resolves to the lone seat");
+	assert.equal(srv.stacks.get("p1"), 975, "the cash-out is the stack minus the posted blind");
+	assert.equal(srv.stacks.get("p0"), 1025, "the pot rides the winner's stack");
+
+	// the session went with it, grace and all
+	ack = await admin.emit("adminSessions", {});
+	assert.equal(ack.sessions.some(x => x.id === "p1"), false, "the kicked session is gone");
+	assert.equal(ack.sessions.some(x => x.id === "p0"), true);
+
+	// the socket left the table's room with its session
+	let sock = srv.io.sockets.sockets.get(p1.socket.id);
+	assert.ok(sock && !sock.rooms.has("table:House Table"), "the kicked socket is out of the room");
+
+	// the hand resolves and the room waits again, then the last seat's kick
+	// empties it — and the home table is never gone: it survives the stand,
+	// seatless, on offer
+	await p0.until(s => s.status === "waiting", "the hand resolves");
+	ack = await admin.emit("adminKick", { playerId: "p0" });
+	assert.equal(ack.ok, true);
+	ack = await admin.emit("adminTables", {});
+	let home = ack.tables.find(x => x.name === "House Table");
+	assert.ok(home, "the home room survives the last kick");
+	assert.equal(home.players, 0);
+	assert.equal(srv.stacks.get("p0"), 1025, "the winner's stack cashes out whole");
+
+	// a watcher's kick: the seatless session detaches the same way — out of
+	// the room, pushed the kick — and the empty table stays on offer
+	ack = await admin.emit("adminCreateTable", { name: "Ghost Table" });
+	assert.equal(ack.ok, true);
+	let cat = await makePlayer(srv, "cat", "Cat");
+	t.after(() => cat.socket.disconnect());
+	ack = await cat.emit("join", { playerId: "cat", name: "Cat", tableName: "Ghost Table", spectator: true });
+	assert.equal(ack.ok, true);
+	await cat.until(x => x.table === "Ghost Table", "the watcher settles");
+
+	ack = await admin.emit("adminKick", { playerId: "cat" });
+	assert.deepEqual(ack, { ok: true, name: "Cat" });
+	waited = Date.now() + 3000;
+	while(!cat.errors.some(e => e.code === "kicked") && Date.now() < waited) await sleep(20);
+	assert.ok(cat.errors.some(e => e.code === "kicked"), "the watcher's window is told");
+	ack = await admin.emit("adminSessions", {});
+	assert.equal(ack.sessions.some(x => x.id === "cat"), false, "the watcher's session is gone");
+	ack = await admin.emit("adminTables", {});
+	assert.ok(ack.tables.some(x => x.name === "Ghost Table"), "the empty table stays on offer");
+
+	// refusals
+	ack = await admin.emit("adminKick", { playerId: "nobody" });
+	assert.equal(ack.code, "not-found");
+	ack = await admin.emit("adminKick", {});
+	assert.equal(ack.code, "bad-payload");
+});
+
 test("admin: createTable opens a configured table, deleteTable sweeps its players", async t => {
 	let srv = await boot({ startMs: 60000 }, undefined, "s3cret");
 	let admin = await makePlayer(srv, "adm", "Adm");
