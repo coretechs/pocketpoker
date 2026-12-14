@@ -276,7 +276,7 @@ function buildRow () {
 	inputCell.append(input);
 	tr.append(dot, name, table, status, chips, bet, inputCell, buttonCell);
 
-	return { tr: tr, dot: dot, name: name, table: table, status: status, chips: chips, bet: bet, input: input, sit: sit, kick: kick };
+	return { tr: tr, dot: dot, name: name, table: table, status: status, chips: chips, bet: bet, input: input, set: set, sit: sit, kick: kick };
 }
 
 function renderRoster (players) {
@@ -303,8 +303,15 @@ function renderRoster (players) {
 		row.status.textContent = STATUS_TEXT[p.status] || p.status;
 		row.chips.textContent = p.chips;
 		row.bet.textContent = p.wager ? "bet " + p.wager : "";
-		// a player already sitting out holds nothing to sit out
-		row.sit.hidden = !!p.away;
+		// a player already sitting out holds nothing to sit out — and the
+		// lobby browser holds no seat and no session at all: the table-side
+		// actions (the chips input, Set, Sit out, Kick) have nothing to act
+		// on, so the row reads as the browser it is
+		let inLobby = p.status === "lobby";
+		row.input.hidden = inLobby;
+		row.set.hidden = inLobby;
+		row.kick.hidden = inLobby;
+		row.sit.hidden = inLobby || !!p.away;
 	}
 
 	for(let [ id, row ] of rows) {

@@ -85,6 +85,13 @@ function wire (io, lobby, sessions, options, version) {
 			// and read again for the number already in hand
 			let balance = bank && id ? bank.balanceOf(id) : null;
 			if(bank) bank.save();
+			// the browse's presence: a pair-bearing browse holds the lobby
+			// screen, and the browser takes its place on the players' lists —
+			// its own ack rides below, the broadcast the news to every other
+			// window. An anonymous browse holds no identity: any presence the
+			// socket held goes with it
+			let changed = id ? lobby.notePresence(socket.id, id, name) : lobby.forgetPresence(socket.id);
+			if(changed) lobby.broadcastTables();
 			done(ack, { ok: true, tables: lobby.list(), players: lobby.connectedPlayers(), bank: balance, id: id });
 		};
 		socket.on("listTables", listTables);
@@ -156,7 +163,10 @@ function wire (io, lobby, sessions, options, version) {
 			// the session re-binds to the new table up front, before the move
 			// below frees the old seat: the binding is the table the join lands
 			// on, whatever the old room does with the freed seat — a moved
-			// window's session never points back at a table it has left
+			// window's session never points back at a table it has left. The
+			// socket's lobby presence goes with the bind: the session is the
+			// player now, the browser's row yields to it
+			lobby.forgetPresence(socket.id);
 			sessions.bind(playerId, name, socket.id, tableName, spectator ? "spectator" : "player");
 			socket.join(room.roomName());
 
@@ -186,9 +196,12 @@ function wire (io, lobby, sessions, options, version) {
 				// above already refuse, so today this is latent — but the
 				// session is bound to the new table and the old seat is
 				// already freed: clean up instead of stranding a
-				// bound-without-a-seat session in the registry forever
+				// bound-without-a-seat session in the registry forever, and
+				// put the browser's presence back — the refused window stays
+				// on the lobby screen, and the lists should still see it
 				sessions.delete(playerId);
 				socket.leave(room.roomName());
+				lobby.notePresence(socket.id, playerId, name);
 				return fail(socket, ack, "name-taken", "another player already sits under that name");
 			}
 
@@ -312,8 +325,16 @@ function wire (io, lobby, sessions, options, version) {
 		});
 
 		socket.on("disconnect", () => {
-			let s = me();
-			if(!s) return;
+			let s = me(),
+				// the browser's trace goes with the socket: a drop that held
+				// no session is the browser leaving the lobby screen, and the
+				// lists lose it now — the broadcast below the session's own
+				// path already carries the players alongside
+				presence = lobby.forgetPresence(socket.id);
+			if(!s) {
+				if(presence) lobby.broadcastTables();
+				return;
+			}
 
 			sessions.disconnect(s);
 			let room = lobby.get(s.tableName);

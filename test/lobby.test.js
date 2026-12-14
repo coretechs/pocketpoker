@@ -510,6 +510,48 @@ test("lobby: connectedPlayers lists the live sockets by their table", () => {
 	], "sorted by table, then name; the disconnected seat waits off the list, the seatless session reads as the watch");
 });
 
+test("lobby: the lobby browsers ride the players' lists — presence, not sessions", t => {
+	let lobby = bankedLobby(t),
+		bank = lobby.deps.bank,
+		house = lobby.get(lobby.homeName);
+	seat(lobby, house, "a", "Ann");
+
+	// the presence's changed flags: a new browser is news, a re-browse of
+	// the same pair is not, and a changed name is
+	assert.equal(lobby.notePresence("sock-w", "w", "Wendy"), true);
+	assert.equal(lobby.notePresence("sock-w", "w", "Wendy"), false, "the same pair re-browsing is no news");
+	assert.equal(lobby.notePresence("sock-w", "w", "Wendy II"), true, "a changed name is");
+	assert.equal(lobby.forgetPresence("sock-w"), true);
+	assert.equal(lobby.forgetPresence("sock-w"), false, "the gone browser forgets nothing twice");
+
+	// the column: the browser's row reads "lobby" where a table would, and
+	// the empty table name sorts ahead of the tables'
+	lobby.notePresence("sock-w", "w", "Wendy");
+	lobby.notePresence("sock-x", "x", "Xan");
+	assert.deepEqual(lobby.connectedPlayers(), [
+		{ id: "w", name: "Wendy", table: "", status: "lobby" },
+		{ id: "x", name: "Xan", table: "", status: "lobby" },
+		{ id: "a", name: "Ann", table: "House Table", status: "seated" }
+	]);
+
+	// the dedupe: a browser whose id a live session already carries hides —
+	// two windows of one browser read as the one player the seat shows
+	lobby.notePresence("sock-w2", "a", "Ann");
+	assert.equal(lobby.connectedPlayers().filter(p => p.id === "a").length, 1, "the seat's row stands alone");
+	lobby.forgetPresence("sock-w2");
+
+	// the roster: the browser rides beside the seats — table and status
+	// "lobby", the chips the bank's balance (the lazy grant mints the fresh
+	// entry), sorted by name and appended after the seats
+	let roster = lobby.roster();
+	assert.deepEqual(roster.find(p => p.id === "w"), {
+		id: "w", name: "Wendy", table: "lobby", status: "lobby",
+		chips: GRANT, wager: null, total: null, away: null, connected: true
+	}, "the browser's row carries the bank's balance");
+	assert.ok(roster.findIndex(p => p.id === "w") > roster.findIndex(p => p.id === "a"), "the browsers ride after the seats");
+	assert.equal(bank.balanceOf("x"), GRANT, "the roster's read granted Xan's fresh entry");
+});
+
 test("lobby: a spectator snapshot carries no hole cards, not even at showdown", () => {
 	let lobby = fakeLobby();
 	let room = lobby.getOrCreate("Watch");

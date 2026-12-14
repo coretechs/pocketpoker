@@ -3,7 +3,7 @@
 // STATE.snapshot is the latest sanitized `state` payload; everything the
 // renderer draws is derived from it plus the live event log.
 
-import { clearPending } from "./actions.js";
+import { clearPending, browse } from "./actions.js";
 
 export const STATE = {
 	playerId: "",
@@ -110,6 +110,10 @@ export function applyError (e) {
 		STATE.spectator = false;
 		clearPending(); // the queued intents were bound to the seat that just went
 		notify();
+		// the window holds the lobby screen now: with the pair in hand it
+		// browses again, its presence noted beside the live window's seat —
+		// the column dedupes on the player, so the row waits its turn
+		if(STATE.playerName && STATE.playerPassword) browse();
 		return;
 	}
 	// the table-gone push: the room the session was bound to went away
@@ -171,8 +175,8 @@ export function applyBank (n) {
 }
 
 // the lobby's connected players from the server: every session holding a
-// live socket, live. A push without one leaves the list empty rather than
-// stale, the registry's own rule
+// live socket, and every lobby browser beside them, live. A push without
+// one leaves the list empty rather than stale, the registry's own rule
 export function applyPlayers (players) {
 	STATE.players = players || [];
 	notify();
@@ -202,6 +206,12 @@ export function clearTable () {
 	localStorage.removeItem("spectator");
 	localStorage.removeItem("tableName");
 	notify();
+	// the window now holds the lobby screen: with the pair in hand, browse
+	// again so the browser's presence takes its place on the players' lists
+	// (the leave's own ack carries the bank, not the column — this is the
+	// column's news). An anonymous page holds nothing to note: the connect's
+	// own browse covers the first visit, and the gate's answer re-browses
+	if(STATE.playerName && STATE.playerPassword) browse();
 }
 
 // the sign-out: the seat clears and the login goes with it — the name, its

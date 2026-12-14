@@ -1253,6 +1253,64 @@ test("lobby: the connected players ride the registry pushes", async t => {
 	assert.equal(list.some(p => p.id === p2.id && p.status === "watching"), true, "the watch stays");
 });
 
+test("lobby: the lobby browsers ride the lists — presence over the wire", async t => {
+	let srv = await boot({ startMs: 5000, turnMs: 5000 }, undefined, "s3cret");
+	let p0 = await makePlayer(srv, "Player0"),
+		bree = await makePlayer(srv, "Bree"),
+		cat = await makePlayer(srv, "Cat"),
+		all = [ p0, bree, cat ];
+	t.after(() => shutdown(srv, all));
+
+	// an anonymous browse holds no identity: nobody on the server, nobody on
+	// the list — not even the asker
+	let ack = await p0.emit("listTables", {});
+	assert.equal(ack.ok, true);
+	assert.deepEqual(ack.players, [], "the anonymous browse notes no presence");
+
+	// the pair-bearing browse holds the lobby screen: the browser's own ack
+	// answers its lobby row — no join, no seat, no session
+	ack = await bree.emit("listTables", { name: "Bree", accountPassword: PW });
+	assert.equal(ack.ok, true);
+	assert.deepEqual(ack.players.find(p => p.id === bree.id),
+		{ id: bree.id, name: "Bree", table: "", status: "lobby" },
+		"the browser reads as the lobby");
+
+	// the arrival is news: every other window's column takes it
+	let list = await p0.playersUntil(l => l.some(p => p.id === bree.id && p.status === "lobby"), "the browser shows up");
+	assert.equal(list.find(p => p.id === bree.id).table, "", "the lobby row carries no table");
+
+	// the admin's roster carries the browser beside the seats — the balance
+	// the lazy grant mints as the chips
+	let admin = await makePlayer(srv, "Adm");
+	t.after(() => shutdown(srv, [ admin ]));
+	ack = await admin.emit("adminLogin", { password: "s3cret" });
+	assert.equal(ack.ok, true);
+	ack = await admin.emit("adminRoster", {});
+	assert.deepEqual(ack.players.find(p => p.id === bree.id), {
+		id: bree.id, name: "Bree", table: "lobby", status: "lobby",
+		chips: 1000, wager: null, total: null, away: null, connected: true
+	}, "the browser's row carries the bank's balance");
+
+	// the browser joins: the presence yields to the session — the row turns
+	// seated and stands once, the roster's lobby row gone behind the seat
+	ack = await bree.join();
+	assert.equal(ack.ok, true);
+	await bree.seated();
+	list = await p0.playersUntil(l => l.some(p => p.id === bree.id && p.status === "seated"), "the browser's row turns seated");
+	assert.equal(list.filter(p => p.id === bree.id).length, 1, "the seat's row stands alone");
+	ack = await admin.emit("adminRoster", {});
+	assert.equal(ack.players.some(p => p.id === bree.id && p.status === "lobby"), false, "the roster reads the seat, not the browser");
+
+	// the browser's window drops while still browsing: the presence goes
+	// with the socket, and the column loses it at once
+	ack = await cat.emit("listTables", { name: "Cat", accountPassword: PW });
+	assert.equal(ack.ok, true);
+	await p0.playersUntil(l => l.some(p => p.id === cat.id && p.status === "lobby"), "the second browser shows up");
+	cat.socket.disconnect();
+	list = await p0.playersUntil(l => !l.some(p => p.id === cat.id), "the dropped browser leaves the list");
+	assert.equal(list.some(p => p.id === bree.id), true, "the seated player stays");
+});
+
 test("bust: a zeroed seat cannot start a hand with one player", async t => {
 	// a long startMs keeps the auto-start out of the way: the hand only
 	// begins when the dealer presses start

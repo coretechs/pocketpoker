@@ -23,7 +23,8 @@ blinds — the default tables seed from the committed `tables.json` (the
 static "House Table" home, a "5-Minute Blind Rise", and a "10-Round Blind
 Rise"), are on offer from the server's first moment, and no removal path
 takes the home one down — beside a column of the players
-connected right now, by the table each holds, and the player's bank figure
+connected right now, by the table each holds, the browsers holding the lobby
+screen reading "in the lobby" beside them, and the player's bank figure
 above them ("Your bank: N chips").
 An escalating table's row cues
 its schedule beside the blinds ("↑2 rounds", "↑5 minutes"). Pick one, or
@@ -61,8 +62,10 @@ browsers, profiles, or an incognito window.
 
 `/admin` (linked in the header) is the password-protected back office: the
 live roster of every seated player — a busted one keeps its seat, flagged as
-sitting out — with real-time chip overrides, Sit out buttons, and a Kick that
-takes a player off the table now, a table panel
+sitting out — and the lobby browsers beside them, their rows carrying the
+bank's balance and none of the seat-side actions, with real-time chip
+overrides, Sit out buttons, and a Kick that takes a player off the table
+now, a table panel
 (create a table with its blinds, an escalating schedule, or a join password,
 force-start a hand, close empty tables, or delete one seated or not — the
 home table refuses both), an
@@ -233,7 +236,7 @@ the socket.io ack.
 | message   | payload                          | notes |
 |-----------|----------------------------------|-------|
 | `joinLobby` | `{}`                           | asks for the table registry; aliased by `listTables` |
-| `listTables` | `{ name?, accountPassword? }` | same registry request: `{ ok, tables, players, bank, id }` — the connected players ride the ack beside the registry; the pair's derived `id` rides it too (null when the payload carries no pair), and `bank` the asker's balance in chips derives from the same pair (the read's lazy grant mints a first-time player's entry; a bankless server or an unnamed browse answers `null`) |
+| `listTables` | `{ name?, accountPassword? }` | same registry request: `{ ok, tables, players, bank, id }` — the connected players ride the ack beside the registry, and a pair-bearing browse notes the socket as a lobby browser (the row reading `lobby`, an anonymous one noting nobody); the pair's derived `id` rides it too (null when the payload carries no pair), and `bank` the asker's balance in chips derives from the same pair (the read's lazy grant mints a first-time player's entry; a bankless server or an unnamed browse answers `null`) |
 | `join`    | `{ name, accountPassword, tableName?, spectator?, password? }` | seats (or resumes) the player; the pair *is* the account — the id is the sha256 hex of the NUL-separated name and password, derived server-side on every join and stored nowhere, so a wrong password isn't wrong, it's another account (the per-table `name-taken` guard still refuses the second one wherever the name sits); `spectator: true` joins as a watcher with no seat; the default table is the home table (the `tables.json` seed's flagged entry); an unknown table name falls back to the home table — a join never opens one; a lobby that seeded no tables answers `no-table`; a locked table asks a fresh joiner for its `password` — a session already bound to the table resumes without it. The ack carries `id` — the pair's derived id — and `bank`: the balance after the join's movements (the fresh seat's buy-in debited, a spectator's grant granted) |
 | `leave`   | `{}`                             | stands the player and records their cash-out stack — the stack rides the bank's balance; mid-hand wagers become dead money. The ack carries `bank`: the balance after the cash-out |
 | `start`   | `{}`                             | dealer-only; starts the hand now |
@@ -248,7 +251,7 @@ the socket.io ack.
 |----------|---------|-------|
 | `hello`  | `{ version, now }` | this boot's version (the package's plus the boot's stamp), pushed on every (re)connection; a client whose page first connected to a different version reloads itself, so a restarted server's CSS/JS changes reach open tabs. `now` is the server's clock: the snapshots' deadlines (`turnEndsAt`, `startsAt`, the escalation's `next.at`) ride as server epochs, and the client ticks them against its own clock through the offset this sets, so a skewed clock cannot misread them |
 | `tables` | `[ { name, players, max, status, sb, bb, escalation, locked, home } ]` | the lobby registry: every table on offer (`max` is the seat cap, 9; `escalation` the table's schedule view, or `null`; `locked` the join-password flag — the password itself never rides the row; `home` marks the permanent default table, on every row); broadcast on connect-time requests and whenever players join or leave tables — the admin's kick and end-session re-broadcast the registry too, the disconnect path's own rule |
-| `players` | `[ { id, name, table, status } ]` | the lobby's connected players: every session holding a live socket, by the table it holds — `status` `seated` or `watching`, decided by the seat the session holds, not its type: a player session left seatless (an ended seat whose socket lives) takes the spectator's snapshot and reads `watching`; a session in the reconnect grace waits off the list. Broadcast with every `tables` push |
+| `players` | `[ { id, name, table, status } ]` | the lobby's connected players: every session holding a live socket, by the table it holds — `status` `seated`, `watching`, or `lobby`, decided by the seat the session holds, not its type: a player session left seatless (an ended seat whose socket lives) takes the spectator's snapshot and reads `watching`; a session in the reconnect grace waits off the list. The lobby browsers' presence rides beside the sessions — one `lobby` row (table `""`) per pair the sessions do not already carry, noted by a pair-bearing browse and forgotten on join or disconnect. Broadcast with every `tables` push |
 | `state`  | `{ v, table, status, round, stage, sb, bb, escalation, button, dealer, spectator, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null for the viewer, at a contested showdown, and at an uncontested win once the winner shows, `players[].away` flagging a sitting-out seat (the gate counts the live ones); `you.legal` only for the actor, `you.showable` for an uncontested win's winner before they show; a spectator (`spectator: true`, `you: null`) gets no hole cards at all |
 | `event`  | `{ at, text, kind }`             | log line: `join`, `leave`, `hand`, `street`, `action`, `result`, `chat` |
 | `error`  | `{ code, message }`              | also pushed on async failures (out-of-turn emits, being replaced) |
@@ -292,7 +295,7 @@ protocol over the same socket bus, gated by the admin password
 |-----------------|------------------------|-------|
 | `adminLogin`    | `{ password }`         | marks the socket as admin; the ack carries the roster. Wrong passwords count per address: `maxFails` (default 5) lock the address out for `lockMs` (default 30s, doubling with every failed round); the `locked` ack spells out the seconds left |
 | `adminLogout`   | `{}`                   | signs the socket out; the page returns to the gate |
-| `adminRoster`   | `{}`                   | `{ ok, players }` — every seated player across the tables; a busted player keeps the seat, flagged `away`: `{ id, name, table, status, chips, wager, total, away, connected }` |
+| `adminRoster`   | `{}`                   | `{ ok, players }` — every seated player across the tables; a busted player keeps the seat, flagged `away`: `{ id, name, table, status, chips, wager, total, away, connected }`. The lobby browsers ride beside the seats — one row per pair the seats do not already carry: `table` and `status` `lobby`, `chips` the bank's balance, `wager`/`total`/`away` null, `connected` true, sorted by name and appended after the seats |
 | `adminSetChips` | `{ playerId, chips }`  | overrides a player's stack (whole chips ≥ 0): seated, mid-hand or between — a top-up on a sitting-out seat lands on the seated stack; the player's own toggle is the way back in. The bank is untouched — off-table money is the bank's alone — and the overridden number reaches the bank at the next cash-out. The change rides the file's ledger (below) |
 | `adminSitOut`   | `{ playerId }`         | sits a seated player out on the admin's word — the seat, the chips, and the session stay, and the rounds skip them; mid-hand the sit-out folds the live hand at once, the toggle's own path. A seatless session is not found: the button rides a seated row alone |
 | `adminEndSession`| `{ playerId }`        | ends a session's grace now: a seated player stands up (mid-hand wagers become dead money; a disconnected seat's grace lapses at once), a seatless session (a spectator) drops — a connected spectator's socket goes with it (out of the table's room, the `kicked` push stepping the window back to the lobby), a lapsed session simply loses its session; a connected seated player's end keeps the session with its socket — the window takes the spectator's view, the lobby's column reading the seatless session as `watching` |

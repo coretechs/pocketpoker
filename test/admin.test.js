@@ -149,6 +149,37 @@ test("admin: the gate signs in, the roster renders, and overrides and sits go ou
 	assert.deepEqual(fake.sent.find(x => x.msg === "adminLogin").payload, { password: "s3cret" });
 });
 
+test("admin: the lobby browser's row reads as the browser it is", async () => {
+	let h = await harness();
+	let $ = h.$;
+
+	fake.acks.adminLogin = { ok: true, players: players };
+	$("adminPassword").value = "s3cret";
+	$("adminLogin").click();
+	await settle();
+
+	// the browser's row: table and status "lobby" (the status column's
+	// fallback renders it as-is), the chips the bank's balance — and the
+	// seat-side actions all hide: the chips input, Set, Sit out, and Kick act
+	// on a seat or a session, and the lobby browser holds neither
+	fake.handlers.adminRoster([ players[0], { id: "w", name: "Wendy", table: "lobby", status: "lobby", chips: 1000, wager: null, total: null, away: null, connected: true } ]);
+	let browser = h.rows()[1];
+	assert.deepEqual(cells(browser).slice(0, 6), [ "●", "Wendy", "lobby", "lobby", "1000", "" ]);
+	assert.equal(browser.querySelector("input").hidden, true, "the chips input hides on a browser's row");
+	assert.equal(button(browser, "Set").hidden, true);
+	assert.equal(button(browser, "Sit out").hidden, true);
+	assert.equal(button(browser, "Kick").hidden, true);
+
+	// the browser takes a seat: the same row turns into the seat's, actions
+	// and all — the row is keyed on the id, so the transition is in place
+	fake.handlers.adminRoster([ players[0], { id: "w", name: "Wendy", table: "House Table", status: "waiting", chips: 1000, wager: 0, total: 0, away: false, connected: true } ]);
+	browser = h.rows()[1];
+	assert.equal(browser.querySelector("input").hidden, false, "the seat brings the chips input back");
+	assert.equal(button(browser, "Set").hidden, false);
+	assert.equal(button(browser, "Sit out").hidden, false);
+	assert.equal(button(browser, "Kick").hidden, false);
+});
+
 test("admin: refusals surface at the gate, and a lost session returns there", async () => {
 	let h = await harness();
 	let $ = h.$;

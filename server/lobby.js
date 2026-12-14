@@ -941,6 +941,14 @@ class Lobby {
 		this.deps = deps; // { io, sessions, options, tablesPath?, ledger?, history?, bank? }
 		this.homeName = null;
 
+		// the lobby browsers' presence: one entry per socket holding the
+		// lobby screen with the pair in hand — { id, name }, the id the
+		// pair derives. Not sessions: a browser has never joined, and the
+		// registry's binds, graces, and pushes stay theirs alone. The
+		// connected players' column and the admin's roster read it beside
+		// the sessions' rows
+		this.presence = new Map();
+
 		// the default tables seed the lobby from tables.json — the committed
 		// config, no table hard coded. deps.tablesPath names the file (null
 		// seeds nothing; absent, the repo's tables.json). The home table —
@@ -1134,10 +1142,16 @@ class Lobby {
 	// chips and connection flag. A busted player keeps their seat — sitting
 	// out, flagged `away` — until the stack covers the big blind again and
 	// they toggle back in. Spectators hold no chips and stay off the list.
+	// The lobby browsers ride it beside the seats: one row per pair the
+	// seats do not already carry, table and status "lobby", chips the bank's
+	// balance — their money until a seat buys it in (the lazy grant rides the
+	// read as ever). Sorted by name, appended after the seats.
 	roster () {
-		let out = [];
+		let out = [],
+			seen = new Set();
 		for(let room of this.rooms.values()) {
 			for(let p of room.table.players) {
+				seen.add(p.id);
 				out.push({
 					id: p.id,
 					name: p.name,
@@ -1151,29 +1165,75 @@ class Lobby {
 				});
 			}
 		}
+		let browsers = [ ...this.presence.values() ].filter(p => {
+			if(seen.has(p.id)) return false;
+			seen.add(p.id); // two windows of one pair browse: the row stands once
+			return true;
+		});
+		if(browsers.length) {
+			let bank = this.deps.bank;
+			browsers.sort((a, b) => a.name.localeCompare(b.name));
+			for(let p of browsers) out.push({
+				id: p.id,
+				name: p.name,
+				table: "lobby",
+				status: "lobby",
+				chips: bank ? bank.balanceOf(p.id, p.name) : null,
+				wager: null,
+				total: null,
+				away: null,
+				connected: true
+			});
+			if(bank) bank.save();
+		}
 		return out;
+	}
+
+	// the lobby browsers' presence: a browse with the pair notes the socket
+	// here, a join (the session takes the socket over) and a disconnect
+	// forget it. The changed flag is the broadcast's gate — a re-browse of
+	// the same pair is no news, a browser arriving is
+	notePresence (socketId, id, name) {
+		let had = this.presence.get(socketId);
+		if(had && had.id === id && had.name === name) return false;
+		this.presence.set(socketId, { id: id, name: name });
+		return true;
+	}
+
+	forgetPresence (socketId) {
+		return this.presence.delete(socketId);
 	}
 
 	// the lobby's connected players: every session holding a live socket,
 	// each with the table it is bound to and what it does there — a seat, or
-	// the watch. The seat decides the status, not the session's type: a
-	// "player" session that holds no seat — the admin's end-session leaves
-	// one bound and socketed with the seat stood — is at the table the way a
-	// watcher is, taking the spectator's snapshot, and reads as watching. A
-	// session in the reconnect grace (the socket detached, the seat held)
-	// waits off the list: the lobby shows who is here now, not who was.
-	// Sorted by table, then name, so the column reads the same on every push.
+	// the watch — and every lobby browser beside them, one "lobby" row per
+	// pair the sessions do not already carry (two windows of one browser:
+	// the session's row is the player, the lobby's hides). The seat decides
+	// the status, not the session's type: a "player" session that holds no
+	// seat — the admin's end-session leaves one bound and socketed with the
+	// seat stood — is at the table the way a watcher is, taking the
+	// spectator's snapshot, and reads as watching. A session in the reconnect
+	// grace (the socket detached, the seat held) waits off the list: the
+	// lobby shows who is here now, not who was. Sorted by table, then name,
+	// so the column reads the same on every push.
 	connectedPlayers () {
-		let out = [];
+		let out = [],
+			seen = new Set();
 		for(let s of this.deps.sessions.list()) {
 			if(!s.socketId) continue;
 			let room = this.rooms.get(s.tableName);
+			seen.add(s.id);
 			out.push({
 				id: s.id,
 				name: s.name,
 				table: s.tableName,
 				status: room && room.seatOf(s.id) >= 0 ? "seated" : "watching"
 			});
+		}
+		for(let p of this.presence.values()) {
+			if(seen.has(p.id)) continue;
+			seen.add(p.id);
+			out.push({ id: p.id, name: p.name, table: "", status: "lobby" });
 		}
 		out.sort((a, b) => a.table.localeCompare(b.table) || a.name.localeCompare(b.name));
 		return out;

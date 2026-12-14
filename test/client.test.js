@@ -1794,19 +1794,22 @@ test("lobby: the connected players stand in their own column, and the feeds stay
 	assert.equal(panel.children[0].textContent, "Nobody connected yet…");
 
 	h.applyPlayers([
+		{ id: "dee", name: "Dee", table: "", status: "lobby" },
 		{ id: "ada", name: "Ada", table: "House Table", status: "seated" },
-		{ id: "bob", name: "Bob", table: "High Table", status: "watching" },
-		{ id: "cal", name: "Cal", table: "House Table", status: "seated" }
+		{ id: "cal", name: "Cal", table: "House Table", status: "seated" },
+		{ id: "bob", name: "Bob", table: "High Table", status: "watching" }
 	]);
 	h.render();
 
-	assert.equal(panel.children[0].textContent, "3 players connected");
+	assert.equal(panel.children[0].textContent, "4 players connected");
 	let rows = [ ...panel.querySelectorAll(".lobbyPlayer") ];
-	assert.equal(rows.length, 3);
-	assert.equal(rows[0].querySelector(".lobbyPlayerName").textContent, "Ada");
-	assert.equal(rows[0].querySelector(".lobbyPlayerWhere").textContent, "House Table");
-	assert.equal(rows[1].querySelector(".lobbyPlayerWhere").textContent, "watching High Table");
+	assert.equal(rows.length, 4);
+	assert.equal(rows[0].querySelector(".lobbyPlayerName").textContent, "Dee");
+	assert.equal(rows[0].querySelector(".lobbyPlayerWhere").textContent, "in the lobby", "the browser's row reads the lobby where a table would");
+	assert.equal(rows[1].querySelector(".lobbyPlayerName").textContent, "Ada");
+	assert.equal(rows[1].querySelector(".lobbyPlayerWhere").textContent, "House Table");
 	assert.equal(rows[2].querySelector(".lobbyPlayerWhere").textContent, "House Table", "a seated row reads plain — the sitter included");
+	assert.equal(rows[3].querySelector(".lobbyPlayerWhere").textContent, "watching High Table");
 
 	// the feeds belong to the table: the lobby stands in their place, the
 	// chat window and the game log alike out of its way — and back with the
@@ -1817,6 +1820,39 @@ test("lobby: the connected players stand in their own column, and the feeds stay
 	h.render();
 	assert.equal(h.$("lobby").hidden, true);
 	assert.equal(h.$("feeds").hidden, false, "seated: the feeds come back");
+});
+
+test("lobby: the step-back re-browses — the browser takes its place on the lists", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.initDom();
+
+	// the leave's ack clears the seat back to the lobby screen, and with it
+	// the window's place among the lists: the browse rides the stored pair,
+	// so the server notes the browser's presence and the columns take it back
+	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
+	h.render();
+	fake.sent.length = 0;
+	h.$("leave").click();
+	await settle();
+	assert.deepEqual(fake.sent.map(e => e.msg), [ "leave", "listTables" ], "the seat goes, then the window browses the lobby");
+	assert.deepEqual(fake.sent[1].payload, { name: "You", accountPassword: "pw" }, "the pair rides the re-browse");
+	assert.equal(h.S.tableName, "", "and the window stands in the lobby");
+
+	// the pushed error steps back the same way: the kicked window lands on
+	// the lobby screen with the same browse behind it
+	h.applyState(snap({ players: [ seat("you", "You") ] }));
+	h.render();
+	fake.sent.length = 0;
+	h.applyError({ code: "kicked", message: "the admin kicked you from the table" });
+	await settle();
+	assert.deepEqual(fake.sent.map(e => e.msg), [ "listTables" ], "the step-back rides the same browse");
+
+	// an anonymous window holds nothing to note: the clearing stays silent
+	reset(h.S, { playerName: "", playerPassword: "" });
+	fake.sent.length = 0;
+	h.clearTable();
+	assert.equal(fake.sent.filter(e => e.msg === "listTables").length, 0, "the anonymous clearing emits nothing");
 });
 
 test("lobby: a locked table's row carries the padlock, and joining asks for the password", async () => {

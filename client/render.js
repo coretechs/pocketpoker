@@ -307,9 +307,10 @@ function renderLobbyTables () {
 }
 
 // the connected players' column: every session holding a live socket, by
-// the table it holds — the seat's name plain, the watch cued. The lobby's
-// own browse carries no session, so the list is the server's alone: whoever
-// is here now, not who was
+// the table it holds — the seat's name plain, the watch cued — and the
+// lobby browsers beside them, "in the lobby" where a table would read. The
+// lobby's own browse carries no session, so the list is the server's alone:
+// whoever is here now, not who was
 function renderLobbyPlayers () {
 	let players = STATE.players || [],
 		sig = JSON.stringify(players);
@@ -326,6 +327,7 @@ function renderLobbyPlayers () {
 			name = el("span", "lobbyPlayerName", p.name),
 			where = el("span", "lobbyPlayerWhere",
 				p.status === "watching" ? "watching " + p.table :
+				p.status === "lobby" ? "in the lobby" :
 				p.table);
 		row.append(name, where);
 		DOM.lobbyPlayers.appendChild(row);
