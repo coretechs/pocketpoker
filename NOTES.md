@@ -1,9 +1,19 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the winner's badge goes back to plain green — 2026-12-13.)
+the win's Show goes back to a plain button — 2026-12-13.)
 
 ## Where things stand
+
+- **The win's Show goes back to a plain button, and reads "Show cards"
+  (2026-12-13)**: the uncontested win's Show button no longer takes the
+  action column's whole height — a lone `.btnShow` rests at its content
+  size (`flex: 0 0 auto`, centred in the column with `margin: auto 0`),
+  a plain button rather than the area's full 228px block, and its label
+  reads "Show cards". The phone's grid row and the landscape's wrapping
+  row already kept it at content size, so they ride unchanged; the
+  fill comment drops the Show from its lone-button list, and the
+  client test's pin follows the new label. 229 tests, lint clean.
 
 - **The winner goes back to plain green (2026-12-13)**: the psychedelic
   treatment comes fully off — the `winnerHue` keyframe and the pill's

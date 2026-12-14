@@ -351,7 +351,7 @@ function renderActions (s) {
 	// the uncontested win's show takes the area: the winner's hand alone,
 	// the button standing until the hand is shown and the next hand begins
 	if(showable) {
-		left.append(actionButton("Show", () => show(), "btnShow"));
+		left.append(actionButton("Show cards", () => show(), "btnShow"));
 		box.append(left);
 		return;
 	}

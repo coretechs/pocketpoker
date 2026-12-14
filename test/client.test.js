@@ -843,7 +843,7 @@ test("showdown: the winner's Show button replaces the action column", async () =
 	h.render();
 	let buttons = [ ...box.querySelectorAll("button") ];
 	assert.equal(buttons.length, 1);
-	assert.equal(buttons[0].textContent, "Show");
+	assert.equal(buttons[0].textContent, "Show cards");
 	assert.ok(buttons[0].className.includes("btnShow"));
 	assert.equal(line.textContent, "", "the status line stands down for the controls, keeping its row");
 

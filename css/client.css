@@ -477,10 +477,16 @@ p {
 }
 
 /* the fill itself: the buttons share the column's height evenly — a lone
-   button (Sit down, the win's Show, the short-shove All In) takes the
-   whole of it */
+   button (Sit down, the short-shove All In) takes the whole of it. The
+   win's Show is the exception: a plain button at its content size,
+   centred in the column, not the area's whole height */
 .actCol > button {
   flex: 1 1 0;
+}
+
+.actCol > button.btnShow {
+  flex: 0 0 auto;
+  margin: auto 0;
 }
 
 /* a row inside the column: the preset trio shares one; the slider's caption
