@@ -308,11 +308,20 @@ test("lobby: connectedPlayers lists the live sockets by their table", () => {
 	// socket is gone, and the lobby's list is the live ones alone
 	lobby.deps.sessions.disconnect(lobby.deps.sessions.get("a"));
 
+	// the admin's end-session leaves a seatless player session behind: Dee's
+	// seat stands, the session stays with its socket — and the column reads
+	// the seat it holds, not the session's type: watching, not seated
+	high.joinPlayer("d", "Dee");
+	lobby.deps.sessions.bind("d", "Dee", "sock-d", high.name);
+	assert.deepEqual(lobby.endSession("d"), { ok: true, name: "Dee" });
+	assert.ok(lobby.deps.sessions.get("d"), "the ended seat keeps its session while the socket lives");
+
 	assert.deepEqual(lobby.connectedPlayers(), [
 		{ id: "b", name: "Bo", table: "High Table", status: "seated" },
 		{ id: "c", name: "Cy", table: "High Table", status: "seated" },
+		{ id: "d", name: "Dee", table: "High Table", status: "watching" },
 		{ id: "w", name: "Wendy", table: "House Table", status: "watching" }
-	], "sorted by table, then name; the disconnected seat waits off the list");
+	], "sorted by table, then name; the disconnected seat waits off the list, the seatless session reads as the watch");
 });
 
 test("lobby: a spectator snapshot carries no hole cards, not even at showdown", () => {

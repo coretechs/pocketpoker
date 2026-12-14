@@ -1512,6 +1512,14 @@ test("admin: sit-outs, tables, broadcasts, sessions, and sign-out", async t => {
 	assert.deepEqual(ack, { ok: true, name: "Player1" });
 	assert.ok(srv.sessions.get("p1"), "the ended seat keeps its session while the socket lives");
 
+	// the registry rides the end's own push: the column reads the seatless
+	// session as the watch, not a seat — the seat decides the status, not
+	// the session's type
+	await p0.playersUntil(l => {
+		let row = l.find(p => p.id === "p1");
+		return !!row && row.status === "watching";
+	}, "the seatless session reads as the watch");
+
 	// ending a seatless session drops it: the socket goes with it
 	ack = await admin.emit("adminEndSession", { playerId: "p1" });
 	assert.equal(ack.ok, true);
@@ -1519,6 +1527,9 @@ test("admin: sit-outs, tables, broadcasts, sessions, and sign-out", async t => {
 	ack = await admin.emit("adminSessions", {});
 	assert.equal(ack.sessions.some(x => x.id === "p1"), false, "the dropped session is gone");
 	assert.equal(ack.sessions.some(x => x.id === "p0"), true);
+
+	// and the dropped session leaves the column at once
+	await p0.playersUntil(l => !l.some(p => p.id === "p1"), "the dropped session leaves the column");
 
 	// a disconnected seat shows its grace countdown — and ends on demand:
 	// p0's end empties the home room, and the room stays — the home table
@@ -1594,6 +1605,16 @@ test("admin: kick takes a player off the table and steps the window back to the 
 	while(!pushed() && Date.now() < waited) await sleep(20);
 	assert.ok(pushed(), "the kicked window is told");
 
+	// the registry rides the kick's own push, the leave path's own rule: the
+	// connected players' column loses the kicked window at once, and the
+	// table's row counts the seats that remain
+	let list = await p0.playersUntil(l => !l.some(p => p.id === "p1"), "the kicked window leaves the column");
+	assert.ok(list.some(p => p.id === "p0"), "the keeper stays");
+	await p0.tablesUntil(l => {
+		let home = l.find(x => x.name === "House Table");
+		return home && home.players === 1;
+	}, "the row counts the seats left");
+
 	// the seat goes from the table, and the hand resolves around it: the
 	// wagers just turned into dead money are the pot, and the lone seat wins
 	// it uncontested
@@ -1641,6 +1662,9 @@ test("admin: kick takes a player off the table and steps the window back to the 
 	assert.ok(cat.errors.some(e => e.code === "kicked"), "the watcher's window is told");
 	ack = await admin.emit("adminSessions", {});
 	assert.equal(ack.sessions.some(x => x.id === "cat"), false, "the watcher's session is gone");
+	// and the column loses the kicked watcher the same way — the registry's
+	// push rides the seatless detach too
+	await p0.playersUntil(l => !l.some(p => p.id === "cat"), "the kicked watcher leaves the column");
 	ack = await admin.emit("adminTables", {});
 	assert.ok(ack.tables.some(x => x.name === "Ghost Table"), "the empty table stays on offer");
 

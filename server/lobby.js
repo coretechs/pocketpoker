@@ -898,19 +898,23 @@ class Lobby {
 
 	// the lobby's connected players: every session holding a live socket,
 	// each with the table it is bound to and what it does there — a seat, or
-	// the watch. A session in the reconnect grace (the socket detached, the
-	// seat held) waits off the list: the lobby shows who is here now, not who
-	// was. Sorted by table, then name, so the column reads the same on every
-	// push.
+	// the watch. The seat decides the status, not the session's type: a
+	// "player" session that holds no seat — the admin's end-session leaves
+	// one bound and socketed with the seat stood — is at the table the way a
+	// watcher is, taking the spectator's snapshot, and reads as watching. A
+	// session in the reconnect grace (the socket detached, the seat held)
+	// waits off the list: the lobby shows who is here now, not who was.
+	// Sorted by table, then name, so the column reads the same on every push.
 	connectedPlayers () {
 		let out = [];
 		for(let s of this.deps.sessions.list()) {
 			if(!s.socketId) continue;
+			let room = this.rooms.get(s.tableName);
 			out.push({
 				id: s.id,
 				name: s.name,
 				table: s.tableName,
-				status: s.type === "spectator" ? "watching" : "seated"
+				status: room && room.seatOf(s.id) >= 0 ? "seated" : "watching"
 			});
 		}
 		out.sort((a, b) => a.table.localeCompare(b.table) || a.name.localeCompare(b.name));
@@ -994,7 +998,11 @@ class Lobby {
 	// lapsed spectator) is simply dropped. The end can also take the room with
 	// it — the last player leaving outside showdown empties the table — and
 	// Lobby.remove's sweep has already carried the session out to the lobby
-	// (the player's window steps back with it, cash-out stack and all).
+	// (the player's window steps back with it, cash-out stack and all). The
+	// registry re-broadcasts on the way out, the disconnect path's own lesson:
+	// the stand moved the table's count and the session's column entry moved
+	// with it (a kept seatless session flips to the watch, the dropped one
+	// leaves), and the column would otherwise stay stale until the next join.
 	endSession (playerId) {
 		if(typeof playerId !== "string" || !playerId.trim()) return err("bad-payload", "playerId is required");
 
@@ -1008,12 +1016,14 @@ class Lobby {
 			room.logLine("The admin ends " + p.name + "'s session", "info");
 			room.standUp(id);
 			if(session && !session.socketId) this.deps.sessions.delete(id);
+			this.broadcastTables();
 			return { ok: true, name: p.name };
 		}
 
 		let s = this.deps.sessions.get(id);
 		if(s) {
 			this.deps.sessions.delete(id);
+			this.broadcastTables();
 			return { ok: true, dropped: true, name: s.name };
 		}
 		return err("not-found", "no such player at any table");
@@ -1028,7 +1038,14 @@ class Lobby {
 	// the room's exit sweep — the last kick empties a non-home room — never
 	// pushes the kicked window "table-gone" on top of the kick. A seatless
 	// session (a spectator) is simply detached the same way. The rejoin
-	// stays open: the kick clears the seat, not the door.
+	// stays open: the kick clears the seat, not the door. The registry
+	// re-broadcasts on the way out too, the leave path's own rule: the stand
+	// moved the table's count and the session left the connected players'
+	// column, and a window's departure leaves the column at once — the
+	// disconnect path's lesson, which the kick owes as well. (A kick that
+	// empties a non-home room has already pushed through the room's sweep;
+	// the second identical push is the wire's own redundancy rule, as on the
+	// leave path.)
 	kick (playerId) {
 		if(typeof playerId !== "string" || !playerId.trim()) return err("bad-payload", "playerId is required");
 
@@ -1054,6 +1071,7 @@ class Lobby {
 			kickOut(session, room);
 			this.deps.sessions.delete(id);
 			room.standUp(id);
+			this.broadcastTables();
 			return { ok: true, name: p.name };
 		}
 
@@ -1062,6 +1080,7 @@ class Lobby {
 		if(s) {
 			kickOut(s, this.rooms.get(s.tableName));
 			this.deps.sessions.delete(id);
+			this.broadcastTables();
 			return { ok: true, name: s.name };
 		}
 		return err("not-found", "no such player at any table");

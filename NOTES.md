@@ -1,9 +1,37 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the chat's per-user colours stop colliding — 2026-12-13.)
+the kick and end-session's registry re-broadcast — 2026-12-14.)
 
 ## Where things stand
+
+- **The kick and end-session learn to re-broadcast (2026-12-14)**: the
+  registry stops going stale after the admin's removals. `broadcastTables`
+  was never reached from `kick` or `endSession` — the disconnect path had
+  learned to re-broadcast ("a window's departure leaves the column at
+  once"), but the kick path hadn't: the stand moved the table's count and
+  the session's column entry moved with it (the kicked session leaves;
+  the ended seat's kept session flips to the watch), and the lobby's
+  players column and the tables' rows stayed stale until the next join lit
+  a push. Both now re-broadcast on the way out, on every success branch —
+  a kick that empties a non-home room has already pushed through the room's
+  sweep, and the second identical push is the wire's own redundancy rule,
+  as on the leave path. And the column's status stops lying about the
+  seat: `connectedPlayers` read every non-spectator session with a live
+  socket as `seated`, but end-session leaves seatless player sessions
+  behind (a connected ender's seat stands, the session stays with its
+  socket — the pinned two-stage end), and those take the spectator's
+  snapshot. The status is now decided by the seat the session holds —
+  `seated` only while the bound room seats them, `watching` otherwise —
+  so the seatless ender reads as the watch. Tests: the lobby's
+  connectedPlayers unit grows the end-session's seatless session (the seat
+  stands, the session stays, the column reads watching), the protocol's
+  kick test pins the registry's ride (the column loses the kicked window,
+  the row counts the seats left, and the watcher's kick too), and the
+  admin test the end's two pins (the seatless session reads as the watch,
+  the dropped session leaves the column at once). README carries the
+  players row's seat rule, the tables row's broadcast note, and the
+  adminEndSession row's connected-end clause. 232 tests, lint clean.
 
 - **Every user gets a colour of their own in the chat (2026-12-13)**: the
   chat pane's per-user colours stop hashing. `chatColor` hashed the name
