@@ -1211,8 +1211,14 @@ p {
   }
 
   /* the pair carries no vertical padding of its own: its edges are the
-     cards' edges, riding the component's top and bottom exactly */
+     cards' edges, riding the component's top and bottom exactly. It pins
+     to the top of its flex line besides, against the box's centering: the
+     line's height changes as the controls come and go — the empty box's
+     reserve stretches it — and centred, the cards dropped ≈25px in the
+     stretch, a jump on every turn boundary. Pinned, the cards ride the
+     line's top with the area empty or full alike */
   #playerCards {
+    align-self: flex-start;
     height: auto;
     justify-content: center;
     padding: 0;
@@ -1510,7 +1516,14 @@ p {
     flex-direction: row;
   }
 
+  /* the cards' pin rides here too, for the landscape phones wider than the
+     phone query's 600px: the box centres the shrunken pair in the controls'
+     taller line — and deeper still in the empty reserve's stretch — so
+     unpinned they ride every turn boundary's height change (the probe
+     measured a 67px drop at 844×390 between the full controls and the win's
+     Show). The 600-wide overlap already wears the phone query's pin */
   #playerCards {
+    align-self: flex-start;
     height: 100px;
     padding: 0.2rem 0;
   }

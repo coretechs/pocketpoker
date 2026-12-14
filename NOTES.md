@@ -1,9 +1,39 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the stacks file became the ledger — 2026-12-14.)
+the hole cards were pinned on the phone — 2026-12-14.)
 
 ## Where things stand
+
+- **The hole cards stop moving on the phone (2026-12-14)**: the cards used
+  to ride up and down as the action buttons came and go — the turn passing
+  to you, the raise component arriving or dropping, the win's Show. Two
+  centering effects, both off `#playerBox`'s `align-items: center` over
+  flex lines whose heights change with the controls: on the phone, the
+  empty box's 13.6225rem reserve stretched the lone line and dropped the
+  cards ≈25px against their top-flush position; in the landscape query,
+  the box centred the shrunken pair in the controls' taller line (a 67px
+  drop at 844×390 between the full controls and the win's Show). The cards
+  now pin to the top of their line in both queries — `align-self:
+  flex-start` on `#playerCards` in the 600px query and the landscape one
+  (the 600-wide overlap already wore the phone's pin) — so they ride the
+  same top with the area empty or full, and the reserves stay as they
+  were: their charge is the box's height (and the stack below it), not
+  the cards'. Probe-first (kept at /tmp/opencode/ppyou/cardshift-probe.js,
+  headless Chromium over the live server, the six phone widths plus the
+  two landscape overlaps and the desktop): the probe failed the unfixed
+  CSS with exactly the predicted jumps (25–33px at every phone width),
+  and passes after — the cards' top holds to 0.3px across waiting, your
+  turn with a raise range, the rival's turn (the empty area), the
+  uncontested win's Show, and your turn short of a raise (the stack
+  admin-stepped to the big blind); the box's height holds to 0.44px on
+  the phone and the desktop is unchanged. One honest residual, out of
+  this plan's scope: in landscape the box's own height still varies
+  between states — the empty reserve (≈253px) against the full controls
+  (≈243px), and the Show / lone-controls states collapsing it to ≈119px —
+  which moves the quadrant below the box, never the cards. CSS only, no
+  render or wire work (the sig guard had nothing to say). 233 tests,
+  lint clean.
 
 - **The stacks file becomes the ledger (2026-12-14)**: the store stops
   keeping stacks. `server/stacks.js` becomes `server/ledger.js` — a

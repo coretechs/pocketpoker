@@ -1,7 +1,7 @@
 # Plan — pin the hole cards on the phone (no shift when the action buttons appear)
 
-Status: **planned, not implemented.** Reference this file step by step when
-executing. (Written 2026-12-14.)
+Status: **shipped, 2026-12-14.** The fix and the probe's figures are in the
+NOTES entry ("The hole cards stop moving on the phone"). (Written 2026-12-14.)
 
 ## Symptom
 
