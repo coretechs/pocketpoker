@@ -148,7 +148,7 @@ export function applyConnection (connected) {
 // deadlines are server epochs, the ticks are this page's Date.now(). Returns
 // true when the page should reload; the first hello only records.
 export function applyHello (version, now) {
-	if(typeof now === "number" && isFinite(now)) STATE.serverOffset = Date.now() - now;
+	if(typeof now === "number" && isFinite(now)) STATE.serverOffset = now - Date.now();
 	if(STATE.serverVersion !== null && version !== STATE.serverVersion) return true;
 	STATE.serverVersion = version;
 	return false;

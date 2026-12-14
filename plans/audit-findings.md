@@ -161,7 +161,18 @@ references. Fix shapes settled, in attack order:
 
 ### Step log
 
-- **Finding 1 — done (code + test + README), committing.** `server/lobby.js`
+- **Finding 2 — done (code + tests), committing.** `client/state.js`
+  applyHello: the offset flips to `now - Date.now()` — the server's clock
+  minus the page's, matching the STATE comment and clientTime's subtraction
+  (the old sign made every skewed countdown read true-minus-twice-the-skew).
+  Both client pins reshaped to build deadlines in server time: the hello
+  offset test asserts ≈ −2500 for a server 2.5s behind, and the countdown
+  test builds `serverNow + 4000` / `+ 5000` and asserts the rendered targets
+  land 4s/5s out on the page's clock (the skew cancels for durations; the
+  offset keeps the absolute epochs honest). Differential: both pins fail
+  against the unfixed sign (offset reads +2500), pass against the fix.
+  Client suite 42/42.
+- **Finding 1 — done (code + test + README), committed 4fecf11.** `server/lobby.js`
   beginHand: the second `sitOutShortStacks()` sits right after `setLevel(idx)`
   and the `canStart()` re-check follows it (sync + broadcastTables + false on
   the hold); the "The blinds rise" log moved after the re-check so a held

@@ -195,13 +195,14 @@ test("hello: a changed server version asks the page to reload", async () => {
 	assert.equal(h.applyHello("1.0.0+2"), true, "a new version means the server restarted — reload");
 	assert.equal(h.S.serverVersion, "1.0.0+1", "the version that stuck is the page's first hello's");
 
-	// the hello's clock sets the countdown offset: the server lags the
-	// page by the difference, and the client's ticks ride the offset
+	// the hello's clock sets the countdown offset — the server's clock minus
+	// this page's: a hello two and a half seconds behind the page reads as an
+	// offset of about −2500, and the countdowns tick against it
 	reset(h.S);
 	let before = Date.now();
 	assert.equal(h.applyHello("1.0.0+1", before - 2500), false, "the first hello records, clock and all");
-	assert.ok(h.S.serverOffset >= 2500 && h.S.serverOffset <= Date.now() - before + 2500,
-		"the offset is the server's lag behind the page: " + h.S.serverOffset);
+	assert.ok(h.S.serverOffset <= -2500 && h.S.serverOffset >= -(Date.now() - before) - 2500,
+		"the offset is the server's clock minus the page's: " + h.S.serverOffset);
 
 	reset(h.S);
 	assert.equal(h.applyHello("anything"), false, "a fresh page records its first hello, whatever it says");
@@ -212,13 +213,19 @@ test("hello: the countdowns tick against the page's clock, not the server's", as
 	reset(h.S);
 	h.initDom();
 
-	// the server runs two and a half seconds ahead of this page
-	h.applyHello("1.0.0+1", Date.now() - 2500);
+	// the server runs two and a half seconds BEHIND this page: its clock is
+	// the page's minus 2500, so the offset (server minus page) reads −2500
+	let serverNow = Date.now() - 2500;
+	h.applyHello("1.0.0+1", serverNow);
+	assert.ok(h.S.serverOffset <= -2500 && h.S.serverOffset >= -2600,
+		"the offset is the server's clock minus the page's: " + h.S.serverOffset);
 
-	// a turn deadline the server reads as "now + 4s" is, on this page's
-	// clock, "now + 1.5s" — the rendered target must follow, or a skewed
-	// page misreads every countdown
-	let endsAt = Date.now() + 4000;
+	// the deadlines ride the wire as SERVER epochs, built here in server time:
+	// a turn deadline the server reads as "now + 4s" must render 4s out on
+	// this page's clock — the skew cancels for durations, and the offset only
+	// keeps the absolute epochs honest. (The old sign read it as −0.5s: the
+	// correction doubled the skew instead of cancelling it.)
+	let endsAt = serverNow + 4000;
 	h.applyState(snap({
 		status: "inhand", turn: "you", turnEndsAt: endsAt,
 		players: [ seat("you", "You"), seat("ada", "Ada") ],
@@ -228,19 +235,19 @@ test("hello: the countdowns tick against the page's clock, not the server's", as
 	let cd = [ ...h.$("playerList").children[0].querySelectorAll("[data-countdown]") ][0];
 	assert.ok(cd, "the turn clock rendered");
 	let target = Number(cd.dataset.countdown);
-	assert.ok(target <= Date.now() + 1600 && target >= Date.now() + 1300,
+	assert.ok(target <= Date.now() + 4000 && target >= Date.now() + 3800,
 		"the seat clock counts the offset-corrected deadline: " + (target - Date.now()) + "ms out");
 
 	// the auto-start countdown rides the same correction
 	h.applyState(snap({
 		players: [ seat("you", "You"), seat("ada", "Ada") ],
-		button: 0, startsAt: Date.now() + 5000
+		button: 0, startsAt: serverNow + 5000
 	}));
 	h.render();
 	cd = h.$("statusLine").querySelector("[data-countdown]");
 	assert.ok(cd, "the auto-start clock rendered");
 	target = Number(cd.dataset.countdown);
-	assert.ok(target <= Date.now() + 2600 && target >= Date.now() + 2300,
+	assert.ok(target <= Date.now() + 5000 && target >= Date.now() + 4800,
 		"the auto-start clock counts the offset-corrected deadline: " + (target - Date.now()) + "ms out");
 });
 
