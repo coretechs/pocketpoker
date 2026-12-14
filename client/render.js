@@ -116,7 +116,7 @@ function renderHeader (s) {
 	// fills the data-countdown span), the opening hand's number when rounds do
 	if(seated && s.escalation) {
 		let esc = s.escalation,
-			more = el("span", "nextBlinds", "  ·  level " + (esc.level + 1) + "/" + esc.levels.length);
+			more = el("span", null, "  ·  level " + (esc.level + 1) + "/" + esc.levels.length);
 		if(esc.next) {
 			more.append(", next " + esc.next.sb + "/" + esc.next.bb);
 			if(esc.next.at) {
@@ -747,7 +747,7 @@ function renderLog () {
 
 	DOM.messages.innerHTML = "";
 	for(let e of [ ...STATE.log ].reverse()) {
-		DOM.messages.appendChild(el("p", "log " + (KIND_CLASS[e.kind] || ""), e.text));
+		DOM.messages.appendChild(el("p", KIND_CLASS[e.kind] || "", e.text));
 	}
 }
 
@@ -762,6 +762,6 @@ function renderChat () {
 
 	DOM.chatLog.innerHTML = "";
 	for(let e of [ ...STATE.chat ].reverse()) {
-		DOM.chatLog.appendChild(el("p", "log " + (KIND_CLASS[e.kind] || "logChat"), e.text));
+		DOM.chatLog.appendChild(el("p", KIND_CLASS[e.kind] || "logChat", e.text));
 	}
 }
