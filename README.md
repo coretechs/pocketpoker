@@ -177,7 +177,10 @@ Design rules:
   first pair opens it, climbing on a trigger: every N hands
   (`{ unit: "rounds", every }`) or every N minutes of wall clock since the
   room was born (`{ unit: "minutes", every }`, whole minutes by default).
-  The rise lands with the next hand and is logged; the last level holds. An
+  The rise lands with the next hand and is logged; the start gate re-checks
+  at the new blinds, so a seat short of the new big blind sits out at the
+  rise (the seat, the chips, and the session stay), and a rise that drops
+  the live count below two holds the hand. The last level holds. An
   emptied table resets to the opening pair — the hand count zeroes with it,
   and a minutes table's wall clock re-zeros — and holds there until the
   first fresh hand deals. Heads-up: the button posts the small blind and

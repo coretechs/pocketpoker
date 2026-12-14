@@ -110,6 +110,77 @@ poisoned.
   (poker.js:439 via getCombos; describeHand likewise) — but a future caller
   passing 6–7 cards straight would silently mis-rank.
 
+## Progress log (the fixer's running record)
+
+> The handoff file: every step lands here as it happens, so a fresh agent can
+> pick the work up cold. Newest entries at the bottom. Baseline re-verified
+> before the first fix: `npm test` green, `npm run lint` clean, tree clean at
+> 0bcf9e0.
+
+### Reading pass (done)
+
+All six findings re-read against the code; the code matched the audit's line
+references. Fix shapes settled, in attack order:
+
+1. **blinds() eviction** — fix by *prevention*, not credit routing: beginHand
+   re-runs `sitOutShortStacks()` right after `setLevel(idx)` (the new bb) and
+   re-checks `canStart()` before dealing; the rise log moves after the re-check
+   so a failed gate logs no premature "The blinds rise". The evicted player
+   then sits out (seat, chips, and session stay — the same shape as every
+   between-hands short stack), the gate holds when the rise drops live below
+   two, the record's roster (captured after) carries the sitter as `away`, and
+   blinds() structurally cannot evict at the deal anymore (every live seat is
+   ≥ the new bb, and sb ≤ bb) — so the replay invariant holds too. The
+   gone-player loop stays as a belt and gains the bank credit (chips captured
+   in `before` before startHand), so an eviction that ever recurs credits
+   instead of leaking. The engine's `leave()`-on-button round jump is now
+   unreachable from a live room; left in the engine for standalone use.
+2. **clock skew** — flip `applyHello` to `now - Date.now()` (S − C, matching
+   its comment and clientTime's subtraction); reshape both client tests to
+   build deadlines in server time (hello's now + X) and assert the rendered
+   target in page time.
+3. **endSession zombie** — the seatless branch detaches the socket the way
+   kick's kickOut does: leave the table's room, push error (code "kicked" —
+   the client's existing step-back trigger — message "the admin ended your
+   session"). No wire change; the seated branch keeps its pinned stay-bound
+   behaviour.
+4. **remove() ordering** — move the bank credit walk below the home guard, so
+   the walk runs only when the room actually goes away.
+5. **enterTableFromLobby** — capture the previous tableName/spectator, restore
+   both on a refused join's ack (the refusal rides the ack, and send()'s
+   applyError carries no code, so the restore rides join()'s own ack in
+   render.js).
+6. **cosmetics** — clearSeat delegates to clearTable (one clearing, two
+   callers' names); admin sit-out suppresses setAway's own line via an
+   `attributed` flag (the admin's attributed line stands, the kick's shape);
+   clearIdentity clears STATE.bank; listTables reads balanceOf once;
+   rankHand's Full house branch takes the higher of the two pair candidates
+   (`Math.max(Pair[0], Two pair ? Two pair[0] : 0)`), belt for a future
+   6–7-card caller; the chat merge's same-ms collapse stays as recorded
+   (acknowledged tradeoff).
+
+### Step log
+
+- **Finding 1 — done (code + test + README), committing.** `server/lobby.js`
+  beginHand: the second `sitOutShortStacks()` sits right after `setLevel(idx)`
+  and the `canStart()` re-check follows it (sync + broadcastTables + false on
+  the hold); the "The blinds rise" log moved after the re-check so a held
+  gate logs no premature rise; the gone-player loop now captures
+  `{id, name, chips}` before `startHand` and belts the bank credit
+  (`bank.credit` + save per gone seat) beside its log line. New lobby unit:
+  "the rise re-gates at the new blinds — the short stack sits out, the money
+  holds" (bankedLobby; the 27-chip seat between 25 and 30 keeps seat, chips,
+  and bank; the held gate logs no rise; the top-up + toggle deals at the
+  risen blinds). README's rise paragraph gained the re-gate clause. Suites:
+  lobby 44/44, protocol+replay+history+simulation 68/68 green.
+
+Tests to grow: the lobby unit (the rise's re-gate, banked), the protocol pin
+(endSession's detach push), the client suite (the reshaped countdown pair, the
+refused join's restore, the sign-out's bank clearing), the evaluator unit
+(two-pair full house), and a remove()-ordering pin. README/AGENTS.md touched
+only where a documented rule changes (finding 1's sit-out-at-the-rise reads
+like the between-hands rule; check the README's short-stack wording).
+
 ## Clean passes (no findings)
 
 engine/evaluator.js (the powers-of-two pointMap makes 5-card sums unique per

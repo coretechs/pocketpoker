@@ -238,6 +238,41 @@ test("lobby: the escalating room's level follows the hands", () => {
 	assert.equal(room.escalationView().next, null, "the last level announces no next");
 });
 
+test("lobby: the rise re-gates at the new blinds — the short stack sits out, the money holds", t => {
+	let lobby = bankedLobby(t),
+		bank = lobby.deps.bank;
+	lobby.createTable("Esc", { levels: "10/25, 15/30", escalation: { unit: "rounds", every: 1 } });
+	let room = lobby.get("Esc");
+	seat(lobby, room, "a", "Ann");
+	seat(lobby, room, "b", "Bo");
+	room.table.getPlayer("b").chips = 27;   // between the old and the new big blind
+
+	// the hand count says the level rises; the deal re-gates at the new blinds.
+	// The old shape evicted Bo through the engine's leave() — the one removal
+	// path that never credits the bank — and dealt the lone survivor a hand
+	room.table.round = 1;
+	assert.equal(room.beginHand(), false, "the rise's re-gate holds the hand");
+	assert.equal(room.status, "waiting");
+	assert.equal(room.table.level, 1, "the rise landed…");
+	assert.equal(room.table.bb, 30, "…at the new blinds");
+	assert.ok(!room.log.some(l => /blinds rise/.test(l.text)), "the held gate logs no premature rise");
+
+	let b = room.table.getPlayer("b");
+	assert.ok(b, "the short stack keeps its seat");
+	assert.equal(b.away, true, "and sits out at the new big blind");
+	assert.equal(b.chips, 27, "its chips stay in the stack — no eviction, no leak");
+	assert.equal(bank.balanceOf("b"), 0, "the bank never moved: the money stayed seated");
+	assert.ok(room.log.some(l => /Bo is short of the big blind and sits out/.test(l.text)), "the sit-out is logged");
+
+	// the admin's top-up brings the sitter back in, and the risen hand deals
+	lobby.setChips("b", 100);
+	room.setAway("b", false);
+	assert.equal(room.beginHand(), true, "the topped-up table deals at the risen blinds");
+	assert.equal(room.status, "inhand");
+	assert.equal(room.table.bb, 30);
+	assert.equal(room.table.getPlayer("b").away, false);
+});
+
 test("lobby: the minutes trigger escalates on the wall clock", async () => {
 	let lobby = fakeLobby();
 	// a level every 0.002 minutes — 120ms, a minute shrunk for the test

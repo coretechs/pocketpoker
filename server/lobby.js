@@ -461,7 +461,8 @@ class TableRoom {
 		if(this.status !== "waiting") return false;
 
 		// short stacks sit out before the count: blinds() would evict them
-		// mid-start and deal a lone player a hand
+		// mid-start and deal a lone player a hand. The rise below re-runs this
+		// at the new blinds — the count that passes here is the old level's
 		this.sitOutShortStacks();
 
 		if(!this.table.players.length) {
@@ -493,6 +494,24 @@ class TableRoom {
 				: Math.floor(this.table.round / esc.every);
 		}
 		this.table.setLevel(idx);
+
+		// the rise lands: a seat holding chips between the old and the new big
+		// blind passed the sit-out gate above at the old level's bb, and the
+		// engine's blinds() would evict it mid-start — the one seat-removal
+		// path that never funnels through standUp, so the stack would skip the
+		// bank's credit. Sitting the short stacks out here at the new blinds
+		// prevents the eviction outright (every live seat now covers the big
+		// blind, so blinds() finds nobody to evict), and the gate re-checks at
+		// the new count: a rise that drops live below two holds the hand, as
+		// the start gate does everywhere. The sitter keeps seat, chips, and
+		// session — the between-hands short-stack shape — and the record's
+		// roster, captured below, carries it as away.
+		this.sitOutShortStacks();
+		if(!this.canStart()) {
+			this.sync();
+			if(this.lobby) this.lobby.broadcastTables();
+			return false;
+		}
 		if(this.table.level > levelBefore) {
 			this.logLine("The blinds rise to " + this.table.sb + "/" + this.table.bb, "hand");
 		}
@@ -516,13 +535,21 @@ class TableRoom {
 		};
 		this.handEvents = [];
 
-		let before = this.table.players.map(p => p.name);
+		let before = this.table.players.map(p => ({ id: p.id, name: p.name, chips: p.chips }));
 		this.table.startHand();
 
-		// blinds() may still evict short stacks before the deal
-		for(let name of before) {
-			if(!this.table.players.find(p => p.name === name)) {
-				this.logLine(name + " is short-stacked and leaves", "leave");
+		// blinds() may still evict short stacks before the deal — the sit-out
+		// above and the re-check make it structurally impossible at a rise, but
+		// the loop is the belt: a gone seat's stack credits the bank rather than
+		// vanishing, the one removal path standUp's credit would otherwise miss
+		let bank = this.deps.bank;
+		for(let gone of before) {
+			if(!this.table.players.find(p => p.name === gone.name)) {
+				this.logLine(gone.name + " is short-stacked and leaves", "leave");
+				if(bank) {
+					bank.credit(gone.id, gone.chips, gone.name);
+					bank.save();
+				}
 			}
 		}
 
