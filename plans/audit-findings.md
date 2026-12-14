@@ -1,0 +1,119 @@
+# Audit findings — the December 2026 bug hunt
+
+The audit of the recent run of commits (HEAD 55d77d5 back through the gate /
+ledger / bank / password / tables.json work) for bugs and oversights. Read-only
+at the time of writing — nothing here is fixed yet; this file is the worklist.
+Baseline at the audit's close: 282 tests green, lint clean.
+
+Order of attack: 1 and 2 first (money and wire consequences), then the three
+lows, then the cosmetics as taste allows.
+
+## 1. MEDIUM-HIGH — blinds() eviction bypasses the bank credit (chip leak)
+
+beginHand (server/lobby.js:460-535) runs `sitOutShortStacks()` at line 465 with
+the OLD level's bb, then `setLevel(idx)` at line 495 (the rise lands), then
+`startHand()` → `blinds()` (poker.js:297) at the NEW bb. A player holding chips
+in [old bb, new bb) passes the sit-out gate, then blinds() evicts them via the
+engine's `leave(name)` (poker.js:330-341) — the one seat-removal path that
+never goes through `standUp`, so no `bank.credit`. Their stack vanishes: the
+design rule's conservation (grants in = Σ bank + Σ stacks at rest) breaks by
+exactly that stack. Verified by probe (a two-seat rounds-rising table at the
+25→30 rise, a 27-chip seat: gone from the table, bank balance 0).
+
+- Reachability: any rising table at a level boundary — both tables.json risers,
+  or an admin create with levels + escalation. Rare in practice, real.
+- `Table.leave()` is called only from `blinds()` (poker.js:332, 338), so this
+  is the sole bypass; every other removal funnels through `standUp`'s credit.
+- Secondary, same path:
+  - If the eviction drops live below 2, `startHand` deals anyway — a lone
+    player's "hand" runs and resolves uncontested on the turn timer (no stall,
+    but a bizarre hand; canStart's gate was passed at the old bb and never
+    re-checked after the rise).
+  - The evicted player's window gets no push — no kicked, no table-gone, and
+    applyState doesn't reconcile a missing seat — so it silently becomes an
+    unannounced spectator, while localStorage still names the table and a
+    reload re-buys from the leaked bank.
+  - `handRecord`'s roster is captured before startHand (lobby.js:506-516), so
+    the record carries the evicted player; replay re-runs the eviction
+    deterministically, but replay.js's stated invariant "Σ chips + Σ stood is
+    the roster's sum" (replay.js:51) fails for such records.
+- Engine quirk (pre-existing): `leave()` when the leaver is the button does
+  reset() + round++ — the display hand number can jump a hand at a rise
+  boundary.
+- Fix shape: route the eviction's credit — either beginHand's post-startHand
+  gone-player loop (lobby.js:522-527) credits each evicted stack through the
+  bank, or blinds() reports the evicted and the room stands them through
+  standUp (mid-hand repair not needed — the eviction is at the deal, before
+  the street's first action).
+
+## 2. MEDIUM-LOW — countdown clock-skew correction has the wrong sign
+
+state.js:34-38's comment says serverOffset is "the server's clock minus this
+page's" (S − C), but applyHello (state.js:151) computes `Date.now() - now`
+= C − S — the opposite. clientTime (render.js:364-366) computes
+`serverTs - offset`, which is correct only for S − C. Deadlines ride the wire
+as server epochs (turnEndsAt, startsAt, the escalation's next.at), so with
+skewed clocks every countdown reads `true remaining − 2×(C − S)`: a client
+5s ahead reads a 30s turn timer as 20s and a 5s auto-start countdown as 0.
+Clocks in sync (the common case): invisible.
+
+- The test hides the bug: client.test.js:210-245 builds its deadline from the
+  PAGE's clock (Date.now() + 4000) and mislabels it a server epoch, pinning
+  the wrong end-to-end expectation.
+- Fix shape: flip one sign — applyHello sets `now - Date.now()` (matching its
+  own comment and clientTime's subtraction) — and reshape the test to build
+  the deadline in server time (hello's now + 4s), asserting the rendered
+  target lands 4s out on the page's clock.
+
+## 3. LOW — endSession on a connected spectator leaves a zombie subscription
+
+lobby.js:1264-1269: endSession's seatless branch deletes the session and
+re-broadcasts, but never detaches the socket — no room leave, no error push,
+compare kick's kickOut (lobby.js:1292-1298). The connected spectator's window
+keeps collecting the room's pushes with no session behind them and no snapshots
+to reconcile. Unreachable from the admin UI today (endNow hides when the
+session is connected), so protocol-only.
+
+## 4. LOW — Lobby.remove() credits the bank before the home guard
+
+lobby.js:1031-1040: the credit walk runs first, then the home branch returns
+with the players still seated. Currently unreachable (close and delete refuse
+the home table), but if the belt ever engages, a second remove() on a populated
+home would double-credit. Ordering hazard only — move the walk after the guard,
+or gate it on the room actually going away.
+
+## 5. LOW — enterTableFromLobby sets STATE.tableName before the join succeeds
+
+render.js:340-351: a refused join (table-full, name-taken, bad-password) leaves
+the in-memory tableName pointing at the failed table; applyError clears it only
+on table-gone / kicked / replaced (state.js:105-134). The join handler's home
+fallback covers unknown names only, not full ones (handlers.js:114, 136), so a
+reconnect after a refused join auto-resumes onto that table (actions.js:118)
+and is refused again. Storage keeps the old name; only the in-memory resume is
+poisoned.
+
+## 6. COSMETIC — misc
+
+- clearSeat and clearTable (state.js:189-210) are byte-identical bodies.
+- Admin sit-out logs twice: "The admin sits out X" (lobby.js:1230) plus the
+  setAway's own "X sits out" (lobby.js:796).
+- clearIdentity doesn't clear STATE.bank — the stale figure shows behind the
+  gate until the re-browse ack lands.
+- listTables reads bank.balanceOf twice (handlers.js:83, 85) — grant, save,
+  read; harmless.
+- Chat merge dedupes on (at, text): two genuine same-ms same-text chat lines
+  collapse in the merged feed (applyState's acknowledged tradeoff,
+  state.js:74-81).
+- rankHand's Full house branch reads handType["Pair"][0], which for a 6–7 card
+  set containing two pairs would be the LOWER pair (Pair is never updated when
+  Two pair is set). Latent — every call site feeds rankHand ≤5 cards
+  (poker.js:439 via getCombos; describeHand likewise) — but a future caller
+  passing 6–7 cards straight would silently mis-rank.
+
+## Clean passes (no findings)
+
+engine/evaluator.js (the powers-of-two pointMap makes 5-card sums unique per
+set — straight detection is collision-free), server/bank.js, server/replay.js,
+resetAll's and halt's bank halves, standUp's capture-before-splice credit,
+html/admin.html, and the pair-id vs name-eviction interplay (joinPlayer's
+rename refusal, lobby.js:269).
