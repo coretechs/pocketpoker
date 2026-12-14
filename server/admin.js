@@ -10,25 +10,34 @@
 // drops), adminKick takes a player off the table and the registry now (the
 // stack cashes out, the session ends, the window steps back to the lobby),
 // adminTables/adminStartTable/adminCloseTable manage the rooms,
-// adminCreateTable opens a named table with its own blinds config,
+// adminCreateTable opens a named table with its own blinds config (and an
+// optional birth seed, riding the admin's table view alone),
 // adminDeleteTable removes one seated or not, adminBroadcast announces into
 // every table's log, adminResetAll returns every live stack to the default
 // buy-in, adminSessions lists the session registry with its grace
 // countdowns, adminLedger reads the ledger file — every admin chip change,
-// newest first — and adminLogout signs out. Every admin chip change the
-// lobby takes notes on rides the ledger either way.
+// newest first — adminHistory reads the settled hand history (trimmed for the
+// wire), adminReplayHand re-runs one recorded hand and answers whether the
+// re-run reproduces it, and adminLogout signs out. Every admin chip change
+// the lobby takes notes on rides the ledger either way.
 // The password comes from ADMIN_PASSWORD (default "admin"); the roster and
 // the table registry are pushed after mutations and polled by the page.
 // Wrong passwords are throttled per address: maxFails (default 5) lock the
 // address out for lockMs (default 30s), doubling with every failed round.
 
 const crypto = require("node:crypto");
+const { isDeepStrictEqual } = require("node:util");
+const { replayHand } = require("./replay.js");
 
 const DEFAULT_PASSWORD = "admin";
 
 // the login throttle's defaults
 const LOGIN_MAX_FAILS = 5;
 const LOGIN_LOCK_MS = 30000;
+
+// how many settled hands the admin's history view carries when the page
+// does not ask for a limit of its own
+const HISTORY_PAGE = 50;
 
 // constant-time compare: the length check keeps timingSafeEqual happy.
 // Shared with the game side — the locked table's join gate rides it too.
@@ -79,14 +88,14 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 		return store ? store.ledgerList() : [];
 	};
 
-	// push the roster, the table registry, and the ledger to every signed-in
-	// admin socket
+	// push the roster, the table registry (the admin's view, seeds and all),
+	// and the ledger to every signed-in admin socket
 	let push = () => {
 		for(let id of admins) {
 			let s = io.sockets.sockets.get(id);
 			if(s) {
 				s.emit("adminRoster", lobby.roster());
-				s.emit("adminTables", lobby.list());
+				s.emit("adminTables", lobby.adminList());
 				s.emit("adminLedger", ledgerList());
 			}
 		}
@@ -170,7 +179,7 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 		}));
 
 		socket.on("adminTables", gated((payload, ack) => {
-			done(ack, { ok: true, tables: lobby.list() });
+			done(ack, { ok: true, tables: lobby.adminList() });
 		}));
 
 		socket.on("adminStartTable", gated((payload, ack) => {
@@ -212,6 +221,60 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 
 		socket.on("adminLedger", gated((payload, ack) => {
 			done(ack, { ok: true, ledger: ledgerList() });
+		}));
+
+		// the history view: the settled hands' records, newest first, trimmed
+		// for the wire — the deck, the stream state, and the event stream
+		// never ride it (they are the replay's fuel, not the page's copy)
+		socket.on("adminHistory", gated((payload, ack) => {
+			let store = lobby.deps.history,
+				table = payload && typeof payload.table === "string" && payload.table.trim() ? payload.table.trim() : null;
+			if(table && !lobby.get(table)) return fail(socket, ack, "not-found", "no such table");
+
+			let limit = payload && Number.isInteger(payload.limit) && payload.limit > 0 ? payload.limit : HISTORY_PAGE,
+				hands = (store ? store.historyList() : [])
+					.filter(e => !table || e.table === table)
+					.slice(0, limit)
+					.map(e => ({
+						at: e.at,
+						table: e.table,
+						round: e.round,
+						seed: e.seed,
+						players: Array.isArray(e.hands) ? e.hands.map(h => h.name) : [],
+						board: e.result ? e.result.board : [],
+						winners: e.result ? e.result.winners : [],
+						rank: e.result ? e.result.rank : null,
+						pots: e.result && Array.isArray(e.result.pots) ? e.result.pots.map(p => p.amount) : []
+					}));
+			done(ack, { ok: true, hands: hands });
+		}));
+
+		// the verify-replay: the record's hand re-run on a fresh table, and
+		// the answer — whether board, hands, winners, and pots came back the
+		// way the record settled them
+		socket.on("adminReplayHand", gated((payload, ack) => {
+			let store = lobby.deps.history,
+				table = payload && typeof payload.table === "string" && payload.table.trim() ? payload.table.trim() : null,
+				round = payload && payload.round;
+			if(!table || !Number.isInteger(round)) return fail(socket, ack, "bad-payload", "table and round are required");
+
+			let record = store ? store.find(table, round) : null;
+			if(!record) return fail(socket, ack, "not-found", "no such recorded hand");
+
+			let replay;
+			try {
+				replay = replayHand(record);
+			}
+			catch (e) {
+				return fail(socket, ack, "bad-payload", "the recorded hand is structurally bad: " + e.message);
+			}
+
+			let result = record.result || {},
+				match = isDeepStrictEqual(replay.board, result.board) &&
+					isDeepStrictEqual(replay.hands, (record.hands || []).map(h => h.hand)) &&
+					isDeepStrictEqual(replay.winners, result.winners) &&
+					isDeepStrictEqual(replay.pots, result.pots);
+			done(ack, { ok: true, match: match, board: replay.board, winners: replay.winners, pots: replay.pots });
 		}));
 
 		// the admin's reset-all: every live stack goes back to the default

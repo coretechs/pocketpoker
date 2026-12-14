@@ -7,6 +7,7 @@
 // A busted player keeps their seat — they sit out the rounds until an admin
 // tops the stack up and they toggle back in.
 
+const crypto = require("node:crypto");
 const poker = require("../poker.js");
 
 const DEFAULTS = {
@@ -69,13 +70,21 @@ function resultText (result) {
 class TableRoom {
 	constructor (name, deps) {
 		this.name = name;
-		this.deps = deps;           // { io, sessions, options, ledger? }
+		this.deps = deps;           // { io, sessions, options, ledger?, history? }
 		this.lobby = null;          // set by the Lobby
+		// every room is born seeded: the admin's seed at the create line when
+		// one arrived, else a random uint32. The seed rides the admin's table
+		// view alone — the public registry never carries it (a public seed
+		// would leak future deals) — and it is the hand records' hinge: the
+		// mulberry32 state at each hand's start replays the deal exactly.
+		let seed = deps.options.seed !== undefined && deps.options.seed !== null ?
+			deps.options.seed : crypto.randomInt(0, 2 ** 32);
 		this.table = new poker.Table(name, {
 			smallBlind: deps.options.smallBlind,
 			bigBlind: deps.options.bigBlind,
 			levels: deps.options.levels,
-			escalation: deps.options.escalation
+			escalation: deps.options.escalation,
+			seed: seed
 		});
 		// the join gate: a locked table asks fresh joiners for its password
 		// (the handlers' join check); null leaves the table open. The registry
@@ -91,6 +100,12 @@ class TableRoom {
 		this.turnTimer = null;
 		this.resultTimer = null;
 		this.shown = new Set();   // player ids that showed their hand at an uncontested showdown
+		// the hand being recorded: the seed, the stream state, the deck, the
+		// roster, and the position at the hand's start (captured in beginHand),
+		// plus the engine-affecting event stream the hand runs on. onHandOver
+		// merges the two into the record the history keeps
+		this.handRecord = null;
+		this.handEvents = [];
 	}
 
 	get options () {
@@ -354,6 +369,25 @@ class TableRoom {
 			this.logLine("The blinds rise to " + this.table.sb + "/" + this.table.bb, "hand");
 		}
 
+		// the record's anchor: everything the replay needs from the hand's
+		// start, captured before startHand touches the felt. The deck here is
+		// the one the last reset() shuffled, and the stream state its point
+		// after — a mid-hand eviction's own reshuffle re-runs from exactly
+		// here. The round is the DISPLAY hand number, matching "Hand #" and
+		// the result's round
+		this.handRecord = {
+			seed: this.table.seed,
+			state: this.table.rng.state(),
+			deck: this.table.deck.slice(),
+			roster: this.table.players.map(p => ({ id: p.id, name: p.name, chips: p.chips, away: p.away })),
+			button: this.table.button,
+			round: this.table.round + 1,
+			level: this.table.level,
+			sb: this.table.sb,
+			bb: this.table.bb
+		};
+		this.handEvents = [];
+
 		let before = this.table.players.map(p => p.name);
 		this.table.startHand();
 
@@ -401,6 +435,25 @@ class TableRoom {
 		this.turnEndsAt = null;
 
 		this.lastResult = this.buildResult();
+
+		// the record rides the settle: the hand's anchor (the seed, the stream
+		// state, the deck, the roster, the position) plus what the hand ran on
+		// (the event stream) and how it ended (the raw hands — fold sentinels
+		// and sitter-out empties and all, seat order — and the result). The
+		// history store is optional, as the ledger's is: a lobby without one
+		// simply records nothing
+		let store = this.deps.history;
+		if(store && this.handRecord) {
+			store.noteHand(Object.assign({}, this.handRecord, {
+				at: Date.now(),
+				table: this.name,
+				events: this.handEvents.slice(),
+				hands: this.table.players.map(p => ({ id: p.id, name: p.name, hand: p.hand.slice() })),
+				result: this.lastResult
+			}));
+			store.save();
+		}
+
 		this.logLine(resultText(this.lastResult), "result");
 		this.sync();
 		if(this.lobby) this.lobby.broadcastTables();
@@ -471,6 +524,12 @@ class TableRoom {
 			name = actor.name,
 			stageBefore = t.stage,
 			text = null,
+			// what the engine actually receives, for the record's event
+			// stream: the allin's resolution reads as its own action, and the
+			// raise/allin's resolved target rides along — everything else
+			// carries none
+			recordedAction = action,
+			recordedTo = null,
 			ok;
 
 		switch(action) {
@@ -492,6 +551,7 @@ class TableRoom {
 				// not all-in is rejected by the engine)
 				let target = (typeof to === "number" && isFinite(to)) ? Math.min(to, legal.raiseMax) : legal.raiseTo;
 				ok = t.act(playerId, "raise", target);
+				recordedTo = target;
 				text = name + " raises to " + target;
 				break;
 			}
@@ -499,6 +559,8 @@ class TableRoom {
 				let target = legal.raiseMax;
 				if(target > t.betting.potMin) {
 					ok = t.act(playerId, "raise", target);
+					recordedAction = "raise";
+					recordedTo = target;
 					text = name + " raises to " + target;
 				}
 				else {
@@ -512,6 +574,11 @@ class TableRoom {
 		}
 
 		if(!ok) return err("rejected", "the action was rejected");
+
+		// the record's event stream: the accepted action, as the engine took
+		// it. Timed-out actions ride the flag — the replay re-runs the action,
+		// the flag only says a clock forced it
+		this.handEvents.push({ type: "action", who: playerId, action: recordedAction, to: recordedTo, timedOut: !!timedOut });
 
 		if(timedOut) text = name + " times out, " + text.slice(name.length + 1);
 		if(actor.allIn) text += " (all-in)";
@@ -599,14 +666,18 @@ class TableRoom {
 
 			let stageBefore = this.table.stage;
 			if(this.table.betting.canAct(p.id)) {
-				// the seat's own turn: the action's own path
+				// the seat's own turn: the action's own path — the record takes
+				// it as the action it is
 				this.table.act(p.id, "fold");
+				this.handEvents.push({ type: "action", who: p.id, action: "fold", to: null, timedOut: false });
 			}
 			else {
 				// not the seat's turn: fold and let the street repair itself
-				// the way a mid-hand stand's does
+				// the way a mid-hand stand's does — the record keeps the two
+				// calls apart, the fold event carrying the repair's own path
 				p.fold();
 				this.table.evaluateStreet();
+				this.handEvents.push({ type: "fold", who: p.id });
 			}
 			this.logLine(p.name + " folds", "action");
 
@@ -640,6 +711,11 @@ class TableRoom {
 			stageBefore = this.table.stage;
 
 		if(!this.table.stand(playerId)) return false;
+
+		// the record's stand event: mid-hand stands are dead money and a
+		// street repair, so the replay owes them the same. A stand outside a
+		// live hand moves nothing the record carries
+		if(inHand) this.handEvents.push({ type: "stand", who: playerId });
 
 		this.logLine(name + " leaves the table" + (inHand ? " mid-hand" : ""), "leave");
 
@@ -678,7 +754,7 @@ class TableRoom {
 class Lobby {
 	constructor (deps) {
 		this.rooms = new Map();
-		this.deps = deps; // { io, sessions, options, ledger? }
+		this.deps = deps; // { io, sessions, options, ledger?, history? }
 		this.getOrCreate(HOME_TABLE);   // the home table is born with the lobby
 	}
 
@@ -704,7 +780,8 @@ class Lobby {
 	// the admin's create: a validated getOrCreate for a table that must not
 	// exist yet. The options are the table's own config — smallBlind/bigBlind,
 	// the levels schedule ("10/25, 15/30" or pairs), the escalation trigger
-	// ({ unit: "rounds" | "minutes", every }), and the join password — each
+	// ({ unit: "rounds" | "minutes", every }), the join password, and the
+	// birth seed (a whole uint32; absent, a random one) — each
 	// optional, each checked before the room is born so a bad payload never
 	// leaves a table behind. Unusable levels/escalation values are refused,
 	// not fallen back from: the admin's word deserves the error.
@@ -749,6 +826,17 @@ class Lobby {
 			let pw = typeof options.password === "string" ? options.password.trim() : "";
 			if(!pw || pw.length > 64) return err("bad-payload", "password must be 1 to 64 characters");
 			tableOptions.password = pw;
+		}
+
+		// the seed: optional, a whole uint32. Absent, the room is born with a
+		// random one; a junk one is refused, not fallen back from — the
+		// admin's word deserves the error, the levels' own rule
+		if(options.seed !== undefined && options.seed !== null) {
+			let seed = options.seed;
+			if(typeof seed !== "number" || !Number.isInteger(seed) || seed < 0 || seed > 0xFFFFFFFF) {
+				return err("bad-payload", "seed must be a whole number from 0 to 4294967295");
+			}
+			tableOptions.seed = seed;
 		}
 
 		this.getOrCreate(name, tableOptions);
@@ -832,7 +920,11 @@ class Lobby {
 	// `home` marks the permanent default table: the one row no removal path
 	// takes and the admin's close and delete refuse.
 	list () {
-		return [ ...this.rooms.values() ].map(r => ({
+		return [ ...this.rooms.values() ].map(r => this.row(r));
+	}
+
+	row (r) {
+		return {
 			name: r.name,
 			players: r.table.players.length,
 			max: MAX_PLAYERS,
@@ -842,7 +934,15 @@ class Lobby {
 			escalation: r.escalationView(),
 			locked: !!r.password,
 			home: r.name === HOME_TABLE
-		}));
+		};
+	}
+
+	// the admin's registry view: the public rows plus each room's seed — the
+	// seed rides the admin's table view alone (the create line's own answer,
+	// and the replay records' key), never the public `tables` wire, where a
+	// seed would leak future deals
+	adminList () {
+		return [ ...this.rooms.values() ].map(r => Object.assign(this.row(r), { seed: r.table.seed }));
 	}
 
 	// the admin roster: every seated player across the tables with their live

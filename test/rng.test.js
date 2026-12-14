@@ -69,6 +69,69 @@ test("rng: different seeds produce different sequences", () => {
 	assert.notDeepEqual(seqA, seqB);
 });
 
+test("rng: cryptoRng carries no state — there is nothing to restore", () => {
+	assert.equal(rng.cryptoRng.state(), null);
+	assert.equal(rng.createRng(undefined).state(), null);
+	assert.equal(rng.createRng(null).state(), null);
+});
+
+test("rng: state() round-trips — a restored source resumes the stream exactly", () => {
+	let a = rng.createRng(42);
+	let seen = [];
+	for(let i = 0; i < 10; i++) {
+		seen.push([ a.state(), a.float() ]);
+	}
+
+	// a fresh source restored to each recorded state reproduces the rest of
+	// the stream from that point on
+	for(let i = 0; i < seen.length; i++) {
+		let [ state, first ] = seen[i],
+			b = rng.createRng(42, state);
+		assert.equal(b.float(), first, "the restored source's first draw is the recorded one at " + i);
+		for(let j = i + 1; j < seen.length; j++) {
+			assert.equal(b.float(), seen[j][1], "and every draw after it, at " + j);
+		}
+	}
+
+	// the state itself walks forward with the draws
+	let c = rng.createRng(42),
+		prev = c.state();
+	c.float();
+	assert.notEqual(c.state(), prev, "drawing moves the state");
+});
+
+test("rng: createRng(seed, state) equals the stream advanced to that state", () => {
+	// advance a natural source, snapshot its state, and start a restored
+	// source there: the two streams agree draw for draw
+	let natural = rng.createRng(7),
+		steps = [];
+	for(let i = 0; i < 20; i++) {
+		natural.float();
+		steps.push(natural.state());
+	}
+
+	for(let [ i, state ] of steps.entries()) {
+		let restored = rng.createRng(7, state),
+			continued = rng.createRng(7);
+		for(let j = 0; j <= i; j++) continued.float();   // advance to the same state
+		assert.equal(restored.state(), continued.state(), "the restored state matches the advanced one at " + i);
+		for(let j = 0; j < 5; j++) {
+			assert.equal(restored.float(), continued.float(), "and the streams agree from there, at " + i);
+		}
+	}
+
+	// undefined leaves the natural seed start; a junk state is coerced the
+	// way the seed's is — NaN becomes 0, "abc" with it
+	assert.equal(rng.createRng(7, undefined).float(), rng.createRng(7).float());
+	assert.equal(rng.createRng(7, NaN).float(), rng.createRng(7, 0).float());
+	assert.equal(rng.createRng(7, "abc").float(), rng.createRng(7, 0).float());
+});
+
+test("rng: a restored state is coerced like the seed", () => {
+	assert.equal(rng.createRng(9, -1).float(), rng.createRng(9, 0xFFFFFFFF).float());
+	assert.equal(rng.createRng(9, "12").float(), rng.createRng(9, 12).float());
+});
+
 test("rng: seeds are coerced to uint32 (strings, floats, negatives)", () => {
 	assert.equal(rng.createRng("7").float(), rng.createRng(7).float());
 	assert.equal(rng.createRng(-1).float(), rng.createRng(0xFFFFFFFF).float());

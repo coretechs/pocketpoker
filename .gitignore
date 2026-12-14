@@ -7,6 +7,9 @@ node_modules/
 # the admin's chip ledger (server/ledger.js)
 ledger.json
 
+# the settled hand history (server/history.js)
+history.json
+
 # Logs #
 ########
 *.log

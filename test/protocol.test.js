@@ -14,16 +14,18 @@ const { start } = require("../server/server.js");
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// every boot gets its own ledger file, so each test starts from an empty
-// history instead of inheriting what an earlier test noted
+// every boot gets its own ledger and history file, so each test starts from
+// an empty history instead of inheriting what an earlier test noted
 const ledgerDir = fs.mkdtempSync(path.join(os.tmpdir(), "pokerpoker-protocol-"));
 let bootCount = 0;
 test.after(() => fs.rmSync(ledgerDir, { recursive: true, force: true }));
 
-async function boot (options, ledgerPath, adminPassword, adminThrottle) {
+async function boot (options, ledgerPath, adminPassword, adminThrottle, historyPath) {
+	let n = ++bootCount;
 	return start({
 		port: 0,
-		ledgerPath: ledgerPath || path.join(ledgerDir, "ledger-" + (++bootCount) + ".json"),
+		ledgerPath: ledgerPath || path.join(ledgerDir, "ledger-" + n + ".json"),
+		historyPath: historyPath || path.join(ledgerDir, "history-" + n + ".json"),
 		adminPassword: adminPassword,
 		adminThrottle: adminThrottle,
 		options: Object.assign({ turnMs: 2000, startMs: 60, resultMs: 120, graceMs: 30000 }, options)
@@ -1963,4 +1965,174 @@ test("admin: the ledger view lists every admin chip change, newest first", async
 		[ "p1", 400, 700 ]
 	]);
 	assert.equal(fs.existsSync(srv.ledger.filePath + ".tmp"), false, "the side file renamed into place");
+});
+
+test("replay: a settled hand rides the history — adminHistory and adminReplayHand over the wire", async t => {
+	let srv = await boot({ startMs: 5000, turnMs: 5000 }, undefined, "s3cret");
+	let p0 = await makePlayer(srv, "p0", "Player0"),
+		p1 = await makePlayer(srv, "p1", "Player1");
+
+	let ack = await p0.join();
+	assert.equal(ack.ok, true);
+	await p0.seated();
+	ack = await p1.join();
+	assert.equal(ack.ok, true);
+	await p1.seated();
+
+	let admin = await makePlayer(srv, "admin", "AdminSocket");
+	t.after(() => shutdown(srv, [ p0, p1, admin ]));
+
+	// gated like the rest of the toolkit
+	ack = await admin.emit("adminHistory", {});
+	assert.equal(ack.code, "not-admin");
+	ack = await admin.emit("adminReplayHand", { table: "House Table", round: 1 });
+	assert.equal(ack.code, "not-admin");
+
+	ack = await admin.emit("adminLogin", { password: "s3cret" });
+	assert.equal(ack.ok, true);
+
+	// the file starts empty
+	ack = await admin.emit("adminHistory", {});
+	assert.deepEqual(ack, { ok: true, hands: [] });
+	assert.equal(fs.existsSync(srv.history.filePath), false, "no hand has settled yet");
+
+	// the hand plays out: dealer start, all-call to the river
+	ack = await p0.emit("start", {});
+	assert.equal(ack.ok, true);
+	await p0.until(s => s.status === "inhand", "the hand runs");
+	let s = await driveToHandOver([ p0, p1 ]);
+	assert.equal(s.status, "showdown");
+
+	// the settled hand rides the history, trimmed for the wire: the display
+	// round, the table, the seed, the players' names, the board, the winners,
+	// the rank, the pots' amounts — and none of the replay's fuel
+	ack = await admin.emit("adminHistory", {});
+	assert.equal(ack.ok, true);
+	assert.equal(ack.hands.length, 1);
+	let hand = ack.hands[0];
+	assert.equal(hand.table, "House Table");
+	assert.equal(hand.round, 1);
+	assert.ok(isFinite(hand.seed), "the room's seed rides the entry");
+	assert.deepEqual(hand.players, [ "Player0", "Player1" ]);
+	assert.equal(hand.board.length, 5, "the board ran out");
+	assert.deepEqual(hand.winners, s.result.winners);
+	assert.equal(hand.rank, s.result.rank);
+	assert.deepEqual(hand.pots, s.result.pots.map(p => p.amount));
+	assert.ok(isFinite(hand.at) && hand.at > 0, "the entry carries its time");
+	assert.equal("deck" in hand, false, "the deck never rides the wire");
+	assert.equal("state" in hand, false, "nor the stream state");
+	assert.equal("events" in hand, false, "nor the event stream");
+
+	// the verify-replay: the record's hand re-run on a fresh table comes back
+	// the way it settled
+	ack = await admin.emit("adminReplayHand", { table: "House Table", round: 1 });
+	assert.equal(ack.ok, true);
+	assert.equal(ack.match, true, "board, hands, winners, and pots reproduce");
+	assert.deepEqual(ack.board, s.result.board);
+	assert.deepEqual(ack.winners, s.result.winners);
+	assert.deepEqual(ack.pots, s.result.pots);
+
+	// the file on disk carries the entry whole — the replay's fuel included
+	let file = JSON.parse(fs.readFileSync(srv.history.filePath, "utf8"));
+	assert.equal(file.history.length, 1);
+	let rec = file.history[0];
+	assert.equal(rec.table, "House Table");
+	assert.equal(rec.round, 1);
+	assert.equal(rec.deck.length, 52, "the deck at the hand's start");
+	assert.ok(isFinite(rec.state), "the stream state at the hand's start");
+	assert.deepEqual(rec.roster.map(r => [ r.id, r.name ]), [ [ "p0", "Player0" ], [ "p1", "Player1" ] ]);
+	assert.ok(Array.isArray(rec.events) && rec.events.length >= 3, "the event stream carries the hand");
+	assert.ok(rec.result && rec.result.board.length === 5, "the settled result");
+
+	// refusals: an unknown table, a hand that never settled, a payload
+	// without its parts
+	ack = await admin.emit("adminHistory", { table: "Nowhere" });
+	assert.equal(ack.code, "not-found");
+	ack = await admin.emit("adminReplayHand", { table: "House Table", round: 99 });
+	assert.equal(ack.code, "not-found");
+	ack = await admin.emit("adminReplayHand", { table: "Nowhere", round: 1 });
+	assert.equal(ack.code, "not-found");
+	ack = await admin.emit("adminReplayHand", { table: "House Table" });
+	assert.equal(ack.code, "bad-payload");
+	ack = await admin.emit("adminReplayHand", {});
+	assert.equal(ack.code, "bad-payload");
+});
+
+test("replay: the admin's seed — two same-seed tables deal identically, and the seed rides the admin's view alone", async t => {
+	let srv = await boot({ startMs: 60000 }, undefined, "s3cret");
+	let admin = await makePlayer(srv, "adm", "Adm");
+	t.after(() => shutdown(srv, [ admin ]));
+
+	let ack = await admin.emit("adminLogin", { password: "s3cret" });
+	assert.equal(ack.ok, true);
+
+	// the two tables, one seed each — the same word the create line takes
+	ack = await admin.emit("adminCreateTable", { name: "One", seed: 777 });
+	assert.equal(ack.ok, true);
+	ack = await admin.emit("adminCreateTable", { name: "Two", seed: 777 });
+	assert.equal(ack.ok, true);
+
+	// the same roster at each: the same names in the same seat order, fresh
+	// buttons and all — the deal has nothing left to differ on but the seed
+	let p0 = await makePlayer(srv, "p0", "Player0"),
+		p1 = await makePlayer(srv, "p1", "Player1"),
+		p2 = await makePlayer(srv, "p2", "Player0"),
+		p3 = await makePlayer(srv, "p3", "Player1");
+	t.after(() => shutdown(srv, [ p0, p1, p2, p3 ]));
+
+	for(let [ p, id, name, table ] of [ [ p0, "p0", "Player0", "One" ], [ p1, "p1", "Player1", "One" ], [ p2, "p2", "Player0", "Two" ], [ p3, "p3", "Player1", "Two" ] ]) {
+		ack = await p.emit("join", { playerId: id, name: name, tableName: table });
+		assert.equal(ack.ok, true, p.name + " joins " + table);
+		await p.until(x => x.table === table && x.you && x.you.seat >= 0, p.name + " seated");
+	}
+
+	// the seed rides the admin's table view: the create's rows carry it, and
+	// the home table's random one is a number too
+	ack = await admin.emit("adminTables", {});
+	let one = ack.tables.find(x => x.name === "One"),
+		two = ack.tables.find(x => x.name === "Two"),
+		home = ack.tables.find(x => x.name === "House Table");
+	assert.equal(one.seed, 777);
+	assert.equal(two.seed, 777);
+	assert.ok(isFinite(home.seed), "the home table is born seeded, its random seed and all");
+
+	// …and the public registry never does: a public seed would leak future
+	// deals. The joins' pushes are in hand by now
+	let publicRow = p0.latestTables().find(x => x.name === "One");
+	assert.ok(publicRow, "the public registry carries the table");
+	assert.equal("seed" in publicRow, false, "the public row carries no seed");
+
+	// the force-starts deal the same first hands: same seed, same roster,
+	// same seat order — the shuffle has nothing left to differ on
+	ack = await admin.emit("adminStartTable", { name: "One" });
+	assert.equal(ack.ok, true);
+	ack = await admin.emit("adminStartTable", { name: "Two" });
+	assert.equal(ack.ok, true);
+	let s1 = await p0.until(x => x.status === "inhand", "One deals"),
+		s2 = await p2.until(x => x.status === "inhand", "Two deals");
+	assert.deepEqual(s1.you.hand, s2.you.hand, "the dealers' hole cards match");
+	assert.deepEqual(s1.players.map(p => p.id), [ "p0", "p1" ]);
+	assert.deepEqual(s2.players.map(p => p.id), [ "p2", "p3" ]);
+	// the other seats see their own identical hands through their own views
+	assert.deepEqual(s1.players.find(p => p.id === "p1").hand, null);
+	let s3 = await p1.until(x => x.status === "inhand" && x.players.find(p => p.id === "p1").hand, "One's second seat");
+	let s4 = await p3.until(x => x.status === "inhand" && x.players.find(p => p.id === "p3").hand, "Two's second seat");
+	assert.deepEqual(s3.players.find(p => p.id === "p1").hand, s4.players.find(p => p.id === "p3").hand, "the second seats' hole cards match");
+
+	// the seed's refusals: a whole uint32 or nothing — the admin's word
+	// deserves the error, the levels' own rule, and a refused payload leaves
+	// no table behind
+	ack = await admin.emit("adminCreateTable", { name: "X", seed: -1 });
+	assert.equal(ack.code, "bad-payload");
+	ack = await admin.emit("adminCreateTable", { name: "X", seed: 1.5 });
+	assert.equal(ack.code, "bad-payload");
+	ack = await admin.emit("adminCreateTable", { name: "X", seed: "7" });
+	assert.equal(ack.code, "bad-payload");
+	ack = await admin.emit("adminCreateTable", { name: "X", seed: 0x100000000 });
+	assert.equal(ack.code, "bad-payload");
+	ack = await admin.emit("adminCreateTable", { name: "Zero", seed: 0 });
+	assert.equal(ack.ok, true, "zero is a whole uint32");
+	ack = await admin.emit("adminTables", {});
+	assert.equal(ack.tables.some(x => x.name === "X"), false, "the refused creates left nothing behind");
+	assert.equal(ack.tables.find(x => x.name === "Zero").seed, 0);
 });

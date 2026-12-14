@@ -1,8 +1,10 @@
-// test/persistence.test.js — the ledger across server restarts.
+// test/persistence.test.js — the ledger and the hand history across restarts.
 //
-// Real sockets against booted servers sharing one ledger.json: the admin's
-// chip changes survive a restart, the game's own chips never reach the disk
-// (every join a fresh buy-in), and a corrupted file falls back gracefully.
+// Real sockets against booted servers sharing one ledger.json (and its
+// history.json beside it): the admin's chip changes survive a restart, a
+// settled hand's record does too and replays off the reloaded file, the
+// game's own chips never reach the disk (every join a fresh buy-in), and a
+// corrupted file falls back gracefully.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -22,6 +24,7 @@ async function boot (ledgerPath, options) {
 	return start({
 		port: 0,
 		ledgerPath: ledgerPath,
+		historyPath: path.join(path.dirname(ledgerPath), "history.json"),
 		adminPassword: "s3cret",
 		options: Object.assign({ turnMs: 5000, startMs: 5000, resultMs: 120, graceMs: 30000 }, options)
 	});
@@ -142,6 +145,41 @@ test("persistence: an admin override rides the ledger across a restart", async t
 	ack = await admin2.emit("adminLedger", {});
 	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [ [ "p0", "House Table", "Player0", 1000, 2500 ] ],
 		"the note survives the restart");
+});
+
+test("persistence: a settled hand's record rides the history across a restart", async t => {
+	let ledgerPath = tempFile(t);
+	let srv1 = await boot(ledgerPath);
+	let [p0, p1] = await joinPlayers(srv1, [ "p0", "p1" ]);
+
+	let ack = await p0.emit("start", {});
+	assert.equal(ack.ok, true);
+	await p0.until(x => x.status === "inhand", "hand starts");
+	let s = await driveToHandOver([ p0, p1 ]);
+	assert.equal(s.status, "showdown");
+
+	// the settle is on disk already — the history is written as the hand ends
+	let historyPath = path.join(path.dirname(ledgerPath), "history.json");
+	let file = JSON.parse(fs.readFileSync(historyPath, "utf8"));
+	assert.equal(file.history.length, 1, "the settled hand is recorded");
+
+	await shutdown(srv1, [ p0, p1 ]);
+
+	// a fresh server on the same files: the record reads back whole, and the
+	// replay runs off the reloaded fuel — deck, stream state, and events
+	let srv2 = await boot(ledgerPath);
+	let admin = makePlayer(srv2, "adm", "Adm");
+	t.after(() => shutdown(srv2, [ admin ]));
+	ack = await admin.signIn();
+	assert.equal(ack.ok, true);
+	ack = await admin.emit("adminHistory", {});
+	assert.equal(ack.ok, true);
+	assert.equal(ack.hands.length, 1, "the hand survives the restart");
+	assert.equal(ack.hands[0].table, "House Table");
+	assert.equal(ack.hands[0].round, 1);
+	ack = await admin.emit("adminReplayHand", { table: "House Table", round: 1 });
+	assert.equal(ack.ok, true);
+	assert.equal(ack.match, true, "the record replays true off the reloaded file");
 });
 
 test("persistence: the game's own chips write nothing; a rejoin rebuys", async t => {

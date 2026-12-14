@@ -96,6 +96,10 @@ class Table {
 		}
 		// optional seed for deterministic shuffles (replays); unset -> crypto RNG.
 		// The seeded source persists across resets so hand sequences stay deterministic.
+		// The table carries the seed it was born with — coerced the way
+		// createRng coerces it, null when unseeded — so the room's records can
+		// name it without reading the source back.
+		this.seed = options.seed === undefined || options.seed === null ? null : Number(options.seed) >>> 0;
 		this.rng = rng.createRng(options.seed);
 		this.reset();
 	}

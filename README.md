@@ -79,6 +79,8 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   ├── lobby.js           table registry, room lifecycle, timers, snapshots
 │   ├── connection.js      socket ↔ player sessions, reconnect, grace period
 │   ├── ledger.js          the admin's chip ledger (JSON, one entry per admin chip change)
+│   ├── history.js         the settled hand history (JSON, one entry per settled hand)
+│   ├── replay.js          re-run one recorded hand on a fresh table (pure, no I/O)
 │   ├── handlers.js        protocol v1: validated handlers, one per message
 │   └── admin.js           admin back office: throttled password gate, roster, overrides
 ├── client/
@@ -95,7 +97,9 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   ├── table.test.js      table flow, payouts, stands
 │   ├── lobby.test.js      lobby registry, per-room blinds, snapshots
 │   ├── ledger.test.js     the ledger store's edge cases
-│   ├── persistence.test.js the ledger surviving server restarts, over sockets
+│   ├── history.test.js    the history store's edge cases
+│   ├── replay.test.js     the recorded hand re-run, over real TableRooms
+│   ├── persistence.test.js the ledger and the history surviving server restarts, over sockets
 │   ├── simulation.test.js 300-round property sims (chip conservation, valid pots)
 │   ├── protocol.test.js   socket-level integration against a booted server
 │   ├── client.test.js     client modules under jsdom
@@ -232,7 +236,7 @@ at (rounds tables), `next: null` once the schedule's last level holds.
 | `password-required` | `join` at a locked table: no password given |
 | `bad-password` | wrong password — `join` at a locked table, or the admin protocol |
 | `locked` / `not-admin` | admin protocol: a lockout after repeated wrong passwords, or a socket that never signed in |
-| `not-found` | admin `setChips`/`sitOut`/`endSession`/`kick`/`startTable`/`closeTable`/`deleteTable`: no such player or table |
+| `not-found` | admin `setChips`/`sitOut`/`endSession`/`kick`/`startTable`/`closeTable`/`deleteTable`/`history`/`replayHand`: no such player, table, or recorded hand |
 | `not-empty` | admin `closeTable`: the table still holds players |
 | `home` | admin `closeTable`/`deleteTable`: the home table — permanent, it refuses both, seated or not (the refusal answers after `not-found`, and ahead of `closeTable`'s `not-empty` count: the most specific answer wins) |
 
@@ -251,14 +255,16 @@ protocol over the same socket bus, gated by the admin password
 | `adminSitOut`   | `{ playerId }`         | sits a seated player out on the admin's word — the seat, the chips, and the session stay, and the rounds skip them; mid-hand the sit-out folds the live hand at once, the toggle's own path. A seatless session is not found: the button rides a seated row alone |
 | `adminEndSession`| `{ playerId }`        | ends a session's grace now: a seated player stands up (mid-hand wagers become dead money; a disconnected seat's grace lapses at once), a seatless session (a lapsed spectator) is simply dropped; a connected player's end keeps the session with its socket — the window takes the spectator's view, the lobby's column reading the seatless session as `watching` |
 | `adminKick` | `{ playerId }`        | kicks a player off the table now, seated or watching: the seat stands (mid-hand wagers become dead money), the session ends with its grace, and the socket leaves the table's room and is pushed `kicked` — the window steps back to the lobby. The rejoin stays open; the buttons ride a roster row's Kick and a live session's row's Kick alike |
-| `adminTables`   | `{}`                   | `{ ok, tables }` — the registry: `{ name, players, max, status, sb, bb, escalation, locked, home }` |
-| `adminCreateTable`| `{ name, smallBlind?, bigBlind?, levels?, escalation?, password? }` | opens a named table (up to 32 characters) with its own config: bare blinds, a `levels` schedule (`"10/25, 15/30"` or `[[sb, bb], …]`), an `escalation` trigger (`{ unit: "rounds"|"minutes", every }` — the schedule is required with it, whole rounds only, minutes may be fractional), and a `password` (1–64 characters, trimmed) that locks the table — fresh joins, seated or watching, must give it. A refused payload leaves no table behind; a taken name answers `exists` |
+| `adminTables`   | `{}`                   | `{ ok, tables }` — the registry: `{ name, players, max, status, sb, bb, escalation, locked, home, seed }`. The admin's view carries each room's birth `seed`; the public `tables` wire never does (a public seed would leak future deals) |
+| `adminCreateTable`| `{ name, smallBlind?, bigBlind?, levels?, escalation?, password?, seed? }` | opens a named table (up to 32 characters) with its own config: bare blinds, a `levels` schedule (`"10/25, 15/30"` or `[[sb, bb], …]`), an `escalation` trigger (`{ unit: "rounds"|"minutes", every }` — the schedule is required with it, whole rounds only, minutes may be fractional), a `password` (1–64 characters, trimmed) that locks the table — fresh joins, seated or watching, must give it — and a birth `seed` (a whole uint32, 0–4294967295; absent, a random one) fixing the room's shuffle sequence. A refused payload leaves no table behind; a taken name answers `exists` |
 | `adminStartTable`| `{ name }`            | starts a hand without the dealer gate; the room's own checks (waiting, two players, short stacks) still apply |
 | `adminCloseTable`| `{ name }`            | removes an empty table — its timers die with it, and the sessions bound to it are dropped; a table holding players refuses `not-empty`, and the home table refuses `home`, seated or not |
 | `adminDeleteTable`| `{ name }`           | removes the table seated or not: the sweep drops the sessions and steps every bound window back to the lobby (`table-gone`); the home table refuses `home` |
 | `adminBroadcast`| `{ text }`             | announces a line into every table's log ("The admin announces: …"), to seated and spectating sockets alike |
 | `adminSessions` | `{}`                   | `{ ok, sessions }` — the session registry: `{ id, name, type, table, connected, graceLeftMs }`, the held column counting a disconnected seat's grace down |
 | `adminLedger`  | `{}`                   | `{ ok, ledger }` — the ledger file's history of admin chip changes, newest first: `{ at, playerId, table, name, from, to }`, `from` null when the change had no start worth carrying and `table` the table the player held their seat at. The page renders it as its own section |
+| `adminHistory` | `{ table?, limit? }`   | `{ ok, hands }` — the settled hands, newest first (limit defaults to 50; `table` filters, an unknown one answers `not-found`), trimmed for the wire: `{ at, table, round, seed, players (names), board, winners, rank, pots (amounts) }`. The deck, the stream state, and the event stream are the replay's fuel and never ride it |
+| `adminReplayHand`| `{ table, round }`   | the verify-replay: the recorded hand re-run on a fresh table off its record's fuel, answering `{ ok, match, board, winners, pots }` — `match` whether board, hands, winners, and pots reproduce the way the record settled. `table` and `round` both required (`bad-payload`); a missing table or a hand that never settled answers `not-found` |
 | `adminResetAll`| `{}`                   | `{ ok, chips, players }` — resets every seated player's stack to the default buy-in (1000), logged and synced, the walk riding the ledger one entry per reset stack. The tables, the sessions, and any hand in flight live on |
 
 The override is the new settled truth: it rides the ledger (the time, the
@@ -270,7 +276,12 @@ join, rejoin, and move is a fresh buy-in. The ledger file is a
 `{ ledger: […] }` JSON document: every admin chip change, newest kept to the
 500; the older shapes (the `{ stacks, ledger }` documents, the flat
 `{ id: chips }` v1 maps) still read, carrying no ledger until the next note
-rewrites them. A short stack
+rewrites them. The settled hands ride a second file of the same shape:
+`history.json`, a `{ history: […] }` document, one entry per settled hand,
+newest kept to the 500, the file landing whole by rename as each hand
+settles: the room's seed, the mulberry32 stream state and the deck at the
+hand's start, the roster, the engine-affecting event stream, and the settled
+result — the fuel `adminReplayHand` re-runs a hand from. A short stack
 sits out at the next hand start, as always — the seat stays, flagged `away`,
 until the stack covers the big blind again and the player toggles back in. The
 server pushes the roster, the table registry, and the ledger
@@ -292,9 +303,13 @@ the sessions, and any hand in flight carry on.
 `bigBlind` 25. Blinds can also be set per table:
 `lobby.getOrCreate(name, { smallBlind, bigBlind })` — and so can a schedule
 and its trigger: `lobby.getOrCreate(name, { levels, escalation })`, or
-`lobby.createTable(name, { smallBlind, bigBlind, levels, escalation, password })`,
+`lobby.createTable(name, { smallBlind, bigBlind, levels, escalation, password, seed })`,
 the admin's validated path (the page's create line speaks `adminCreateTable`
-in the same terms); a `password` locks the table's join gate.
+in the same terms); a `password` locks the table's join gate. Every room is
+born seeded — the create line's `seed` (a whole uint32) when one arrives,
+else a random one: the seed rides the admin's table view alone (the public
+`tables` wire never carries it), and the hand records key off it, the
+mulberry32 state at each hand's start replaying the deal exactly.
 `adminDeleteTable`/`lobby.deleteTable(name)` removes a
 table seated or not — the home table (`HOME_TABLE`, born with the lobby)
 refuses, `closeTable` and `deleteTable` alike, with `home`.

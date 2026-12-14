@@ -29,16 +29,20 @@ DEBUG=1 npm start   # engine + socket tracing on stdout
 ```
 poker.js            game state machine: Table/Player, streets, payouts
 engine/             pure, zero I/O, zero deps: deck, evaluator, pots, betting, rng
-server/             server.js (bootstrap), lobby.js (rooms, timers, snapshots),
-                    connection.js (sessions, reconnect grace), handlers.js
-                    (protocol v1), ledger.js (admin chip history — the only
-                    persisted file), admin.js (password gate, roster, overrides)
+server/             server.js (bootstrap), lobby.js (rooms, timers, snapshots,
+                    hand recording), connection.js (sessions, reconnect
+                    grace), handlers.js (protocol v1), ledger.js (admin chip
+                    history — one of the two persisted files), history.js
+                    (settled hands — the other), replay.js (a recorded hand
+                    re-run on a fresh table), admin.js (password gate, roster,
+                    overrides)
 client/             main.js, state.js, render.js (signature-keyed DOM, no
                     logic), actions.js (intents → emit, offline queue), admin.js
 css/ base.css (tokens, linked first), client.css, admin.css
 html/               index.html, admin.html
-test/               engine units, sims, lobby/ledger units, protocol +
-                    persistence suites over real sockets, jsdom client/admin
+test/               engine units, sims, lobby/ledger/history/replay units,
+                    protocol + persistence suites over real sockets, jsdom
+                    client/admin
 ```
 
 Design rules: the engine owns all state (clients render snapshots, emit
@@ -47,8 +51,9 @@ per table after every transition (hole cards to their owner only); chip
 conservation — Σ chips + Σ wagers + Σ pot is constant through a hand,
 asserted after every action in the sims. Stacks live in the run, not in a
 file: every join, rejoin, and move re-buys at the default (1000). Identity
-(playerId, name) lives in the browser's `localStorage`; the ledger
-(`ledger.json`, gitignored) records admin chip changes only.
+(playerId, name) lives in the browser's `localStorage`; two gitignored files
+persist — the ledger (`ledger.json`, admin chip changes) and the settled
+hands' history (`history.json`, one replayable record per hand).
 
 ## Conventions
 
@@ -164,10 +169,15 @@ These cost debugging time; don't "simplify" them away.
 
 ## Backlog (open)
 
-- **Replays / hand history**: the seeded RNG (`engine/rng.js`, mulberry32)
-  is the deterministic foundation, but nothing server-side uses it yet —
-  rooms always deal from the crypto default. `Table { seed }` + a per-room
-  seed would unlock recording and replaying a hand.
+- **Replays / hand history — the rest of it**: the foundation shipped —
+  every room born seeded (`Table.seed`, the admin's `seed` at the create
+  line riding `adminTables` alone), each settled hand recorded to
+  `history.json` (the HistoryStore beside the ledger: capped newest-500,
+  atomic rename), and `replayHand` re-running a record on a fresh table,
+  reachable over the wire via `adminHistory` and `adminReplayHand`. What
+  remains open is the page's side: a history section on `/admin` listing
+  the settled hands, and a step-through viewer that plays a record's event
+  stream street by street.
 - **Ban list**: a persisted list of banned players checked in the `join`
   handler and managed from `/admin`. The key needs deciding — playerId
   survives a rename, names are what the engine's eviction paths use, and a
