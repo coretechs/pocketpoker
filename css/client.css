@@ -922,7 +922,8 @@ p {
 
 /* the two feeds side by side: the chat on the left, the game log on the
    right, each in its own scrolling window sharing the same band. The
-   phone query stacks them — the chat above the game log. */
+   phone query reorders them — the game log leads the footer, above the
+   chat's input row, the chat window riding beneath it. */
 #feeds {
   display: flex;
   gap: 0.5rem;
@@ -1281,16 +1282,41 @@ p {
     background: var(--accent);
   }
 
-  /* the feeds stack: the chat above, the game log below — the input rides
-     its own full-width row above both, the status line having moved up to
-     the felt above the board. The stack's shock absorbers, scrolling inside
-     themselves and growing with the viewport, so the fold lands in a feed,
-     never above it. The budget is the compressed stack's own (the probe
-     measured the old single feed's chat row bottom at ≈548 on a
-     320×568): below it the windows sit at their floor, above it each
-     climbs back toward its 25vh — the two windows matching. */
-  #feeds {
+  /* the feeds reorder: the game log leads the footer — above the chat's
+     input row — with the chat window right beneath it. The footer becomes
+     the stacking column and the feeds dissolve (display: contents — the
+     trick the action area wears on the phone), their windows joining the
+     top row and the links as the footer's own flex items, reordered: log,
+     input, chat, links. The status line stays up on the felt above the
+     board. The windows' shock absorbers, scrolling inside themselves and
+     growing with the viewport, so the fold lands in a feed, never above
+     it. The budget is the compressed stack's own (the probe measured the
+     old single feed's chat row bottom at ≈548 on a 320×568): below it the
+     windows sit at their floor, above it each climbs back toward its 25vh
+     — the two windows matching. */
+  #footer {
+    display: flex;
     flex-direction: column;
+  }
+
+  #feeds {
+    display: contents;
+  }
+
+  #messages {
+    order: 1;
+  }
+
+  #topRow {
+    order: 2;
+  }
+
+  #chatLog {
+    order: 3;
+  }
+
+  #links {
+    order: 4;
   }
 
   /* the stacked windows keep their declared heights: the base's flex: 1
