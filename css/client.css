@@ -822,27 +822,16 @@ p {
 
 /* the hand's winner, from the result until the round resets: a psychedelic
    hue cycle — the Winner pill's ground spins the whole wheel under a
-   hue-rotate, while the box's edge steps the same wheel in six stops, both
-   on one 3s linear clock so they pulse as one. The name stays white, just
-   bolded; the greens below stand as the still fallback. */
+   hue-rotate; the box's edge stays a still green. The name stays white,
+   just bolded. */
 @keyframes winnerHue {
   from { filter: hue-rotate(0turn); }
   to { filter: hue-rotate(1turn); }
 }
 
-@keyframes winnerEdge {
-  0%, 100% { border-color: #ff2b4b; box-shadow: 0 0 0 1px #ff2b4b, var(--card-shadow); }
-  17%      { border-color: #ffc42b; box-shadow: 0 0 0 1px #ffc42b, var(--card-shadow); }
-  33%      { border-color: #7cff2b; box-shadow: 0 0 0 1px #7cff2b, var(--card-shadow); }
-  50%      { border-color: #2be2ff; box-shadow: 0 0 0 1px #2be2ff, var(--card-shadow); }
-  67%      { border-color: #7c2bff; box-shadow: 0 0 0 1px #7c2bff, var(--card-shadow); }
-  83%      { border-color: #ff2bc4; box-shadow: 0 0 0 1px #ff2bc4, var(--card-shadow); }
-}
-
 .seat.winner {
   border-color: var(--chip-green);
   box-shadow: 0 0 0 1px var(--chip-green), var(--card-shadow);
-  animation: winnerEdge 3s linear infinite;
 }
 
 .seat.winner .seatName {
@@ -1556,7 +1545,7 @@ p {
 
 /* the cards' fade-in and the peek's flip are decoration: honour the
    system's reduced-motion set — and so is the winner's hue cycle, the
-   badge and the box's edge standing still on their declared greens */
+   badge standing still on its declared green */
 @media (prefers-reduced-motion: reduce) {
   .fade-in-image {
     animation: none;
@@ -1566,7 +1555,7 @@ p {
     animation: none;
   }
 
-  .seat.winner, .winnerFlag {
+  .winnerFlag {
     animation: none;
   }
 }

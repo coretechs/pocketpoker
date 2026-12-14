@@ -1,9 +1,19 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the flat aces — 2026-12-13.)
+the winner's cycle narrows to the medal — 2026-12-13.)
 
 ## Where things stand
+
+- **The winner's cycle narrows to the medal (2026-12-13)**: the seat box
+  stops stepping the colour wheel — the `winnerEdge` keyframes come off
+  with their animation line, and the winner's box edge is a still chip
+  green (border and 1px ring) again. The hue cycle rides the Winner pill
+  alone: `winnerHue` still spins the pill's ground under the 3s clock, and
+  the reduced-motion query now stills just the badge. The box keeps its
+  `winner` class and its greens, so the seats test's pins (the class on at
+  the result, cleared with the round, a split lighting both winners) ride
+  unchanged. 226 tests, lint clean.
 
 - **The aces go flat like the rest of the deck (2026-12-13)**: the three
   gradient aces join the solid-colour rest. The upstream notpeter faces
