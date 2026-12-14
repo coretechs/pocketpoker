@@ -631,9 +631,11 @@ function updateSeat (refs, s, p, idx) {
 	let wins = !!(s.result && s.result.round === s.round && Array.isArray(s.result.winners) && s.result.winners.includes(p.name));
 	refs.winner.hidden = !wins;
 
+	// the dealer's only mark is the D disc above (it keys off s.button on
+	// its own): the box itself carries no dealer class, the button never
+	// restyling the seat
 	let cls = "seat";
 	if(p.id === STATE.playerId) cls += " you";
-	if(idx === s.button) cls += " dealer";
 	if(p.folded) cls += " folded";
 	if(p.allIn) cls += " allin";
 	if(p.away) cls += " away";

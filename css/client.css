@@ -809,11 +809,7 @@ p {
   box-shadow: 0 0 0 1px white, var(--card-shadow);
 }
 
-/* your own seat holding the button: the one thing the dealer adds over the
-   plain .seat.you — a dim gray face under the same white edge */
-.seat.you.dealer {
-  background-color: dimgray;
-}
+
 
 .seat.folded {
   opacity: 0.45;
