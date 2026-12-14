@@ -1,8 +1,9 @@
 // server/server.js — express + socket.io bootstrap.
 //
 // Static serving lives here; game state lives in lobby.js (rooms over the
-// engine), the admin's chip ledger in ledger.js, the settled hands' history
-// in history.js, the players' bank in bank.js,
+// engine, the default tables seeded from the committed tables.json), the
+// admin's chip ledger in ledger.js, the settled hands' history in history.js,
+// the players' bank in bank.js,
 // socket ↔ player binding in connection.js, the protocol v1 handlers in
 // handlers.js, and the /admin back office in admin.js. Run directly to serve,
 // or `start()` from tests.
@@ -50,7 +51,7 @@ function buildApp () {
 	return app;
 }
 
-function start ({ port = process.env.PORT || 8442, options = {}, ledgerPath = path.join(ROOT, "ledger.json"), historyPath = path.join(ROOT, "history.json"), bankPath = path.join(ROOT, "bank.json"), adminPassword, adminThrottle } = {}) {
+function start ({ port = process.env.PORT || 8442, options = {}, tablesPath = path.join(ROOT, "tables.json"), ledgerPath = path.join(ROOT, "ledger.json"), historyPath = path.join(ROOT, "history.json"), bankPath = path.join(ROOT, "bank.json"), adminPassword, adminThrottle } = {}) {
 	let app = buildApp(),
 		server = http.createServer(app),
 		io = socketio(server, { cors: { origin: "*" } }),
@@ -58,7 +59,7 @@ function start ({ port = process.env.PORT || 8442, options = {}, ledgerPath = pa
 		ledger = new LedgerStore(ledgerPath),
 		history = new HistoryStore(historyPath),
 		bank = new BankStore(bankPath),
-		lobby = new Lobby({ io: io, sessions: sessions, ledger: ledger, history: history, bank: bank, options: Object.assign({}, DEFAULTS, options) });
+		lobby = new Lobby({ io: io, sessions: sessions, ledger: ledger, history: history, bank: bank, tablesPath: tablesPath, options: Object.assign({}, DEFAULTS, options) });
 
 	let adminPw = adminPassword || process.env.ADMIN_PASSWORD;
 	if(!adminPw) console.warn('[admin] ADMIN_PASSWORD is not set — the default "' + DEFAULT_PASSWORD + '" is in effect; set it for anything beyond localhost');

@@ -32,13 +32,14 @@ const ledgerDir = fs.mkdtempSync(path.join(os.tmpdir(), "pokerpoker-protocol-"))
 let bootCount = 0;
 test.after(() => fs.rmSync(ledgerDir, { recursive: true, force: true }));
 
-async function boot (options, ledgerPath, adminPassword, adminThrottle, historyPath) {
+async function boot (options, ledgerPath, adminPassword, adminThrottle, historyPath, tablesPath) {
 	let n = ++bootCount;
 	return start({
 		port: 0,
 		ledgerPath: ledgerPath || path.join(ledgerDir, "ledger-" + n + ".json"),
 		historyPath: historyPath || path.join(ledgerDir, "history-" + n + ".json"),
 		bankPath: path.join(ledgerDir, "bank-" + n + ".json"),
+		tablesPath: tablesPath,
 		adminPassword: adminPassword,
 		adminThrottle: adminThrottle,
 		options: Object.assign({ turnMs: 2000, startMs: 60, resultMs: 120, graceMs: 30000 }, options)
@@ -635,12 +636,29 @@ test("join: an unknown table name falls back to the home table", async t => {
 	assert.equal(s.players.find(p => p.id === p0.id).name, "Player0", "the seat is the joiner's");
 	assert.equal(srv.sessions.get(p0.id).tableName, "House Table", "the session binds to the home table");
 
-	// no zombie room: the registry is the home table alone
+	// no zombie room: the registry is the seeded tables alone
 	ack = await p0.emit("listTables", {});
-	assert.deepEqual(ack.tables.map(x => x.name), [ "House Table" ]);
+	assert.deepEqual(ack.tables.map(x => x.name), [ "House Table", "5-Minute Blind Rise", "10-Round Blind Rise" ]);
 
 	// the landing is an ordinary join: logged, seated, and playing on offer
 	assert.ok(p0.events.some(e => /Player0 joins and takes a seat/.test(e.text)), "the join is logged");
+});
+
+test("join: a lobby that seeded no tables refuses the seat", async t => {
+	// a tables.json that never was: nothing seeds, there is no home to fall
+	// back to, and the join refuses rather than stranding a session
+	let srv = await boot({ startMs: 60000 }, undefined, undefined, undefined, undefined, path.join(ledgerDir, "tables-none.json"));
+	let p0 = await makePlayer(srv, "Player0");
+	t.after(() => shutdown(srv, [ p0 ]));
+
+	let browse = await p0.emit("listTables", {});
+	assert.equal(browse.ok, true);
+	assert.deepEqual(browse.tables, [], "the registry is empty");
+
+	let ack = await p0.join();
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "no-table");
+	assert.equal(srv.sessions.get(p0.id), undefined, "no bound-without-a-seat session is stranded");
 });
 
 test("join: a seating failure after the bind cleans the session up", async t => {
@@ -1111,30 +1129,36 @@ test("lobby: listTables answers the registry, broadcasts track join and leave", 
 		p1 = await makePlayer(srv, "Player1");
 	t.after(() => shutdown(srv, [p0, p1]));
 
-	// the registry is never empty: the home table is on offer from the
-	// server's first moment, born with the lobby
+	// the registry carries the seeded defaults: the home table on offer from
+	// the server's first moment, the tables.json seed and all
 	let ack = await p0.emit("listTables", {});
 	assert.equal(ack.ok, true);
-	assert.deepEqual(ack.tables, [ { name: "House Table", players: 0, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true } ]);
+	assert.deepEqual(ack.tables.map(x => x.name), [ "House Table", "5-Minute Blind Rise", "10-Round Blind Rise" ]);
+	assert.deepEqual(ack.tables[0], { name: "House Table", players: 0, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true });
 
 	// joinLobby answers the same way
 	ack = await p1.emit("joinLobby", {});
 	assert.equal(ack.ok, true);
-	assert.deepEqual(ack.tables.map(x => x.name), [ "House Table" ]);
+	assert.deepEqual(ack.tables.map(x => x.name), [ "House Table", "5-Minute Blind Rise", "10-Round Blind Rise" ]);
 
 	// p0 joins the home table: the seat count moves for everyone watching
 	ack = await p0.join();
 	assert.equal(ack.ok, true);
 	await p0.seated();
 
-	let list = await p1.tablesUntil(l => l.length === 1 && l[0].players === 1, "the seat fills");
-	assert.equal(list[0].name, "House Table");
+	let list = await p1.tablesUntil(l => {
+		let house = l.find(x => x.name === "House Table");
+		return house && house.players === 1;
+	}, "the seat fills");
 
 	// p1 joins the same table: the seat count moves for the watchers
 	ack = await p1.join();
 	assert.equal(ack.ok, true);
 	await p1.seated();
-	list = await p0.tablesUntil(l => l.length === 1 && l[0].players === 2, "the seat fills");
+	list = await p0.tablesUntil(l => {
+		let house = l.find(x => x.name === "House Table");
+		return house && house.players === 2;
+	}, "the seat fills");
 
 	// a new named table: born from the lobby's create line — a join never
 	// opens one — and joining it puts it on offer
@@ -1147,9 +1171,12 @@ test("lobby: listTables answers the registry, broadcasts track join and leave", 
 
 	// the create's own broadcast lands before the join's: wait for the seat,
 	// not just the row
-	list = await p0.tablesUntil(l => l.length === 2 && l.find(x => x.name === "High Table").players === 1, "the new table shows up seated");
+	list = await p0.tablesUntil(l => {
+		let high = l.find(x => x.name === "High Table");
+		return high && high.players === 1;
+	}, "the new table shows up seated");
 	let names = list.map(x => x.name).sort();
-	assert.deepEqual(names, [ "High Table", "House Table" ]);
+	assert.deepEqual(names, [ "10-Round Blind Rise", "5-Minute Blind Rise", "High Table", "House Table" ]);
 	assert.deepEqual(list.find(x => x.name === "High Table"),
 		{ name: "High Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: false });
 	assert.equal(list.find(x => x.name === "House Table").home, true);
@@ -1157,7 +1184,7 @@ test("lobby: listTables answers the registry, broadcasts track join and leave", 
 	// the list on demand matches the broadcast
 	ack = await p2.emit("listTables", {});
 	assert.equal(ack.ok, true);
-	assert.deepEqual(ack.tables.map(x => x.name).sort(), [ "High Table", "House Table" ]);
+	assert.deepEqual(ack.tables.map(x => x.name).sort(), [ "10-Round Blind Rise", "5-Minute Blind Rise", "High Table", "House Table" ]);
 
 	// p2 leaves: the emptied table stays on offer at zero seats — a room
 	// outlives its players — while the home table keeps its two
@@ -1167,7 +1194,7 @@ test("lobby: listTables answers the registry, broadcasts track join and leave", 
 		let high = l.find(x => x.name === "High Table");
 		return high && high.players === 0;
 	}, "the emptied table stays");
-	assert.equal(list.length, 2);
+	assert.equal(list.length, 4, "the seeded tables and the emptied one");
 	assert.equal(list.find(x => x.name === "High Table").players, 0);
 	assert.equal(list.find(x => x.name === "House Table").players, 2, "the other table kept its players");
 });

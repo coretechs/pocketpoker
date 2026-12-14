@@ -19,8 +19,10 @@ password isn't wrong, it's another account. The pair is stored in the browser
 and asked once; every visit after opens straight through, to the lobby or
 onto the seat a stored table resumes, and the gate rises only while the pair
 is incomplete. Behind the gate, a lobby lists every open table with its players and
-blinds — the default "House Table" is among them from the server's first
-moment, and no removal path takes it down — beside a column of the players
+blinds — the default tables seed from the committed `tables.json` (the
+static "House Table" home, a "5-Minute Blind Rise", and a "10-Round Blind
+Rise"), are on offer from the server's first moment, and no removal path
+takes the home one down — beside a column of the players
 connected right now, by the table each holds, and the player's bank figure
 above them ("Your bank: N chips").
 An escalating table's row cues
@@ -92,7 +94,7 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   └── rng.js             RNG sources: crypto default, seeded mulberry32
 ├── server/
 │   ├── server.js          express + socket.io bootstrap, static serving
-│   ├── lobby.js           table registry, room lifecycle, timers, snapshots
+│   ├── lobby.js           table registry (seeded from tables.json), room lifecycle, timers, snapshots
 │   ├── connection.js      socket ↔ player sessions, reconnect, grace period
 │   ├── ledger.js          the admin's chip ledger (JSON, one entry per admin chip change)
 │   ├── history.js         the settled hand history (JSON, one entry per settled hand)
@@ -127,6 +129,7 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   ├── client.css         the game page, sectioned by what it draws
 │   └── admin.css          the back office
 ├── html/                  index.html (the page) + admin.html (back office)
+├── tables.json            the default tables' seed config (committed — the lobby seeds itself from it)
 └── images/                card faces and backs, the favicon — served as-is
 ```
 
@@ -153,15 +156,19 @@ Design rules:
 
 ## Game rules
 
-- Texas Hold'em, 2–9 players per named table (default "House Table"): the
+- Texas Hold'em, 2–9 players per named table: the
   seat ring holds nine, and a full table refuses fresh joiners with
   `table-full` (a seated player resuming their seat, and spectators, always
   get through). **A table outlives its players**: the last one leaving or
   standing leaves the room in place for the next joiner, and only the admin's
-  close and delete take a room down. The default table is the **home table**:
-  born with the lobby, and the one the admin's close and delete refuse with
-  `home` — the registry is never empty. Tables are born only from the
-  admin's create line and the lobby's own birth of the home table: a join
+  close and delete take a room down. The **default tables seed from the
+  committed `tables.json`** — no table is hard coded: the static "House
+  Table", plus a "5-Minute Blind Rise" and a "10-Round Blind Rise" climbing
+  the eight-pair schedule 10/25 → 100/200 every 5 minutes / every 10 hands.
+  The entry the file flags `home` (with none flagged, the first entry) is the
+  **home table**: the join's fallback, and the one the admin's close and
+  delete refuse with `home`. Tables are born only from the admin's create
+  line and the file's seed: a join
   naming a table the registry does not know (a page reloaded onto a table
   since deleted, its stored name stale) falls back to the home table instead.
 - Blinds 10/25 by default; each table takes its blinds from the lobby
@@ -224,7 +231,7 @@ the socket.io ack.
 |-----------|----------------------------------|-------|
 | `joinLobby` | `{}`                           | asks for the table registry; aliased by `listTables` |
 | `listTables` | `{ name?, accountPassword? }` | same registry request: `{ ok, tables, players, bank, id }` — the connected players ride the ack beside the registry; the pair's derived `id` rides it too (null when the payload carries no pair), and `bank` the asker's balance in chips derives from the same pair (the read's lazy grant mints a first-time player's entry; a bankless server or an unnamed browse answers `null`) |
-| `join`    | `{ name, accountPassword, tableName?, spectator?, password? }` | seats (or resumes) the player; the pair *is* the account — the id is the sha256 hex of the NUL-separated name and password, derived server-side on every join and stored nowhere, so a wrong password isn't wrong, it's another account (the per-table `name-taken` guard still refuses the second one wherever the name sits); `spectator: true` joins as a watcher with no seat; default table "House Table"; an unknown table name falls back to the home table — a join never opens one; a locked table asks a fresh joiner for its `password` — a session already bound to the table resumes without it. The ack carries `id` — the pair's derived id — and `bank`: the balance after the join's movements (the fresh seat's buy-in debited, a spectator's grant granted) |
+| `join`    | `{ name, accountPassword, tableName?, spectator?, password? }` | seats (or resumes) the player; the pair *is* the account — the id is the sha256 hex of the NUL-separated name and password, derived server-side on every join and stored nowhere, so a wrong password isn't wrong, it's another account (the per-table `name-taken` guard still refuses the second one wherever the name sits); `spectator: true` joins as a watcher with no seat; the default table is the home table (the `tables.json` seed's flagged entry); an unknown table name falls back to the home table — a join never opens one; a lobby that seeded no tables answers `no-table`; a locked table asks a fresh joiner for its `password` — a session already bound to the table resumes without it. The ack carries `id` — the pair's derived id — and `bank`: the balance after the join's movements (the fresh seat's buy-in debited, a spectator's grant granted) |
 | `leave`   | `{}`                             | stands the player and records their cash-out stack — the stack rides the bank's balance; mid-hand wagers become dead money. The ack carries `bank`: the balance after the cash-out |
 | `start`   | `{}`                             | dealer-only; starts the hand now |
 | `action`  | `{ type, to? }`                  | `type`: fold/check/call/raise/allin; `to`: raise target (total wager) |
@@ -270,6 +277,7 @@ at (rounds tables), `next: null` once the schedule's last level holds.
 | `not-found` | admin `setChips`/`sitOut`/`endSession`/`kick`/`startTable`/`closeTable`/`deleteTable`/`history`/`replayHand`: no such player, table, or recorded hand |
 | `not-empty` | admin `closeTable`: the table still holds players |
 | `home` | admin `closeTable`/`deleteTable`: the home table — permanent, it refuses both, seated or not (the refusal answers after `not-found`, and ahead of `closeTable`'s `not-empty` count: the most specific answer wins) |
+| `no-table` | `join`: the lobby holds no table to seat at — `tables.json` seeded none, and there is no home to fall back to |
 
 ### Admin back office
 
@@ -352,5 +360,23 @@ else a random one: the seed rides the admin's table view alone (the public
 `tables` wire never carries it), and the hand records key off it, the
 mulberry32 state at each hand's start replaying the deal exactly.
 `adminDeleteTable`/`lobby.deleteTable(name)` removes a
-table seated or not — the home table (`HOME_TABLE`, born with the lobby)
-refuses, `closeTable` and `deleteTable` alike, with `home`.
+table seated or not — the home table (the `tables.json` entry flagged
+`home`, `lobby.homeName`) refuses, `closeTable` and `deleteTable` alike,
+with `home`.
+
+The default tables are config, not code: `tables.json` at the repo's root
+(committed; `start({ tablesPath })` names the file) carries a
+`{ tables: [ … ] }` document, each entry a name plus the create line's own
+config — `smallBlind`/`bigBlind`, `levels`, `escalation`, `password`,
+`seed` — and an optional `home` flag. The lobby seeds itself from the file
+at boot: the flagged entry (with none flagged, the first entry) is the home
+table — the join's fallback and the registry's `home` row. Junk entries,
+duplicates, and an unreadable file are the log's word — the lobby seeds with
+what reads, and a file that seeds nothing leaves the lobby empty (a join
+then answers `no-table`). The seed ships three tables: the static "House
+Table" home, and the "5-Minute Blind Rise" and "10-Round Blind Rise" risers,
+both the eight-pair schedule 10/25, 15/30, 20/40, 30/60, 40/80, 50/100,
+75/150, 100/200 — one on a minutes trigger every 5, one on a rounds trigger
+every 10. The file is the boot's seed, not a journal: admin-created and
+admin-deleted tables live within the run, and the file's tables return on
+the next boot.

@@ -15,7 +15,7 @@
 // snapshots and log lines but hold no seat and act in nothing.
 
 const crypto = require("node:crypto"),
-	{ HOME_TABLE, MAX_PLAYERS } = require("./lobby.js"),
+	{ MAX_PLAYERS } = require("./lobby.js"),
 	{ samePassword } = require("./admin.js");
 
 const ACTIONS = [ "fold", "check", "call", "raise", "allin" ];
@@ -90,7 +90,7 @@ function wire (io, lobby, sessions, options, version) {
 		socket.on("join", (payload, ack) => {
 			let name = payload && str(payload.name, 24),
 				password = wirePassword(payload),
-				tableName = (payload && str(payload.tableName, 32)) || HOME_TABLE,
+				tableName = (payload && str(payload.tableName, 32)) || lobby.homeName,
 				spectator = !!(payload && payload.spectator),
 				tablePassword = payload && str(payload.password, 64);
 
@@ -106,12 +106,16 @@ function wire (io, lobby, sessions, options, version) {
 
 			let existing = sessions.get(playerId),
 				// the table must already exist: rooms are born from the admin's
-				// create line and the lobby's birth of the home table, never from
-				// a join. A name the registry does not know — a page reloaded onto
-				// a table since deleted, its stored name stale — falls back to the
-				// permanent home table, and the snapshot carries the corrected name
-				// to the window from there.
-				room = lobby.get(tableName) || lobby.get(HOME_TABLE);
+				// create line and the lobby's seeding from tables.json, never
+				// from a join. A name the registry does not know — a page
+				// reloaded onto a table since deleted, its stored name stale —
+				// falls back to the home table, and the snapshot carries the
+				// corrected name to the window from there.
+				room = lobby.get(tableName) || lobby.get(lobby.homeName);
+			// a lobby that seeded no tables (an empty or unreadable
+			// tables.json) has no home to fall back to — the join refuses
+			// rather than stranding a bound-without-a-seat session
+			if(!room) return fail(socket, ack, "no-table", "the lobby holds no table to seat at");
 			tableName = room.name;
 
 			// the locked table's gate: a fresh joiner — seated or watching —

@@ -9,7 +9,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { Lobby, DEFAULTS, HOME_TABLE } = require("../server/lobby.js");
+const { Lobby, DEFAULTS } = require("../server/lobby.js");
 const { Sessions } = require("../server/connection.js");
 const { BankStore, GRANT } = require("../server/bank.js");
 
@@ -30,30 +30,102 @@ function seat (lobby, room, id, name) {
 	return p;
 }
 
-test("lobby: the home table is born with the lobby", () => {
+test("lobby: the default tables seed the lobby from tables.json", () => {
 	let lobby = fakeLobby();
-	let home = lobby.get(HOME_TABLE);
-	assert.ok(home, "the registry holds the home table from the first moment");
-	assert.equal(home.name, HOME_TABLE);
+	assert.equal(lobby.homeName, "House Table", "the file's home flag picks the home table");
+	assert.deepEqual(lobby.list().map(t => t.name), [ "House Table", "5-Minute Blind Rise", "10-Round Blind Rise" ]);
+
+	// the home table carries no config of its own: the lobby's defaults
+	// shape its blinds, and it holds no schedule
+	let home = lobby.get(lobby.homeName);
 	assert.equal(home.table.sb, 10);
 	assert.equal(home.table.bb, 25);
-	assert.equal(lobby.list().length, 1, "the registry is never empty");
+	assert.equal(home.escalationView(), null);
 
-	// the lobby's own options shape it like any other room
+	// the risers: the eight-pair schedule, one per trigger — each opening
+	// at the schedule's first pair whatever the lobby's blinds
+	let schedule = [ [10, 25], [15, 30], [20, 40], [30, 60], [40, 80], [50, 100], [75, 150], [100, 200] ];
+	let five = lobby.get("5-Minute Blind Rise"),
+		ten = lobby.get("10-Round Blind Rise");
+	assert.deepEqual(five.table.levels, schedule);
+	assert.deepEqual(five.escalationView(), {
+		unit: "minutes", every: 5, levels: schedule, level: 0,
+		next: { sb: 15, bb: 30, at: five.createdAt + 5 * 60000, hand: null }
+	});
+	assert.deepEqual(ten.escalationView(), {
+		unit: "rounds", every: 10, levels: schedule, level: 0,
+		next: { sb: 15, bb: 30, at: null, hand: 11 }
+	});
+
+	let rows = lobby.list();
+	assert.equal(rows.find(t => t.name === "House Table").home, true);
+	assert.equal(rows.find(t => t.name === "5-Minute Blind Rise").home, false);
+
+	// the lobby's own options shape the tables that carry no blinds of
+	// their own; the schedule's tables open at their first pair whatever
 	let high = fakeLobby({ smallBlind: 25, bigBlind: 50 });
-	assert.equal(high.get(HOME_TABLE).table.sb, 25);
-	assert.equal(high.get(HOME_TABLE).table.bb, 50);
+	assert.equal(high.get("House Table").table.sb, 25);
+	assert.equal(high.get("House Table").table.bb, 50);
+	assert.equal(high.get("5-Minute Blind Rise").table.sb, 10, "the schedule's first pair opens the riser");
 
-	// a second birth is refused: the name is taken from the start
-	assert.equal(lobby.createTable(HOME_TABLE, {}).code, "exists");
+	// a second birth is refused: a seeded name is taken from the start
+	assert.equal(lobby.createTable(lobby.homeName, {}).code, "exists");
+});
+
+test("lobby: the tables.json edges — junk skipped, home flagged, missing or corrupt", t => {
+	let dir = fs.mkdtempSync(path.join(os.tmpdir(), "pokerpoker-tables-"));
+	t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+	let file = name => path.join(dir, name),
+		io = fakeIo(),
+		options = Object.assign({}, DEFAULTS);
+
+	fs.writeFileSync(file("good.json"), JSON.stringify({
+		tables: [
+			{ name: "Second", levels: "5/10, 10/20", escalation: { unit: "rounds", every: 3 } },
+			{ name: "Flagged", home: true, smallBlind: 25, bigBlind: 50 },
+			{ name: "", home: true },                                           // no name — junk
+			{ name: "Bad Levels", levels: "nope" },                             // junk config
+			{ name: "No Schedule", escalation: { unit: "rounds", every: 2 } }, // a trigger with nothing to climb
+			"junk"                                                              // not an entry
+		]
+	}));
+
+	let lobby = new Lobby({ io: io, sessions: new Sessions(), options: options, tablesPath: file("good.json") });
+	assert.deepEqual(lobby.list().map(t => t.name), [ "Second", "Flagged" ], "the junk entries skip and the readable ones seed");
+	assert.equal(lobby.homeName, "Flagged", "the home flag picks the home table");
+	assert.equal(lobby.get("Flagged").table.sb, 25);
+	assert.equal(lobby.get("Second").table.sb, 5, "the schedule's first pair opens the table");
+
+	// a duplicate name: the first listing stands, and with no entry flagged
+	// home the first table is home
+	fs.writeFileSync(file("dup.json"), JSON.stringify({
+		tables: [ { name: "Once", smallBlind: 10, bigBlind: 20 }, { name: "Once", smallBlind: 30, bigBlind: 60 } ]
+	}));
+	let dup = new Lobby({ io: io, sessions: new Sessions(), options: options, tablesPath: file("dup.json") });
+	assert.equal(dup.get("Once").table.sb, 10, "the first listing stands");
+	assert.equal(dup.homeName, "Once", "with none flagged, the first table is home");
+
+	// a missing file seeds nothing, and tablesPath null opts out entirely —
+	// the repo's file and all
+	let empty = new Lobby({ io: io, sessions: new Sessions(), options: options, tablesPath: file("nope.json") });
+	assert.equal(empty.list().length, 0, "a missing file seeds no tables");
+	assert.equal(empty.homeName, null);
+	let opted = new Lobby({ io: io, sessions: new Sessions(), options: options, tablesPath: null });
+	assert.equal(opted.list().length, 0, "tablesPath null seeds nothing");
+
+	// a corrupted file: the log's word, and no tables
+	fs.writeFileSync(file("broken.json"), "{ broken json !!!");
+	let broken = new Lobby({ io: io, sessions: new Sessions(), options: options, tablesPath: file("broken.json") });
+	assert.equal(broken.list().length, 0);
+	assert.equal(broken.homeName, null);
 });
 
 test("lobby: rooms default to 10/25 blinds", () => {
 	let lobby = fakeLobby();
-	let room = lobby.getOrCreate(HOME_TABLE);
+	let room = lobby.getOrCreate(lobby.homeName);
 	assert.equal(room.table.sb, 10);
 	assert.equal(room.table.bb, 25);
-	assert.equal(lobby.getOrCreate(HOME_TABLE), room, "the registry hands back the same room");
+	assert.equal(lobby.getOrCreate(lobby.homeName), room, "the registry hands back the same room");
 
 	// even without the lobby defaults, the table falls back to 10/25
 	let bare = new Lobby({ io: fakeIo(), sessions: new Sessions(), options: {} });
@@ -302,11 +374,11 @@ test("lobby: deleteTable takes the table with its players seated", () => {
 
 	// the home table refuses, seated or not — and the refusal lands ahead of
 	// the sweep: the room, the seat, and the session stay
-	let home = lobby.get(HOME_TABLE);
+	let home = lobby.get(lobby.homeName);
 	seat(lobby, home, "h", "Hank");
 	let before = emitted.length;
-	assert.equal(lobby.deleteTable(HOME_TABLE).code, "home");
-	assert.equal(lobby.get(HOME_TABLE), home, "the home room stays");
+	assert.equal(lobby.deleteTable(lobby.homeName).code, "home");
+	assert.equal(lobby.get(lobby.homeName), home, "the home room stays");
 	assert.equal(home.table.players.length, 1, "the seated stay seated");
 	assert.equal(sessions.get("h").tableName, home.name, "the bound session stays bound");
 	assert.equal(emitted.length, before, "no sweep rides the refusal");
@@ -332,7 +404,7 @@ test("lobby: list() carries name, players, status, and blinds", () => {
 	high.joinPlayer("c", "Cy");
 
 	let list = lobby.list();
-	assert.equal(list.length, 2);
+	assert.equal(list.length, 4, "the three seeded defaults and the new table");
 
 	let houseRow = list.find(t => t.name === "House Table"),
 		highRow = list.find(t => t.name === "High Table");
@@ -345,13 +417,14 @@ test("lobby: broadcastTables pushes the registry to every socket", () => {
 	let io = { to: () => ({ emit: () => {} }), emit: (msg, data) => emitted.push([ msg, data ]) };
 	let lobby = new Lobby({ io: io, sessions: new Sessions(), options: Object.assign({}, DEFAULTS) });
 
-	let room = lobby.get(HOME_TABLE);
+	let room = lobby.get(lobby.homeName);
 	room.joinPlayer("a", "Ann");
 
 	lobby.broadcastTables();
 	assert.equal(emitted.length, 2, "the connected players ride the registry's push");
 	assert.equal(emitted[0][0], "tables");
-	assert.deepEqual(emitted[0][1], [ { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true } ]);
+	assert.deepEqual(emitted[0][1][0], { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true });
+	assert.deepEqual(emitted[0][1].slice(1).map(r => r.name), [ "5-Minute Blind Rise", "10-Round Blind Rise" ]);
 	assert.deepEqual(emitted[1], [ "players", [] ], "no session bound, nobody connected");
 
 	// emptying and removing a room reaches the watchers too: a non-home one
@@ -362,14 +435,15 @@ test("lobby: broadcastTables pushes the registry to every socket", () => {
 	lobby.remove(other);
 	lobby.remove(room);
 	assert.equal(emitted.length, 6);
-	assert.equal(lobby.get(HOME_TABLE), room, "the home room's removal is spared");
-	assert.deepEqual(emitted[4][1], [ { name: "House Table", players: 0, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true } ]);
+	assert.equal(lobby.get(lobby.homeName), room, "the home room's removal is spared");
+	assert.deepEqual(emitted[4][1][0], { name: "House Table", players: 0, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true });
+	assert.deepEqual(emitted[4][1].slice(1).map(r => r.name), [ "5-Minute Blind Rise", "10-Round Blind Rise" ]);
 	assert.deepEqual(emitted[5], [ "players", [] ]);
 });
 
 test("lobby: connectedPlayers lists the live sockets by their table", () => {
 	let lobby = fakeLobby();
-	let house = lobby.get(HOME_TABLE),
+	let house = lobby.get(lobby.homeName),
 		high = lobby.getOrCreate("High Table");
 
 	// a seated player at each table and the watch: the seat's name plain —
@@ -617,12 +691,12 @@ test("lobby: a busted rejoiner sits out instead of dealing a one-player hand", (
 	// and delete take a room down — so the rejoin resumes the same room at
 	// a fresh buy-in, the stacks living in the run and not in a file; there
 	// is no rebuild beat, the room was never gone
-	let room = lobby.get(HOME_TABLE);
+	let room = lobby.get(lobby.homeName);
 	room.joinPlayer("a", "Ann");
 	room.joinPlayer("b", "Bob");
 	room.standUp("a");
 	room.standUp("b");
-	assert.equal(lobby.get(HOME_TABLE), room, "the emptied room stays");
+	assert.equal(lobby.get(lobby.homeName), room, "the emptied room stays");
 	assert.equal(room.status, "waiting", "the emptied room waits");
 
 	room.joinPlayer("a", "Ann");
@@ -1082,7 +1156,7 @@ function bankedLobby (t) {
 test("lobby: the bank funds the buy-in — grant, partial seat, and the resume's stillness", t => {
 	let lobby = bankedLobby(t),
 		bank = lobby.deps.bank,
-		room = lobby.get(HOME_TABLE);
+		room = lobby.get(lobby.homeName);
 
 	// the fresh seat's buy-in: the lazy grant opens at the default, and the
 	// seat takes min(balance, default) — the full buy-in on a first seat
@@ -1117,7 +1191,7 @@ test("lobby: the bank funds the buy-in — grant, partial seat, and the resume's
 test("lobby: the leave's cash-out rides the bank — between hands and mid-hand alike", t => {
 	let lobby = bankedLobby(t),
 		bank = lobby.deps.bank,
-		room = lobby.get(HOME_TABLE);
+		room = lobby.get(lobby.homeName);
 
 	// the between-hands leave: the whole stack rides back
 	room.joinPlayer("a", "Ann");
@@ -1168,7 +1242,7 @@ test("lobby: the halt cashes the seated out — wealth rides across the restart"
 
 	lobby.createTable("High", {});
 	lobby.get("High").joinPlayer("a", "Ann");
-	let house = lobby.get(HOME_TABLE);
+	let house = lobby.get(lobby.homeName);
 	house.joinPlayer("b", "Bob");
 	house.joinPlayer("c", "Cy");
 	house.table.getPlayer("b").chips = 425;   // a ground-down stack, as a hand would leave it
@@ -1202,7 +1276,7 @@ test("lobby: resetAll normalizes the bank beside the stacks", t => {
 
 test("lobby: a bankless lobby behaves exactly as ever", () => {
 	let lobby = fakeLobby(),
-		room = lobby.get(HOME_TABLE);
+		room = lobby.get(lobby.homeName);
 	let a = room.joinPlayer("a", "Ann");
 	assert.equal(a.chips, GRANT, "the default buy-in, as the engine's own");
 	room.standUp("a");

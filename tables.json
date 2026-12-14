@@ -1,0 +1,18 @@
+{
+	"tables": [
+		{
+			"name": "House Table",
+			"home": true
+		},
+		{
+			"name": "5-Minute Blind Rise",
+			"levels": "10/25, 15/30, 20/40, 30/60, 40/80, 50/100, 75/150, 100/200",
+			"escalation": { "unit": "minutes", "every": 5 }
+		},
+		{
+			"name": "10-Round Blind Rise",
+			"levels": "10/25, 15/30, 20/40, 30/60, 40/80, 50/100, 75/150, 100/200",
+			"escalation": { "unit": "rounds", "every": 10 }
+		}
+	]
+}

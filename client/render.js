@@ -253,9 +253,9 @@ function renderLobbyTables () {
 
 	DOM.lobbyList.innerHTML = "";
 	if(!STATE.tables.length) {
-		// the registry is never empty — the home table is born with the lobby,
-		// and a join never opens a table — so this is the beat before the
-		// first tables land, not an invitation to name one
+		// the default tables seed from the server's tables.json and land on
+		// the first browse — a join never opens a table — so this is the beat
+		// before they land, not an invitation to name one
 		DOM.lobbyList.append(el("span", "hint", "Waiting for the tables…"));
 		return;
 	}

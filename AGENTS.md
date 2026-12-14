@@ -28,9 +28,12 @@ DEBUG=1 npm start   # engine + socket tracing on stdout
 
 ```
 poker.js            game state machine: Table/Player, streets, payouts
+tables.json         the default tables' seed config (committed): the home
+                    table and the two risers — the lobby seeds itself from
+                    it at boot; a seed, not a journal
 engine/             pure, zero I/O, zero deps: deck, evaluator, pots, betting, rng
 server/             server.js (bootstrap), lobby.js (rooms, timers, snapshots,
-                    hand recording), connection.js (sessions, reconnect
+                    hand recording, the tables.json seed), connection.js (sessions, reconnect
                     grace), handlers.js (protocol v1), ledger.js (admin chip
                     history — the persisted files' first), history.js
                     (settled hands — the second), bank.js (the players'
@@ -49,7 +52,10 @@ Design rules: the engine owns all state (clients render snapshots, emit
 intents, never advance the game); one sanitized full-state `state` snapshot
 per table after every transition (hole cards to their owner only); chip
 conservation — Σ chips + Σ wagers + Σ pot is constant through a hand,
-asserted after every action in the sims; a room outlives its players — only
+asserted after every action in the sims; the default tables seed from the
+committed `tables.json` — no table is hard coded — and the home table is the
+entry the file flags `home` (`lobby.homeName`): the join's fallback, and the
+one the admin's close and delete refuse; a room outlives its players — only
 the admin's close and delete take a room down, and an emptied escalating
 table resets to its opening blinds until the first fresh hand. Stacks live
 in the run; the players' off-table money lives in the bank (`bank.json`, one
@@ -64,7 +70,10 @@ account's id — the sha256 of the NUL-separated pair — is derived server-side
 on every join and browse, stored nowhere, and remembered by the client as
 `playerId`. Three gitignored files persist — the ledger (`ledger.json`, admin
 chip changes), the settled hands' history (`history.json`, one replayable
-record per hand), and the bank (`bank.json`, one balance per player).
+record per hand), and the bank (`bank.json`, one balance per player) —
+beside the committed `tables.json` the default tables seed from: a seed, not
+a journal — admin-made tables live and die within the run, and the file's
+tables return on the next boot.
 
 ## Conventions
 
@@ -189,6 +198,16 @@ These cost debugging time; don't "simplify" them away.
     keying means its units and movements ride the new key untouched, and the
     client's stored `playerId` is the account's id now: the sign-out clears
     it with the pair.
+19. **The home table is a file entry, not a constant**: `HOME_TABLE` is gone —
+    the home table is the `tables.json` entry flagged `home` (`lobby.homeName`;
+    with none flagged, the first entry). The join handler's fallback, the
+    registry's `home` row flag, and the close/delete refusals all ride
+    `lobby.homeName`, and a file that seeds nothing leaves it null — a join
+    with no table then answers the `no-table` error rather than stranding a
+    session. The create line's and the file entries' validation is one word
+    (`parseTableConfig`), so a payload and a file entry are judged by the same
+    rules; the file is the boot's seed, not a journal — admin-made and
+    admin-deleted tables live within the run.
 
 ## Backlog (open)
 

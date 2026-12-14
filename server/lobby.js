@@ -1,5 +1,10 @@
 // server/lobby.js — table registry + per-table room state machine.
 //
+// The default tables seed the lobby from tables.json — the committed config
+// at the repo's root; no table is hard coded. The entry the file flags
+// `home` is the home table: the join's fallback and the permanent table the
+// admin's close and delete refuse.
+//
 // A room wraps an engine Table with the server-side lifecycle the protocol
 // needs: waiting → inhand → showdown → waiting, auto-start, per-turn action
 // timers, the event log, and sanitized per-viewer state snapshots. Spectators
@@ -8,6 +13,8 @@
 // tops the stack up and they toggle back in.
 
 const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
 const poker = require("../poker.js");
 
 const DEFAULTS = {
@@ -21,10 +28,54 @@ const DEFAULTS = {
 	bigBlind: poker.DEFAULT_BLINDS.bigBlind
 };
 
-// the home table: the default table's name, born with the lobby and never
-// removed — every removal path spares it, and the admin's close and delete
-// refuse it. The registry is never empty while the lobby lives.
-const HOME_TABLE = "House Table";
+// the default tables' seed: tables.json, the committed config the lobby
+// seeds itself from. The document is { tables: [ … ] }, each entry a name
+// plus the create line's config (blinds, levels, escalation, password,
+// seed) and an optional `home` flag — the flagged entry is the home table:
+// the join's fallback and the permanent table the admin's close and delete
+// refuse. With none flagged, the first entry is home. Missing or corrupted
+// file, junk entries, and unusable configs are the log's word: the lobby
+// seeds with what reads, and an unreadable file seeds nothing.
+const DEFAULT_TABLES_PATH = path.join(__dirname, "..", "tables.json");
+
+function loadTableDefs (filePath) {
+	let defs = [],
+		raw;
+	try {
+		raw = fs.readFileSync(filePath, "utf8");
+	}
+	catch {
+		return defs;   // no file yet: the lobby seeds nothing
+	}
+
+	let data;
+	try {
+		data = JSON.parse(raw);
+	}
+	catch {
+		console.warn("[lobby] " + filePath + " is unreadable — the lobby seeds no tables");
+		return defs;
+	}
+	if(!data || typeof data !== "object" || !Array.isArray(data.tables)) {
+		console.warn("[lobby] " + filePath + " carries no tables list — the lobby seeds no tables");
+		return defs;
+	}
+
+	for(let entry of data.tables) {
+		let name = entry && typeof entry === "object" && !Array.isArray(entry) && typeof entry.name === "string" ? entry.name.trim() : "";
+		if(!name || name.length > 32) {
+			console.warn("[lobby] " + filePath + ": an entry with no usable name — skipped");
+			continue;
+		}
+		let config = parseTableConfig(entry);
+		if(config.error) {
+			console.warn("[lobby] " + filePath + ": " + name + " — " + config.error.message);
+			continue;
+		}
+		defs.push({ name: name, home: entry.home === true, options: config.options });
+	}
+	return defs;
+}
 
 const STREET_NAMES = { 2: "Flop", 3: "Turn", 4: "River" };
 
@@ -32,6 +83,61 @@ const MAX_PLAYERS = 9;    // seats per table: the ring's slot count (client/rend
 
 function err (code, message) {
 	return { ok: false, code: code, message: message };
+}
+
+// the table's own config, validated — the admin's create line and the
+// tables.json loader share this word, so a file entry and a create payload
+// are held to the same rules. Unusable levels/escalation values are refused,
+// not fallen back from: the admin's word (and the file's) deserve the error.
+// Returns { options } — the room's config — or { error }, the err's shape.
+function parseTableConfig (options) {
+	let tableOptions = {};
+
+	for(let key of [ "smallBlind", "bigBlind" ]) {
+		if(options[key] === undefined) continue;
+		let value = options[key];
+		if(typeof value !== "number" || !isFinite(value) || value <= 0) {
+			return { error: err("bad-payload", key + " must be a positive number") };
+		}
+		tableOptions[key] = value;
+	}
+
+	if(options.levels !== undefined && options.levels !== null) {
+		let levels = poker.parseLevels(options.levels);
+		if(!levels) return { error: err("bad-payload", "levels must read like \"10/25, 15/30\" — whole blinds, small no bigger than big") };
+		tableOptions.levels = levels;
+	}
+
+	if(options.escalation !== undefined && options.escalation !== null) {
+		let esc = poker.parseEscalation(options.escalation);
+		if(!esc) return { error: err("bad-payload", "escalation needs unit \"rounds\" or \"minutes\" and a positive every") };
+		if(tableOptions.levels === undefined) {
+			return { error: err("bad-payload", "escalation needs a levels schedule to climb") };
+		}
+		tableOptions.escalation = esc;
+	}
+
+	// the join password: optional, 1–64 characters once trimmed. An empty
+	// (or non-string) one is a refusal, not an unlock — the create line
+	// simply leaves the field out to keep the table open
+	if(options.password !== undefined && options.password !== null) {
+		let pw = typeof options.password === "string" ? options.password.trim() : "";
+		if(!pw || pw.length > 64) return { error: err("bad-payload", "password must be 1 to 64 characters") };
+		tableOptions.password = pw;
+	}
+
+	// the seed: optional, a whole uint32. Absent, the room is born with a
+	// random one; a junk one is refused, not fallen back from — the
+	// admin's word deserves the error, the levels' own rule
+	if(options.seed !== undefined && options.seed !== null) {
+		let seed = options.seed;
+		if(typeof seed !== "number" || !Number.isInteger(seed) || seed < 0 || seed > 0xFFFFFFFF) {
+			return { error: err("bad-payload", "seed must be a whole number from 0 to 4294967295") };
+		}
+		tableOptions.seed = seed;
+	}
+
+	return { options: tableOptions };
 }
 
 // the engine marks a folded player's hand with a ["Fold", 0] sentinel (and a
@@ -803,8 +909,27 @@ class TableRoom {
 class Lobby {
 	constructor (deps) {
 		this.rooms = new Map();
-		this.deps = deps; // { io, sessions, options, ledger?, history?, bank? }
-		this.getOrCreate(HOME_TABLE);   // the home table is born with the lobby
+		this.deps = deps; // { io, sessions, options, tablesPath?, ledger?, history?, bank? }
+		this.homeName = null;
+
+		// the default tables seed the lobby from tables.json — the committed
+		// config, no table hard coded. deps.tablesPath names the file (null
+		// seeds nothing; absent, the repo's tables.json). The home table —
+		// the join's fallback, the registry's `home` flag, and the close and
+		// delete's refusal — is the entry flagged `home`, the first entry
+		// with none flagged.
+		let filePath = deps.tablesPath || DEFAULT_TABLES_PATH,
+			defs = deps.tablesPath === null ? [] : loadTableDefs(filePath),
+			born = [];
+		for(let def of defs) {
+			if(this.rooms.has(def.name)) {
+				console.warn("[lobby] " + filePath + ": " + def.name + " is listed twice — the first listing stands");
+				continue;
+			}
+			this.getOrCreate(def.name, def.options);
+			born.push(def);
+		}
+		if(born.length) this.homeName = (born.find(d => d.home) || born[0]).name;
 	}
 
 	get (name) {
@@ -842,53 +967,14 @@ class Lobby {
 		if(this.rooms.has(name)) return err("exists", "a table named " + name + " already exists");
 
 		options = options || {};
-		let tableOptions = {};
 
-		for(let key of [ "smallBlind", "bigBlind" ]) {
-			if(options[key] === undefined) continue;
-			let value = options[key];
-			if(typeof value !== "number" || !isFinite(value) || value <= 0) {
-				return err("bad-payload", key + " must be a positive number");
-			}
-			tableOptions[key] = value;
-		}
+		// the config's own validation — the create line's checks and the
+		// tables.json loader's, one shared word — happens before the room is
+		// born, so a bad payload never leaves a table behind
+		let config = parseTableConfig(options);
+		if(config.error) return config.error;
 
-		if(options.levels !== undefined && options.levels !== null) {
-			let levels = poker.parseLevels(options.levels);
-			if(!levels) return err("bad-payload", "levels must read like \"10/25, 15/30\" — whole blinds, small no bigger than big");
-			tableOptions.levels = levels;
-		}
-
-		if(options.escalation !== undefined && options.escalation !== null) {
-			let esc = poker.parseEscalation(options.escalation);
-			if(!esc) return err("bad-payload", "escalation needs unit \"rounds\" or \"minutes\" and a positive every");
-			if(tableOptions.levels === undefined) {
-				return err("bad-payload", "escalation needs a levels schedule to climb");
-			}
-			tableOptions.escalation = esc;
-		}
-
-		// the join password: optional, 1–64 characters once trimmed. An empty
-		// (or non-string) one is a refusal, not an unlock — the create line
-		// simply leaves the field out to keep the table open
-		if(options.password !== undefined && options.password !== null) {
-			let pw = typeof options.password === "string" ? options.password.trim() : "";
-			if(!pw || pw.length > 64) return err("bad-payload", "password must be 1 to 64 characters");
-			tableOptions.password = pw;
-		}
-
-		// the seed: optional, a whole uint32. Absent, the room is born with a
-		// random one; a junk one is refused, not fallen back from — the
-		// admin's word deserves the error, the levels' own rule
-		if(options.seed !== undefined && options.seed !== null) {
-			let seed = options.seed;
-			if(typeof seed !== "number" || !Number.isInteger(seed) || seed < 0 || seed > 0xFFFFFFFF) {
-				return err("bad-payload", "seed must be a whole number from 0 to 4294967295");
-			}
-			tableOptions.seed = seed;
-		}
-
-		this.getOrCreate(name, tableOptions);
+		this.getOrCreate(name, config.options);
 		this.broadcastTables();
 		return { ok: true, name: name };
 	}
@@ -902,7 +988,7 @@ class Lobby {
 
 		let room = this.rooms.get(name.trim());
 		if(!room) return err("not-found", "no such table");
-		if(room.name === HOME_TABLE) return err("home", "the home table cannot be deleted");
+		if(room.name === this.homeName) return err("home", "the home table cannot be deleted");
 
 		this.remove(room);
 		return { ok: true, players: room.table.players.length };
@@ -947,7 +1033,7 @@ class Lobby {
 			for(let p of room.table.players) bank.credit(p.id, p.chips, p.name);
 			bank.save();
 		}
-		if(room.name === HOME_TABLE) {
+		if(room.name === this.homeName) {
 			room.sync();
 			this.broadcastTables();
 			return;
@@ -1000,7 +1086,7 @@ class Lobby {
 			bb: r.table.bb,
 			escalation: r.escalationView(),
 			locked: !!r.password,
-			home: r.name === HOME_TABLE
+			home: r.name === this.homeName
 		};
 	}
 
@@ -1262,7 +1348,7 @@ class Lobby {
 
 		let room = this.get(name.trim());
 		if(!room) return err("not-found", "no such table");
-		if(room.name === HOME_TABLE) return err("home", "the home table cannot be closed");
+		if(room.name === this.homeName) return err("home", "the home table cannot be closed");
 		if(room.table.players.length) return err("not-empty", room.table.players.length + " player(s) still seated");
 
 		this.remove(room);
@@ -1289,4 +1375,4 @@ class Lobby {
 	}
 }
 
-module.exports = { Lobby: Lobby, DEFAULTS: DEFAULTS, MAX_PLAYERS: MAX_PLAYERS, HOME_TABLE: HOME_TABLE };
+module.exports = { Lobby: Lobby, DEFAULTS: DEFAULTS, MAX_PLAYERS: MAX_PLAYERS };
