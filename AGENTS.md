@@ -175,3 +175,17 @@ These cost debugging time; don't "simplify" them away.
   `ledger.json` (a second JSON file, same shape of store). `adminKick` is
   the shipped immediate counterpart (clears the seat now, the rejoin stays
   open); the ban would be the standing refusal.
+- **Bank (global chips)**: chips become a per-player global balance instead
+  of per-table, run-only stacks. Today every join, rejoin, and move
+  re-buys at the default 1000 and the stack dies with the room; the bank
+  would hold one persisted balance per player — keyed by `playerId` (it
+  survives a rename, the same key the ban list will want) — that follows
+  the player across tables, sessions, and restarts: a seat costs a buy-in
+  from the bank, a cash-out credits it back, and a bust carries the
+  remainder over. Persistence belongs beside `ledger.json` (another JSON
+  file, the same shape of store as the ban list's). Open questions to
+  settle first: what a first-time player is granted (a fresh 1000 from the
+  bank, or a seeded pool the admin tops up); how the admin's `setChips`
+  override, `adminResetAll`, and the short-stack sit-out rule interact
+  with the balance; whether bank movements ride the ledger as entries; and
+  what the client shows (a bank figure in the lobby beside the buy-in?).
