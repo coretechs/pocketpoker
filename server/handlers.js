@@ -13,7 +13,7 @@
 // Spectators join the same rooms through a "spectator" session: they receive
 // snapshots and log lines but hold no seat and act in nothing.
 
-const { MAX_PLAYERS } = require("./lobby.js");
+const { HOME_TABLE, MAX_PLAYERS } = require("./lobby.js");
 const { samePassword } = require("./admin.js");
 
 const ACTIONS = [ "fold", "check", "call", "raise", "allin" ];
@@ -56,7 +56,7 @@ function wire (io, lobby, sessions, options, version) {
 		socket.on("join", (payload, ack) => {
 			let playerId = payload && str(payload.playerId, 64),
 				name = payload && str(payload.name, 24),
-				tableName = (payload && str(payload.tableName, 32)) || "House Table",
+				tableName = (payload && str(payload.tableName, 32)) || HOME_TABLE,
 				spectator = !!(payload && payload.spectator),
 				password = payload && str(payload.password, 64);
 

@@ -188,9 +188,9 @@ test("admin: the tables panel starts, closes, and follows pushes", async () => {
 
 	fake.acks.adminLogin = { ok: true, players: [] };
 	fake.acks.adminTables = { ok: true, tables: [
-		{ name: "House Table", players: 2, status: "waiting", sb: 10, bb: 25 },
-		{ name: "Ghost Table", players: 0, status: "waiting", sb: 5, bb: 10 },
-		{ name: "Busy Table", players: 1, status: "inhand", sb: 10, bb: 25 }
+		{ name: "House Table", players: 2, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true },
+		{ name: "Ghost Table", players: 0, status: "waiting", sb: 5, bb: 10, escalation: null, locked: false, home: false },
+		{ name: "Busy Table", players: 1, status: "inhand", sb: 10, bb: 25, escalation: null, locked: false, home: false }
 	] };
 	fake.acks.adminStand = { ok: true, stood: true, name: "Bob" };
 
@@ -205,11 +205,16 @@ test("admin: the tables panel starts, closes, and follows pushes", async () => {
 	assert.deepEqual(cells(rows[2]).slice(0, 4), [ "Busy Table", "in hand", "1", "10/25" ]);
 
 	// the gates mirror the server's: start wants waiting + two players,
-	// close wants an empty table
+	// close wants an empty table, and the home row's close and delete are
+	// dead whatever it holds — the server refuses both with `home`
 	assert.equal(button(rows[0], "Start").disabled, false);
 	assert.equal(button(rows[0], "Close").disabled, true);
+	assert.match(button(rows[0], "Close").title, /permanent/);
+	assert.equal(button(rows[0], "Delete").disabled, true);
+	assert.match(button(rows[0], "Delete").title, /permanent/);
 	assert.equal(button(rows[1], "Start").disabled, true);
 	assert.equal(button(rows[1], "Close").disabled, false);
+	assert.equal(button(rows[1], "Delete").disabled, false, "a non-home empty table deletes");
 	assert.equal(button(rows[2], "Start").disabled, true);
 	assert.equal(button(rows[2], "Close").disabled, true);
 
@@ -226,8 +231,8 @@ test("admin: the tables panel starts, closes, and follows pushes", async () => {
 
 	// a server push updates the rows in place, and a closed table's row drops
 	fake.handlers.adminTables([
-		{ name: "House Table", players: 1, status: "waiting", sb: 10, bb: 25 },
-		{ name: "Busy Table", players: 1, status: "inhand", sb: 10, bb: 25 }
+		{ name: "House Table", players: 1, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true },
+		{ name: "Busy Table", players: 1, status: "inhand", sb: 10, bb: 25, escalation: null, locked: false, home: false }
 	]);
 	assert.equal(h.tableRows().length, 2, "the closed table's row is gone");
 	assert.equal(h.tableRows()[0].querySelectorAll("td")[2].textContent, "1");
@@ -239,9 +244,9 @@ test("admin: the tables panel creates tables and deletes them seated or not", as
 	let $ = h.$;
 
 	let tables = [
-		{ name: "Esc Table", players: 1, status: "waiting", sb: 20, bb: 40, locked: true,
+		{ name: "Esc Table", players: 1, status: "waiting", sb: 20, bb: 40, locked: true, home: false,
 			escalation: { unit: "rounds", every: 2, levels: [ [10, 25], [20, 40], [30, 60] ], level: 1, next: { sb: 30, bb: 60, at: null, hand: 5 } } },
-		{ name: "House Table", players: 2, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false }
+		{ name: "House Table", players: 2, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true }
 	];
 	fake.acks.adminLogin = { ok: true, players: [] };
 	fake.acks.adminTables = () => ({ ok: true, tables: tables });
@@ -269,8 +274,11 @@ test("admin: the tables panel creates tables and deletes them seated or not", as
 	assert.equal(rows[1].querySelectorAll("td")[0].textContent, "House Table");
 	assert.equal(rows[1].querySelectorAll("td")[0].title, "");
 
-	// the delete goes out for a seated table too — the button never waits
+	// the delete goes out for a seated table too — the button never waits —
+	// while the home row's close and delete stay dead
 	assert.equal(button(rows[0], "Delete").disabled, false);
+	assert.equal(button(rows[1], "Close").disabled, true);
+	assert.equal(button(rows[1], "Delete").disabled, true);
 	button(rows[0], "Delete").click();
 	await settle();
 	assert.deepEqual(fake.sent.find(x => x.msg === "adminDeleteTable").payload, { name: "Esc Table" });

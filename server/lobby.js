@@ -20,6 +20,11 @@ const DEFAULTS = {
 	bigBlind: poker.DEFAULT_BLINDS.bigBlind
 };
 
+// the home table: the default table's name, born with the lobby and never
+// removed — every removal path spares it, and the admin's close and delete
+// refuse it. The registry is never empty while the lobby lives.
+const HOME_TABLE = "House Table";
+
 const STREET_NAMES = { 2: "Flop", 3: "Turn", 4: "River" };
 
 const STOOD_KEEP = 50;    // stood entries the roster remembers per room
@@ -724,6 +729,7 @@ class Lobby {
 	constructor (deps) {
 		this.rooms = new Map();
 		this.deps = deps; // { io, sessions, options, stacks? }
+		this.getOrCreate(HOME_TABLE);   // the home table is born with the lobby
 	}
 
 	get (name) {
@@ -803,12 +809,14 @@ class Lobby {
 	// the admin's delete: the table goes whether it holds players or not.
 	// Their stacks settle to the file first (mid-hand wagers are dead money,
 	// the same cash-out a stand gives), and Lobby.remove's sweep drops the
-	// sessions and steps every bound window back to the lobby.
+	// sessions and steps every bound window back to the lobby. The home
+	// table refuses: it is the permanent home, deletion or not.
 	deleteTable (name) {
 		if(typeof name !== "string" || !name.trim()) return err("bad-payload", "name is required");
 
 		let room = this.rooms.get(name.trim());
 		if(!room) return err("not-found", "no such table");
+		if(room.name === HOME_TABLE) return err("home", "the home table cannot be deleted");
 
 		room.persistStacks();
 		this.remove(room);
@@ -829,8 +837,22 @@ class Lobby {
 	// moved-socket fix's own residue, for the room that goes away entirely.
 	// (That is also what closeTable's own sweep used to do, less the push —
 	// it rides the remove now.)
+	//
+	// The home table is the one room that never goes: its timers die as
+	// everywhere and the registry rebroadcasts, but the room and the
+	// sessions bound to it stay — no sweep, no table-gone. An emptied home
+	// room is still on offer for the next joiner, so nothing dangles. The
+	// spared room syncs on its way out of the empty checks: the seatless
+	// windows bound to it (the stander, the watchers) would otherwise freeze
+	// on the last snapshot, the callers returning without one — a removed
+	// room's sweep used to push them table-gone instead.
 	remove (room) {
 		room.clearTimers();
+		if(room.name === HOME_TABLE) {
+			room.sync();
+			this.broadcastTables();
+			return;
+		}
 		this.rooms.delete(room.name);
 		for(let s of this.deps.sessions.list()) {
 			if(s.tableName !== room.name) continue;
@@ -852,6 +874,8 @@ class Lobby {
 
 	// the registry: every table on offer. `locked` flags a password-gated
 	// table — the flag only; the password itself never rides the wire here.
+	// `home` marks the permanent default table: the one row no removal path
+	// takes and the admin's close and delete refuse.
 	list () {
 		return [ ...this.rooms.values() ].map(r => ({
 			name: r.name,
@@ -861,7 +885,8 @@ class Lobby {
 			sb: r.table.sb,
 			bb: r.table.bb,
 			escalation: r.escalationView(),
-			locked: !!r.password
+			locked: !!r.password,
+			home: r.name === HOME_TABLE
 		}));
 	}
 
@@ -993,6 +1018,11 @@ class Lobby {
 				room.stood.push({ id: id, name: p.name, chips: p.chips });
 				if(room.stood.length > STOOD_KEEP) room.stood.shift();
 				if(session && !session.socketId) this.deps.sessions.delete(id);
+				// the syncs standUp and the guarded remove already ran fired
+				// before the stood entry landed — the stander's snapshot
+				// carried stood: null and the sit-down view never arrived.
+				// Sync again now that the entry is there to find.
+				room.sync();
 			}
 			return { ok: true, stood: true, name: p.name };
 		}
@@ -1021,12 +1051,15 @@ class Lobby {
 
 	// admin close: an empty table goes away — its timers die with it, and the
 	// sessions bound to it (spectators, stood sockets) drop with it via
-	// Lobby.remove's sweep, which also steps their windows back to the lobby
+	// Lobby.remove's sweep, which also steps their windows back to the lobby.
+	// The home table refuses, seated or not — the refusal answers ahead of
+	// the not-empty count so the most specific answer wins.
 	closeTable (name) {
 		if(typeof name !== "string" || !name.trim()) return err("bad-payload", "name is required");
 
 		let room = this.get(name.trim());
 		if(!room) return err("not-found", "no such table");
+		if(room.name === HOME_TABLE) return err("home", "the home table cannot be closed");
 		if(room.table.players.length) return err("not-empty", room.table.players.length + " player(s) still seated");
 
 		this.remove(room);
@@ -1051,4 +1084,4 @@ class Lobby {
 	}
 }
 
-module.exports = { Lobby: Lobby, DEFAULTS: DEFAULTS, MAX_PLAYERS: MAX_PLAYERS };
+module.exports = { Lobby: Lobby, DEFAULTS: DEFAULTS, MAX_PLAYERS: MAX_PLAYERS, HOME_TABLE: HOME_TABLE };

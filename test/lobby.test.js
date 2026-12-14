@@ -6,7 +6,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { Lobby, DEFAULTS } = require("../server/lobby.js");
+const { Lobby, DEFAULTS, HOME_TABLE } = require("../server/lobby.js");
 const { Sessions } = require("../server/connection.js");
 
 function fakeIo () {
@@ -26,12 +26,30 @@ function seat (lobby, room, id, name) {
 	return p;
 }
 
+test("lobby: the home table is born with the lobby", () => {
+	let lobby = fakeLobby();
+	let home = lobby.get(HOME_TABLE);
+	assert.ok(home, "the registry holds the home table from the first moment");
+	assert.equal(home.name, HOME_TABLE);
+	assert.equal(home.table.sb, 10);
+	assert.equal(home.table.bb, 25);
+	assert.equal(lobby.list().length, 1, "the registry is never empty");
+
+	// the lobby's own options shape it like any other room
+	let high = fakeLobby({ smallBlind: 25, bigBlind: 50 });
+	assert.equal(high.get(HOME_TABLE).table.sb, 25);
+	assert.equal(high.get(HOME_TABLE).table.bb, 50);
+
+	// a second birth is refused: the name is taken from the start
+	assert.equal(lobby.createTable(HOME_TABLE, {}).code, "exists");
+});
+
 test("lobby: rooms default to 10/25 blinds", () => {
 	let lobby = fakeLobby();
-	let room = lobby.getOrCreate("House Table");
+	let room = lobby.getOrCreate(HOME_TABLE);
 	assert.equal(room.table.sb, 10);
 	assert.equal(room.table.bb, 25);
-	assert.equal(lobby.getOrCreate("House Table"), room, "the registry hands back the same room");
+	assert.equal(lobby.getOrCreate(HOME_TABLE), room, "the registry hands back the same room");
 
 	// even without the lobby defaults, the table falls back to 10/25
 	let bare = new Lobby({ io: fakeIo(), sessions: new Sessions(), options: {} });
@@ -190,15 +208,15 @@ test("lobby: deleteTable takes the table with its players seated", () => {
 		sessions = new Sessions(),
 		lobby = new Lobby({ io: io, sessions: sessions, options: Object.assign({}, DEFAULTS), stacks: { get: () => undefined, set: (id, chips) => saved.set(id, chips), save: () => {} } });
 
-	let room = lobby.getOrCreate("House Table");
+	let room = lobby.getOrCreate("High Table");
 	seat(lobby, room, "a", "Ann");
 	seat(lobby, room, "b", "Bo");
 	room.table.players[0].chips = 123;
 
-	let result = lobby.deleteTable("House Table");
+	let result = lobby.deleteTable("High Table");
 	assert.equal(result.ok, true);
 	assert.equal(result.players, 2, "the seated came along for the ride");
-	assert.equal(lobby.get("House Table"), undefined);
+	assert.equal(lobby.get("High Table"), undefined);
 	assert.equal(saved.get("a"), 123, "the stacks settle to the file before the sweep");
 
 	// the sweep: the sessions go, and every bound window is told
@@ -206,6 +224,17 @@ test("lobby: deleteTable takes the table with its players seated", () => {
 	assert.equal(sessions.get("b"), undefined);
 	assert.ok(emitted.some(e => e[0] === "sock-a" && e[1] === "error" && e[2].code === "table-gone"));
 	assert.ok(emitted.some(e => e[0] === "sock-b" && e[1] === "error" && e[2].code === "table-gone"));
+
+	// the home table refuses, seated or not — and the refusal lands ahead of
+	// the persist and the sweep: the room, the seat, and the session stay
+	let home = lobby.get(HOME_TABLE);
+	seat(lobby, home, "h", "Hank");
+	let before = emitted.length;
+	assert.equal(lobby.deleteTable(HOME_TABLE).code, "home");
+	assert.equal(lobby.get(HOME_TABLE), home, "the home room stays");
+	assert.equal(home.table.players.length, 1, "the seated stay seated");
+	assert.equal(sessions.get("h").tableName, home.name, "the bound session stays bound");
+	assert.equal(emitted.length, before, "no sweep rides the refusal");
 
 	assert.equal(lobby.deleteTable("Nope").code, "not-found");
 	assert.equal(lobby.deleteTable("").code, "bad-payload");
@@ -232,8 +261,8 @@ test("lobby: list() carries name, players, status, and blinds", () => {
 
 	let houseRow = list.find(t => t.name === "House Table"),
 		highRow = list.find(t => t.name === "High Table");
-	assert.deepEqual(houseRow, { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false });
-	assert.deepEqual(highRow, { name: "High Table", players: 2, max: 9, status: "waiting", sb: 25, bb: 50, escalation: null, locked: false });
+	assert.deepEqual(houseRow, { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true });
+	assert.deepEqual(highRow, { name: "High Table", players: 2, max: 9, status: "waiting", sb: 25, bb: 50, escalation: null, locked: false, home: false });
 });
 
 test("lobby: broadcastTables pushes the registry to every socket", () => {
@@ -241,20 +270,22 @@ test("lobby: broadcastTables pushes the registry to every socket", () => {
 	let io = { to: () => ({ emit: () => {} }), emit: (msg, data) => emitted.push([ msg, data ]) };
 	let lobby = new Lobby({ io: io, sessions: new Sessions(), options: Object.assign({}, DEFAULTS) });
 
-	let room = lobby.getOrCreate("House Table");
+	let room = lobby.get(HOME_TABLE);
 	room.joinPlayer("a", "Ann");
 
 	lobby.broadcastTables();
 	assert.equal(emitted.length, 1);
 	assert.equal(emitted[0][0], "tables");
-	assert.deepEqual(emitted[0][1], [ { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false } ]);
+	assert.deepEqual(emitted[0][1], [ { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true } ]);
 
-	// emptying and removing the room reaches the watchers too
-	room.status = "waiting";
+	// emptying and removing a room reaches the watchers too — a non-home one;
+	// the home room's own removal is pinned by the busted-rejoiner's spare
 	room.table.stand("a");
-	lobby.remove(room);
+	let other = lobby.getOrCreate("High Table");
+	lobby.remove(other);
 	assert.equal(emitted.length, 2);
-	assert.deepEqual(emitted[1][1], []);
+	assert.equal(lobby.get(HOME_TABLE), room, "the emptied home room stays");
+	assert.deepEqual(emitted[1][1], [ { name: "House Table", players: 0, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true } ]);
 });
 
 test("lobby: a spectator snapshot carries no hole cards, not even at showdown", () => {
@@ -467,16 +498,16 @@ test("lobby: a busted rejoiner is stood instead of dealing a one-player hand", (
 		options: Object.assign({}, DEFAULTS)
 	});
 
-	// the leave → rejoin scenario: the last stand-up empties and removes the
-	// room, and the rejoin rebuilds it from the persisted stacks — one busted
-	let room = lobby.getOrCreate("House Table");
+	// the leave → rejoin scenario: the stands empty the home room, and the
+	// guarded remove spares it — the rejoin resumes the same room, its busted
+	// stack and all; there is no rebuild beat, the room was never gone
+	let room = lobby.get(HOME_TABLE);
 	room.joinPlayer("a", "Ann");
 	room.joinPlayer("b", "Bob");
 	room.standUp("a");
 	room.standUp("b");
-	assert.equal(lobby.get("House Table"), undefined, "the emptied room is removed");
+	assert.equal(lobby.get(HOME_TABLE), room, "the emptied room stays — the home table is never gone");
 
-	room = lobby.getOrCreate("House Table");
 	room.joinPlayer("a", "Ann");
 	room.joinPlayer("b", "Bob");
 

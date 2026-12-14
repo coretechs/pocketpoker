@@ -12,7 +12,9 @@ npm start          # serves on http://localhost:8442 (PORT env to change)
 ```
 
 Open the URL in two or more browser windows. Before joining, a lobby lists
-every open table with its players and blinds; an escalating table's row cues
+every open table with its players and blinds — the default "House Table" is
+among them from the server's first moment, and no removal path takes it down;
+an escalating table's row cues
 its schedule beside the blinds ("↑2 rounds", "↑5 minutes"). Pick one, watch
 one from the sidelines with Spec, or name a new table to open it. A
 password-protected table's row carries a padlock, and joining it asks for
@@ -36,7 +38,8 @@ profiles, or an incognito window.
 live roster of every seated player — players stood for busting stay listed,
 flagged — with real-time chip overrides and stand buttons, a table panel
 (create a table with its blinds, an escalating schedule, or a join password,
-force-start a hand, close empty tables, or delete one seated or not), an
+force-start a hand, close empty tables, or delete one seated or not — the
+home table refuses both), an
 announcement line
 that reaches every table's log, the session view with each disconnected
 seat's grace countdown, and a Reset all button that wipes the stacks file and
@@ -111,7 +114,10 @@ Design rules:
 - Texas Hold'em, 2–9 players per named table (default "House Table"): the
   seat ring holds nine, and a full table refuses fresh joiners with
   `table-full` (a seated player resuming their seat, and spectators, always
-  get through).
+  get through). The default table is the **home table**: born with the lobby,
+  never removed — the registry is never empty, the last player leaving or
+  standing leaves the room in place for the next joiner, and the admin's
+  close and delete refuse it with `home`.
 - Blinds 10/25 by default; each table takes its blinds from the lobby
   options (`smallBlind`/`bigBlind`), overridable per room. A table may
   instead carry a **levels schedule** — `"10/25, 15/30, 20/40"` — whose
@@ -182,7 +188,7 @@ the socket.io ack.
 | message  | payload | notes |
 |----------|---------|-------|
 | `hello`  | `{ version }` | this boot's version (the package's plus the boot's stamp), pushed on every (re)connection; a client whose page first connected to a different version reloads itself, so a restarted server's CSS/JS changes reach open tabs |
-| `tables` | `[ { name, players, max, status, sb, bb, escalation, locked } ]` | the lobby registry: every table on offer (`max` is the seat cap, 9; `escalation` the table's schedule view, or `null`; `locked` the join-password flag — the password itself never rides the row); broadcast on connect-time requests and whenever players join or leave tables |
+| `tables` | `[ { name, players, max, status, sb, bb, escalation, locked, home } ]` | the lobby registry: every table on offer (`max` is the seat cap, 9; `escalation` the table's schedule view, or `null`; `locked` the join-password flag — the password itself never rides the row; `home` marks the permanent default table, on every row); broadcast on connect-time requests and whenever players join or leave tables |
 | `state`  | `{ v, table, status, round, stage, sb, bb, escalation, button, dealer, spectator, stood, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null for the viewer, at a contested showdown, and at an uncontested win once the winner shows, `players[].away` flagging a sitting-out seat (the gate counts the live ones); `you.legal` only for the actor, `you.showable` for an uncontested win's winner before they show; a spectator (`spectator: true`, `you: null`) gets no hole cards at all; a stood player's snapshot carries `stood: { chips, canSit }` — the sit-down view |
 | `event`  | `{ at, text, kind }`             | log line: `join`, `leave`, `hand`, `street`, `action`, `result`, `chat` |
 | `error`  | `{ code, message }`              | also pushed on async failures (out-of-turn emits, being replaced) |
@@ -212,6 +218,7 @@ last level holds.
 | `locked` / `not-admin` | admin protocol: a lockout after repeated wrong passwords, or a socket that never signed in |
 | `not-found` | admin `setChips`/`stand`/`startTable`/`closeTable`/`deleteTable`: no such player or table |
 | `not-empty` | admin `closeTable`: the table still holds players |
+| `home` | admin `closeTable`/`deleteTable`: the home table — permanent, it refuses both, seated or not (the refusal answers after `not-found`, and ahead of `closeTable`'s `not-empty` count: the most specific answer wins) |
 
 ### Admin back office
 
@@ -226,11 +233,11 @@ protocol over the same socket bus, gated by the admin password
 | `adminRoster`   | `{}`                   | `{ ok, players }` — every seated player across the tables, plus players stood for busting (`status: "stood"`): `{ id, name, table, status, chips, wager, total, connected }` |
 | `adminSetChips` | `{ playerId, chips }`  | overrides a player's stack (whole chips ≥ 0): seated, mid-hand or between, or stood — a stood player's re-seat picks the top-up up from the store |
 | `adminStand`    | `{ playerId }`         | stands a seated player up (the stack cashes out, mid-hand wagers become dead money; a disconnected seat's grace lapses at once) and keeps them on the roster as stood; a seatless session (a lapsed spectator, a stood socket) is simply dropped |
-| `adminTables`   | `{}`                   | `{ ok, tables }` — the registry: `{ name, players, max, status, sb, bb, escalation, locked }` |
+| `adminTables`   | `{}`                   | `{ ok, tables }` — the registry: `{ name, players, max, status, sb, bb, escalation, locked, home }` |
 | `adminCreateTable`| `{ name, smallBlind?, bigBlind?, levels?, escalation?, password? }` | opens a named table (up to 32 characters) with its own config: bare blinds, a `levels` schedule (`"10/25, 15/30"` or `[[sb, bb], …]`), an `escalation` trigger (`{ unit: "rounds"|"minutes", every }` — the schedule is required with it, whole rounds only, minutes may be fractional), and a `password` (1–64 characters, trimmed) that locks the table — fresh joins, seated or watching, must give it. A refused payload leaves no table behind; a taken name answers `exists` |
 | `adminStartTable`| `{ name }`            | starts a hand without the dealer gate; the room's own checks (waiting, two players, short stacks) still apply |
-| `adminCloseTable`| `{ name }`            | removes an empty table — its timers die with it, and the sessions bound to it are dropped; a table holding players refuses `not-empty` |
-| `adminDeleteTable`| `{ name }`           | removes the table seated or not: the stacks settle to the file first, and the sweep drops the sessions and steps every bound window back to the lobby (`table-gone`) |
+| `adminCloseTable`| `{ name }`            | removes an empty table — its timers die with it, and the sessions bound to it are dropped; a table holding players refuses `not-empty`, and the home table refuses `home`, seated or not |
+| `adminDeleteTable`| `{ name }`           | removes the table seated or not: the stacks settle to the file first, and the sweep drops the sessions and steps every bound window back to the lobby (`table-gone`); the home table refuses `home` |
 | `adminBroadcast`| `{ text }`             | announces a line into every table's log ("The admin announces: …"), to seated, spectating, and stood sockets alike |
 | `adminSessions` | `{}`                   | `{ ok, sessions }` — the session registry: `{ id, name, type, table, connected, graceLeftMs }`, the held column counting a disconnected seat's grace down |
 | `adminResetAll`| `{}`                   | `{ ok, chips, players }` — resets every player's history and balance: the stacks file loses every entry (ghosts and all), and every seated and stood player's stack goes back to the default buy-in (1000), persisted, logged, and synced. The tables, the sessions, and any hand in flight live on |
@@ -264,4 +271,5 @@ and its trigger: `lobby.getOrCreate(name, { levels, escalation })`, or
 the admin's validated path (the page's create line speaks `adminCreateTable`
 in the same terms); a `password` locks the table's join gate.
 `adminDeleteTable`/`lobby.deleteTable(name)` removes a
-table seated or not.
+table seated or not — the home table (`HOME_TABLE`, born with the lobby)
+refuses, `closeTable` and `deleteTable` alike, with `home`.

@@ -1,9 +1,35 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the admin gained a reset-all — 2026-12-13.)
+the home table became permanent — 2026-12-13.)
 
 ## Where things stand
+
+- **The home table is permanent (2026-12-13)**: the default table
+  ("House Table") is born with the lobby — `HOME_TABLE` exported beside
+  `DEFAULTS`, the constructor's `getOrCreate` — and rides out every
+  removal. The registry is never empty; the last player leaving or
+  standing empties the room but leaves it in place — timers die, the
+  registry rebroadcasts, the bound sessions stay (no sweep, no
+  `table-gone`) — and the spared room syncs on its way out of the empty
+  checks, so the seatless windows don't freeze on the last snapshot. The
+  admin's close and delete refuse it with the new `home` code: after
+  `not-found`, and the close's ahead of the `not-empty` count — the most
+  specific answer wins. The `tables` rows carry `home` on every row, the
+  admin page's home row goes Close and Delete dead under a "permanent"
+  title (the server re-validates, same as the rest), and the busted
+  rejoiner resumes the same room — the rebuild beat collapses; the room
+  was never gone. One ordering wrinkle shipped with it: `Lobby.stand`
+  re-syncs after its stood push, because the guarded remove's sync fires
+  before the entry lands, and the stander's sit-down view would otherwise
+  ride a `stood: null` snapshot. README carries the Run-it and rules
+  bullets, the `tables` and `adminTables` rows' `home` field, the
+  error-code row, and the close/delete and Room-options notes. Tests:
+  the birth, the remove-that-spares, the refusals, the list rows, the
+  wire-level refusals over real sockets, the `not-empty` pin moved to a
+  seated non-home table, the last-player-stand sweep moved to a
+  non-home table, the home stand's intact room and resumed re-seat, and
+  the admin page's dead buttons. 214 tests, lint clean.
 
 - **The admin gains a reset-all (2026-12-13)**: one toolbar button between
   Announce and Sign out — `adminResetAll` over the protocol, `lobby.resetAll()`
@@ -1118,11 +1144,11 @@ These cost debugging time; don't "simplify" them away:
   lands in the log at every portrait size, and the probe sweep verifies the
   lot (landscape and desktop stay). The concrete items are the section at
   the bottom of this file.
-- **The permanent home table**: the default table ("House Table") is born
-  with the lobby and rides out every removal — the registry is never empty,
-  the admin's close and delete refuse it, and the emptied home room stays
-  on offer for the next joiner. The concrete steps are the section at the
-  bottom of this file.
+- ~~**The permanent home table**~~ — done (2026-12-13): the default table
+  ("House Table") is born with the lobby and rides out every removal — the
+  registry is never empty, the admin's close and delete refuse it, and the
+  emptied home room stays on offer for the next joiner. The concrete steps
+  are the section at the bottom of this file.
 
 ### ~~Mobile backlog (from the 2026-12-12 phone audit)~~ — all nine shipped (2026-12-12)
 
@@ -1480,7 +1506,7 @@ otherwise. Items, in dependency order:
   for the stamp digits. The sweep's verdict is the backlog's own: the fold
   lands in the log, never above it.
 
-### Home table backlog (2026-12-13)
+### ~~Home table backlog (2026-12-13)~~ — all five shipped (2026-12-13)
 
 The default table — "House Table" — is born lazily today: the first
 nameless join opens it through `getOrCreate` (the registry sits empty
@@ -1491,44 +1517,56 @@ admin's Delete. The rework: the home table exists from the server's first
 moment and rides out everything — the registry is never empty, and no path
 removes the home room. Items, in dependency order:
 
-- **A. The constant and the birth.** `lobby.js` grows `HOME_TABLE = "House
-  Table"`, exported beside `DEFAULTS` and `MAX_PLAYERS`, and the `Lobby`
-  constructor creates it — `getOrCreate(HOME_TABLE)` once the deps land —
-  so the table is born with the lobby's own options. `handlers.js`'s join
-  default rides the constant instead of its own literal, the one place the
-  wire names the default table.
-- **B. The removal guards.** `Lobby.remove` spares the home room: its
-  timers die as everywhere and the registry rebroadcasts, but the room
-  stays and the sessions bound to it stay bound — no sweep, no
-  `table-gone`; the room is still there, so nothing dangles. `deleteTable`
-  and `closeTable` refuse it up front with a new `home` error code ("the
-  home table cannot be deleted" / "…closed"), before `persistStacks` or
-  the sweep — the refusal after `not-found`, and for the close ahead of
-  the `not-empty` count: the most specific answer wins, so a seated home
-  table closes with `home`, and the `not-empty` pin moves to a seated
-  non-home table. `createTable`'s `exists` refusal already covers a second
-  birth, and `beginHand`, `nextHand`, and `standUp` need no change of
-  their own — the guarded `remove` is the single funnel.
-- **C. The registry flag and the admin page.** `list()` rows carry `home`
-  — a boolean on every row, the `escalation: null` precedent — and the
-  admin page's table rows disable Close and Delete on it, the same "the
-  server re-validates; these are the same gates it applies" mirror
-  `renderTables` already runs for Start. The player-side lobby needs
-  nothing: the home row is an ordinary joinable row, only never gone.
-- **D. The tests re-pinned.** lobby.test: the birth (a fresh `fakeLobby`
-  holds the home room), the remove-that-spares, the `deleteTable` refusal,
-  the `list()` rows' `home` field, and the busted-rejoiner's emptied room
-  staying put — its rebuild beat collapses, the room was never gone.
-  protocol.test: the registry on offer from the first `listTables`, the
-  admin stand of the last seated player leaving the home room intact (its
-  seatless-session drop still goes — `Lobby.stand`'s own branch), the
-  close and delete refusals over the wire with `not-empty` re-pinned on a
-  seated non-home table, and the last-player-stand sweep moved to a
-  non-home table — the sweep is still real: delete, close, and any
-  non-home room emptied by its last stand. admin.test: the home row's
-  Close and Delete dead.
-- **E. The docs.** README: the Run-it paragraph and the rules bullet (the
-  home table is there from the start, undeletable), the `tables` row's
-  `home` field, the error-code table's `home` row, the admin
-  `adminCloseTable`/`adminDeleteTable` rows, and the Room options'
-  `deleteTable` note. NOTES carries the shipped entry.
+- ~~**A. The constant and the birth.**~~ — done (2026-12-13):
+  `lobby.js` exports `HOME_TABLE = "House Table"` beside `DEFAULTS` and
+  `MAX_PLAYERS`, the `Lobby` constructor creates it (`getOrCreate(HOME_TABLE)`
+  once the deps land), so the table is born with the lobby's own options,
+  and `handlers.js`'s join default rides the constant instead of its own
+  literal.
+- ~~**B. The removal guards.**~~ — done (2026-12-13): `Lobby.remove`
+  spares the home room — its timers die as everywhere and the registry
+  rebroadcasts, but the room stays and the sessions bound to it stay
+  bound: no sweep, no `table-gone`. The spared room syncs on its way out
+  of the empty checks (the seatless windows — the stander, the watchers —
+  would otherwise freeze on the last snapshot, the callers returning
+  without one). `deleteTable` and `closeTable` refuse it up front with
+  the `home` error code ("the home table cannot be deleted" / "…closed"),
+  before `persistStacks` or the sweep — the refusal after `not-found`,
+  and for the close ahead of the `not-empty` count: the most specific
+  answer wins. `createTable`'s `exists` refusal covers a second birth,
+  and `beginHand`, `nextHand`, and `standUp` needed no change of their
+  own — the guarded `remove` is the single funnel. The wrinkle the
+  guards turned up: `Lobby.stand`'s stood push lands *after* `standUp`'s
+  empty-check remove has already synced the spared room, so the stander's
+  sit-down view rode a `stood: null` snapshot — `stand` now re-syncs
+  after the entry is there to find.
+- ~~**C. The registry flag and the admin page.**~~ — done (2026-12-13):
+  `list()` rows carry `home` — a boolean on every row, the
+  `escalation: null` precedent — and the admin page's table rows disable
+  Close and Delete on it under a "The home table is permanent" title, the
+  same "the server re-validates; these are the same gates it applies"
+  mirror `renderTables` already runs for Start (the titles ride the
+  render, next to the gates). The player-side lobby needed nothing: the
+  home row is an ordinary joinable row, only never gone.
+- ~~**D. The tests re-pinned.**~~ — done (2026-12-13): lobby.test — the
+  birth (a fresh `fakeLobby` holds the home room, shaped by the lobby's
+  options, a second birth refused), the remove-that-spares, the
+  `deleteTable` refusal (ahead of the persist and the sweep), the
+  `list()` rows' `home` field, and the busted rejoiner's emptied room
+  staying put — its rebuild beat collapsed, the room was never gone.
+  protocol.test — the registry on offer from the first `listTables`, the
+  close and delete refusals over the wire with `home` (and `exists` on a
+  second birth), `not-empty` re-pinned on a seated non-home table, the
+  last-player-stand sweep moved to a non-home table (the sweep is still
+  real: delete, close, and any non-home room emptied by its last stand),
+  and the home stand's intact room — sessions stay bound, no `table-gone`
+  is owed, the sit-down view arrives, the re-seat resumes the same room,
+  and the watcher hears the re-seat in the room that never went (its
+  socket runs a beat behind the stander's state push, so the test waits
+  the event out). admin.test — the home row's Close and Delete dead, the
+  non-home rows' alive.
+- ~~**E. The docs.**~~ — done (2026-12-13): README — the Run-it
+  paragraph and the rules bullet (the home table is there from the start,
+  undeletable), the `tables` row's `home` field, the error-code table's
+  `home` row, the admin `adminCloseTable`/`adminDeleteTable` rows, and
+  the Room options' `deleteTable` note. NOTES carries the shipped entry.
