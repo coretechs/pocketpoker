@@ -5,6 +5,20 @@ the join gap's close — 2026-12-13.)
 
 ## Where things stand
 
+- **The winner's badge goes psychedelic (2026-12-13)**: the winner's green
+  treatment cycles the wheel. From the result until the round resets, the
+  Winner pill's ground spins a full hue rotation under a `hue-rotate`
+  keyframe, and the seat box's edge steps the same wheel in six stops
+  (red → amber → green → cyan → violet → magenta) through `border-color`
+  and its 1px ring — both animations on one 3s linear clock, so the badge
+  and the box pulse as one. The greens stay declared under the animations
+  as the still fallback, and the reduced-motion query stands the cycle
+  down with the cards' fade and flip: a still badge on plain green. The
+  name stays white, just bolded; the render and the wire are untouched —
+  the cycle is pure CSS off the `winner` class and the pill the seats
+  already stamp. The seats test's title drops its "bold green" now that
+  the colour moves. 226 tests, lint clean.
+
 - **The result line names the hand, and the feeds go black (2026-12-13)**:
   two feeds changes. The message windows (`#messages`, `#chatLog`) drop
   their `#333` grey for the page's own black — the brightened kind colours

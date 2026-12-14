@@ -947,7 +947,7 @@ test("seats: rows, flags, classes, status, reorder, removal", async () => {
 	assert.equal(rows()[1].querySelector(".seatTimer").hidden, true, "the quiet seats hide their clock");
 });
 
-test("seats: the winner's box lights bold green until the round resets", async () => {
+test("seats: the winner's box and badge light until the round resets", async () => {
 	let h = await harness();
 	reset(h.S);
 	let list = h.$("playerList");
