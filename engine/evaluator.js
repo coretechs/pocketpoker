@@ -91,7 +91,15 @@ function rankHand (hand) {
 						handType["Pair"] = [pointMap[count[0]], handType["High card"]-(pointMap[count[0]] * 2)]
 					);
 					break;
-			case 3: handType["Pair"] ? handType["Full house"] = [pointMap[count[0]], handType["Pair"][0]] : handType["Three of a kind"] = [pointMap[count[0]], handType["High card"] - (pointMap[count[0]] * 3)];
+			// the Full house's pair component takes the higher of the two pair
+			// candidates: the count loop walks rank codes ascending, Pair holds
+			// the first (lower) pair and Two pair[0] the second (higher) — a
+			// 6–7-card set with two pairs and trips would otherwise fill the
+			// house with the lower pair. Pair alone (every call site today,
+			// ≤5 cards) is untouched. Latent-belt: a pair walked after the
+			// trips never reaches here (Two pair unset at the case), as it
+			// never did before
+			case 3: handType["Pair"] ? handType["Full house"] = [pointMap[count[0]], Math.max(handType["Pair"][0], handType["Two pair"] ? handType["Two pair"][0] : 0)] : handType["Three of a kind"] = [pointMap[count[0]], handType["High card"] - (pointMap[count[0]] * 3)];
 					break;
 			case 4: handType["Four of a kind"] = [pointMap[count[0]], handType["High card"] - (pointMap[count[0]] * 4)];
 					break;

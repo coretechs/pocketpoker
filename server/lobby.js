@@ -814,13 +814,15 @@ class TableRoom {
 	// toggle folds the live hand at once: the seat's turn passes on the spot
 	// (the action's own path when it was the seat's turn, the street's repair
 	// otherwise) instead of crawling out on the turn timer.
-	setAway (playerId, away) {
+	// attributed: the admin's sit-out logs its own "The admin sits out X"
+	// word — the toggle's line would say the same thing twice
+	setAway (playerId, away, attributed) {
 		let p = this.table.getPlayer(playerId);
 		if(!p) return err("not-seated", "you hold no seat at this table");
 		if(p.away === away) return { ok: true, away: away };
 
 		p.away = away;
-		this.logLine(p.name + (away ? " sits out" : " is back"), away ? "leave" : "join");
+		if(!attributed) this.logLine(p.name + (away ? " sits out" : " is back"), away ? "leave" : "join");
 
 		// mid-hand: fold the live hand now, the seat out of it this street on
 		if(away && this.status === "inhand" && this.table.betting && !this.table.handOver &&
@@ -1258,7 +1260,7 @@ class Lobby {
 
 			let p = room.table.players[seat];
 			room.logLine("The admin sits out " + p.name, "info");
-			room.setAway(id, true);
+			room.setAway(id, true, true); // the attributed line above is the room's word — the toggle's own stays quiet
 			return { ok: true, name: p.name };
 		}
 		return err("not-found", "no such player at any table");

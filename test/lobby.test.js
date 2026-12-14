@@ -812,6 +812,22 @@ test("lobby: setAway validates, logs, rides the snapshot, and is idempotent", ()
 	assert.ok(room.log.some(l => l.text === "Ann is back" && l.kind === "join"), "the way back is logged");
 });
 
+test("lobby: the admin's sit-out logs once — the attributed line stands, the toggle's stays quiet", () => {
+	let lobby = fakeLobby();
+	let room = lobby.getOrCreate("House Table");
+	seat(lobby, room, "a", "Ann");
+	seat(lobby, room, "b", "Bob");
+
+	assert.equal(lobby.sitOut("a").ok, true);
+	assert.equal(room.table.getPlayer("a").away, true, "the seat sits out");
+	assert.ok(room.log.some(l => l.text === "The admin sits out Ann" && l.kind === "info"), "the admin's word is logged");
+	assert.equal(room.log.filter(l => l.text === "Ann sits out").length, 0, "the toggle's own line would say it twice — one line, not two");
+
+	// the player's own toggle logs as ever — the way back is the toggle's word
+	room.setAway("a", false);
+	assert.ok(room.log.some(l => l.text === "Ann is back" && l.kind === "join"), "the toggle's line stands for the player's own hand");
+});
+
 test("lobby: the start gate counts the live seats — sitters-out hold no start", () => {
 	let lobby = fakeLobby();
 	let room = lobby.getOrCreate("House Table");

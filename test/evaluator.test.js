@@ -16,6 +16,13 @@ test("rankHand: every hand type", () => {
 	assert.deepEqual(rankHand(["5H", "6H", "7H", "8H", "9H"]), [ "Straight flush", 8 + 16 + 32 + 64 + 128 ]);
 });
 
+test("rankHand: two pairs and trips in one set — the full house fills with the higher pair", () => {
+	// the belt for a future 6–7-card caller (every call site today feeds ≤5):
+	// the trips "7" walks after both pairs ("4", "6") — the house's pair
+	// component must be the sixes, not the lower fours
+	assert.deepEqual(rankHand(["7H", "7S", "7D", "4C", "4S", "6H", "6S"]), [ "Full house", [ 32, 16 ]]);
+});
+
 test("rankHand: wheel straight loses to 6-high", () => {
 	let wheel = rankHand(["AH", "2D", "3S", "4C", "5H"]),
 		sixHigh = rankHand(["2H", "3D", "4S", "5C", "6H"]);

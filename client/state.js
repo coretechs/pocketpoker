@@ -185,16 +185,11 @@ export function togglePeek () {
 
 // back to the lobby after an explicit leave: the seat clears, the login
 // identity stays — the name is the login's, asked at the gate once, and
-// leaving a table is not signing out
+// leaving a table is not signing out. One clearing seen from two callers'
+// names — actions' leave rides clearSeat, the error pushes clearTable — so
+// one rides the other rather than the two bodies drifting apart
 export function clearSeat () {
-	STATE.snapshot = null;
-	STATE.tableName = "";
-	STATE.peek = false;
-	STATE.spectator = false;
-	clearPending(); // the queued intents were bound to the seat that just went
-	localStorage.removeItem("spectator");
-	localStorage.removeItem("tableName");
-	notify();
+	clearTable();
 }
 
 // back to the lobby after leaving a table: the seat clears, the name stays
@@ -210,10 +205,12 @@ export function clearTable () {
 }
 
 // the sign-out: the seat clears and the login goes with it — the name, its
-// password, the id the pair derived, the remembered table passwords, and
-// both feeds, the next login a stranger's. The id is the login's now, not
-// the browser's: the account and the browser's key are one, so it leaves
-// with the pair, and the gate rises over an empty prompt.
+// password, the id the pair derived, the remembered table passwords, the
+// bank's figure (the next account's money, not this one's — the stale figure
+// would otherwise show behind the gate until the re-browse's ack lands),
+// and both feeds, the next login a stranger's. The id is the login's now,
+// not the browser's: the account and the browser's key are one, so it
+// leaves with the pair, and the gate rises over an empty prompt.
 export function clearIdentity () {
 	STATE.snapshot = null;
 	STATE.tableName = "";
@@ -222,6 +219,7 @@ export function clearIdentity () {
 	STATE.playerName = "";
 	STATE.playerPassword = "";
 	STATE.playerId = "";
+	STATE.bank = null;
 	STATE.log = [];
 	STATE.chat = [];
 	STATE.tablePasswords = {};

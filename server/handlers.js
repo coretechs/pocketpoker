@@ -80,9 +80,12 @@ function wire (io, lobby, sessions, options, version) {
 				name = payload && str(payload.name, 24),
 				password = wirePassword(payload),
 				id = name && password ? accountId(name, password) : null;
-			if(bank && id) bank.balanceOf(id);
+			// one read: the lazy grant rides it, the save flushes it, and the
+			// ack carries the same figure — a second read would grant, save,
+			// and read again for the number already in hand
+			let balance = bank && id ? bank.balanceOf(id) : null;
 			if(bank) bank.save();
-			done(ack, { ok: true, tables: lobby.list(), players: lobby.connectedPlayers(), bank: bank && id ? bank.balanceOf(id) : null, id: id });
+			done(ack, { ok: true, tables: lobby.list(), players: lobby.connectedPlayers(), bank: balance, id: id });
 		};
 		socket.on("listTables", listTables);
 		socket.on("joinLobby", listTables);
