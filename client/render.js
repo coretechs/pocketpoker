@@ -666,9 +666,9 @@ function updateSeat (refs, s, p, idx) {
 	// the hand total joins the street wager only once the two differ
 	refs.total.textContent = p.total && p.total !== p.wager ? "tot " + p.total : "";
 
-	// the winner's box rides the psychedelic hue cycle from the result
-	// until the round resets: the result's round matches the snapshot's only
-	// while it is the live one — nextRound ages it out, beginHand clears it
+	// the winner's box lights from the result until the round resets: the
+	// result's round matches the snapshot's only while it is the live one —
+	// nextRound ages it out, beginHand clears it
 	let wins = !!(s.result && s.result.round === s.round && Array.isArray(s.result.winners) && s.result.winners.includes(p.name));
 	refs.winner.hidden = !wins;
 

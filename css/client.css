@@ -865,14 +865,9 @@ p {
   font-weight: bold;
 }
 
-/* the hand's winner, from the result until the round resets: a psychedelic
-   hue cycle — the Winner pill's ground spins the whole wheel under a
-   hue-rotate; the box's edge stays a still green. The name stays white,
-   just bolded. */
-@keyframes winnerHue {
-  from { filter: hue-rotate(0turn); }
-  to { filter: hue-rotate(1turn); }
-}
+/* the hand's winner, from the result until the round resets: the box's edge
+   goes bold green and the Winner title lights beside the blind pills — the
+   name stays white, just bolded */
 
 .seat.winner {
   border-color: var(--chip-green);
@@ -883,8 +878,8 @@ p {
   font-weight: bold;
 }
 
-/* the title rides the head row's right end, a pill beside the blind pills —
-   its green ground spins the wheel under winnerHue */
+/* the title rides the head row's right end, a green pill beside the blind
+   pills */
 .winnerFlag {
   flex: 0 0 auto;
   padding: 0 0.6rem;
@@ -895,7 +890,6 @@ p {
   font-weight: bold;
   line-height: 1.5rem;
   white-space: nowrap;
-  animation: winnerHue 3s linear infinite;
 }
 
 .seat.offline {
@@ -1600,18 +1594,13 @@ p {
 }
 
 /* the cards' fade-in and the peek's flip are decoration: honour the
-   system's reduced-motion set — and so is the winner's hue cycle, the
-   badge standing still on its declared green */
+   system's reduced-motion set */
 @media (prefers-reduced-motion: reduce) {
   .fade-in-image {
     animation: none;
   }
 
   #playerCards img.cardFlip {
-    animation: none;
-  }
-
-  .winnerFlag {
     animation: none;
   }
 }

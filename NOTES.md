@@ -1,9 +1,19 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the lobby gains its connected players' column — 2026-12-13.)
+the winner's badge goes back to plain green — 2026-12-13.)
 
 ## Where things stand
+
+- **The winner goes back to plain green (2026-12-13)**: the psychedelic
+  treatment comes fully off — the `winnerHue` keyframe and the pill's
+  3s hue-rotate animation die with the reduced-motion query's stilling
+  rule, and the Winner pill rests on the declared chip green it was
+  born at (dark ink on green, bold). The seat box's edge was already a
+  still green, and the render and the wire were never touched, so the
+  seats test's pins (the class on at the result, cleared with the round,
+  a split lighting both winners) ride unchanged. Comments in the CSS and
+  `render.js` follow.
 
 - **The lobby gains a connected players' column, and the feeds step aside
   (2026-12-13)**: the lobby is two columns now — the tables on offer on
