@@ -383,7 +383,8 @@ test("lobby: a folded player's snapshot carries no hand, never the Fold sentinel
 	assert.equal(res.ok, true);
 	assert.equal(room.snapshot(turn).players.find(p => p.id === other).hand.length, 2, "the show reveals the winner's hand to the table");
 	assert.equal(room.snapshot(other).you.showable, false, "the button steps aside once the hand is shown");
-	assert.match(room.log[room.log.length - 1].text, / shows$/);
+	let shown = room.snapshot(other).players.find(p => p.id === other);
+	assert.equal(room.log[room.log.length - 1].text, shown.name + " shows " + shown.hand.join(" "), "the log names the shown cards");
 });
 
 // force the felt mid-hand and finish it through the lobby's own path

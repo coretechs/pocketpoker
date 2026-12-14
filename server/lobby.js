@@ -586,7 +586,7 @@ class TableRoom {
 		if(this.shown.has(playerId)) return err("rejected", "your hand is already shown");
 
 		this.shown.add(playerId);
-		this.logLine(p.name + " shows", "action");
+		this.logLine(p.name + " shows " + p.hand.join(" "), "action");
 		this.sync();
 		return { ok: true };
 	}

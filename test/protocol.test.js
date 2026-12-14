@@ -296,7 +296,7 @@ test("show: the uncontested winner puts their hand up for the table", async t =>
 	assert.equal(ack.ok, true, "show acked: " + JSON.stringify(ack));
 	let other = await p1.until(x => x.players.find(p => p.id === "p0").hand !== null, "the show lands");
 	assert.equal(other.players.find(p => p.id === "p0").hand.length, 2, "the winner's hand rides the folder's view");
-	assert.ok(p1.events.some(e => e.kind === "action" && /Player0 shows/.test(e.text)), "the show is logged");
+	assert.ok(p1.events.some(e => e.kind === "action" && e.text === "Player0 shows " + s.you.hand.join(" ")), "the show is logged, naming the cards");
 
 	ack = await p0.emit("show", {});
 	assert.equal(ack.ok, false, "the hand shows once");

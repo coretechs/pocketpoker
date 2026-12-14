@@ -1,9 +1,19 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the win's Show goes back to a plain button — 2026-12-13.)
+the show log line names the cards — 2026-12-13.)
 
 ## Where things stand
+
+- **The show log line names the cards (2026-12-13)**: the uncontested
+  win's show no longer logs a bare "Ann shows" — `setShow`'s log line
+  carries the winner's hole cards in the engine's own notation ("Ann
+  shows As Kh"), the same two-character rank+suit the street lines
+  already join. `setShow` runs after the fold, so the player's hand is
+  the two real cards by construction (the drawable guard passed above).
+  The lobby and protocol tests pin the full line now, read off the
+  winner's own snapshot rather than a shape-only regex. 229 tests, lint
+  clean.
 
 - **The win's Show goes back to a plain button, and reads "Show cards"
   (2026-12-13)**: the uncontested win's Show button no longer takes the
