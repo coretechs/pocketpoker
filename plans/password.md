@@ -86,19 +86,56 @@ keyed by an opaque player id — keeps working untouched on the new one.
 
 ## The tests
 
-- the protocol pins: the id over the wire (the ack's id equals the sha256 of
-  the pair, the same pair re-joining answers the same id, two pairs under one
-  name answer different ids), the name-taken at a table across pairs, the
-  browse's id and figure, the anonymous browse's nulls, and the bad-payload's
-  shape. The harness's joins carry a constant password; "the player's id" in
-  the suite becomes the ack's.
-- the persistence pins: the pair re-derives the same id across a restart and
-  the bank re-seats from it (the bank's pins already key on the opaque id);
-  the pins.json corruption pin goes.
-- the client's: the gate's password field (masked, capped, any string), the
-  pair's storing, the gate's pair rule, the answer's re-browse (the
-  listTables on the wire, the bank line, the id remembered), and the
-  sign-out's clearing of the id with the pair.
+Read through against the wire change; the findings below settle how each suite
+moves.
+
+- **protocol.test.js** — the harness reshapes around the derived id:
+  `makePlayer` loses its label parameter (the label existed only to seed
+  `w.id`), and `w.id` becomes the pair's sha256, computed in the test's own
+  `node:crypto` (an independent implementation of the formula — the pair pin
+  then checks the server's ack against it, so the formula itself is pinned,
+  not trusted). The joins carry `{ name, accountPassword: PW }`; the
+  constant `PIN` becomes the constant password. Every literal `"pN"` id
+  assertion becomes `pN.id` (the harness object is in scope at each site —
+  mechanical, ~50 sites, `srv.sessions.get("p0")` and `getPlayer("p0")`
+  among them). The semantic cases, where a test wants two accounts under one
+  name and the pair now decides:
+  - the name-clash test ("a name clash at the new table keeps the old seat"):
+    p2 — the same name "Player0" at another table — rides a *different*
+    password, or it would derive p0's id and move p0's seat instead of
+    joining; p1's refused move under "Player0" (harness password) then
+    trips name-taken against p2's id, as intended.
+  - the replay seed test ("two same-seed tables deal identically"): p2 and
+    p3 carry the names "Player0"/"Player1" at the second table — same names
+    as p0/p1 — so they ride different passwords too, or each would replace
+    its namesake's session; the roster assertion moves from the id lists to
+    the names (the intent — same roster, same seat order — is the names).
+  - the reconnect and move tests ride unchanged: the same pair re-joining is
+    the same account resuming, which is exactly their shape.
+  - the pins test becomes the pair test: the ack's id equals the pair's
+    sha256, the same pair re-joining answers the same id, two passwords under
+    one name answer different ids, the name-taken guard across pairs, the
+    spectator's pair, the browse's id and figure, the anonymous browse's
+    nulls, and the bad-payload's shape (a missing password, an over-cap one);
+    the pins.json file assertions (the hash at rest, the claim-once) go with
+    the store.
+  - the admin's rows key on the opaque id (the rows carry the derived hex;
+    `adminSetChips` and friends take it from the row) — to verify each admin
+    pin's id assertions as they come up.
+- **persistence.test.js** — the harness loses its `pinsPath`; the joins carry
+  the pair. The claimed-name pin ("a claimed name's pin survives a restart",
+  the wrong and pinless strangers) becomes the id's: the owner's pair
+  re-derives the same id across the restart and the bank re-seats from it
+  (the bank's own pins already key on the opaque id), a different password
+  under the same name is a different account with a fresh grant. The
+  pins.json corruption pin goes with the store.
+- **client.test.js** — the gate's pins reshape to the password field
+  (masked, capped at 64, any string), the pair's storing, the gate's pair
+  rule (up while the pair is incomplete), the answer's re-browse (the
+  listTables on the wire behind the gate's answer, the bank line, the id
+  remembered), the resume's straight-through carrying the pair, and the
+  sign-out's clearing of the id with the pair. The bad-pin/pin-required
+  raises go with the codes.
 - the lobby, bank, and engine units are untouched — the id is opaque to all
   of them, which is the point.
 
@@ -125,6 +162,55 @@ floor. The figures ride the closing commit.
   sentence, gotcha 18 rewritten for the pair-as-id (the wrong password is a
   different account, not a refused one), and the backlog's PIN entry shrunk
   to what remains — the lost-password remedy and the ban list keying.
+
+## Progress — done
+
+- The code read through: the gate (`html/index.html`'s gate block,
+  `render.js`'s `takeLogin`/`renderGate`, `state.js`'s identity,
+  `actions.js`'s wire and ack branches), the server (`handlers.js`'s join and
+  listTables, `server.js`'s wiring, `pins.js`, `lobby.js`'s deps comments,
+  the bank's opaque keying), and the tests (the protocol harness and its pins,
+  the persistence harness and pins pin, the client gate pins).
+- The design settled with the user (above): the pair is the login identity,
+  the server derives the id, nothing about the password is stored, and the
+  pin system goes whole.
+- This plan written and committed alone (`d57ced0`, `docs:`), per the
+  precedent.
+- The test-rewrite findings folded into "The tests" above.
+
+## Progress — next
+
+The order of work, each step closed before the next:
+
+1. **server**: `handlers.js` — the `accountId` helper (the sha256 of the
+   NUL-separated pair) and the `node:crypto` require; the join's pair reads
+   (String-coerced `accountPassword` capped at 64, the bad-payload's new
+   word), the derived `playerId`, the pin block and the claim's settle out,
+   the ack carrying the id; the listTables' pair reads and the ack's id; the
+   header comment's join row. `server.js` — the pins wiring out (the require,
+   the `pinsPath` param, the store, `deps.pins`, the returned handle, the
+   header comment). `lobby.js` — the deps comments lose `pins?`. `.gitignore`
+   — `pins.json` out. Delete `server/pins.js` and `test/pins.test.js`.
+2. **client**: `state.js` (`playerPin` → `playerPassword`, `gateError` out),
+   `main.js` (the id read from storage, `newId()` out, the legacy `playerPin`
+   dropped), `actions.js` (the pair on the join and the browse, `keepId` off
+   the acks, the pin branch out, the `browse()` helper), `render.js` (the
+   gate's password field and pair rule, the re-browse on the answer, the
+   `gateErr` refs out), `html/index.html` (the `passwordInput` —
+   `type="password"`, maxlength 64, both fields' autocomplete staying `off`
+   since the app stores the pair itself — the tagline's pair, the `gateErr`
+   line out), `css/client.css` (the field's width — the pin's 5rem was four
+   digits; `#gateErr` out, the probe tunes the figure).
+3. **tests**: the protocol suite per "The tests" above (the harness, the
+   literals, the pair test, the semantic password cases, the admin pins' ids
+   verified as they come up), the persistence suite, the client suite.
+4. **probe**: `/tmp/opencode/pppw` — the before-run against the unfixed code
+   (the password field missing, the pin field in its place), the fix, the
+   after-run at the four viewports with the figures.
+5. **docs**: README and AGENTS.md per "The docs" above.
+6. **close**: `npm test` and `npm run lint` green; the closing commit
+   (`server, client, html, css, test, docs: …`) with this file's deletion
+   and pins.js's riding it. No push.
 
 ## The close
 
