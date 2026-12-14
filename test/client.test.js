@@ -1748,6 +1748,37 @@ test("lobby: the table list drives the pre-join view", async () => {
 	assert.equal(h.$("gate").hidden, true, "the logged-in player never sees the title page again");
 });
 
+test("lobby: a refused join leaves the in-memory resume where it was", async () => {
+	let h = await harness();
+	reset(h.S, { tableName: "" });
+	h.initDom();
+
+	h.applyTables([
+		{ name: "House Table", players: 2, status: "waiting", sb: 10, bb: 25 },
+		{ name: "High Table", players: 3, status: "waiting", sb: 25, bb: 50 }
+	]);
+	h.render();
+	let rows = () => [ ...h.$("lobbyList").children ];
+
+	// the refused join (table-full, name-taken, bad-password alike — the ack
+	// carries the word): the refused table's name must not stick in the
+	// in-memory resume, or the reconnect's auto-resume lands on the table
+	// that refused the seat and is refused again
+	fake.reply = { ok: false, code: "table-full", message: "the table holds 9 players" };
+	rows()[1].querySelector("button").click();
+	await settle();
+	assert.equal(h.S.tableName, "", "the refused table's name does not stick");
+	assert.equal(h.S.spectator, false, "nor does the watch flag");
+	assert.equal(h.local.getItem("tableName"), null, "and nothing was stored");
+
+	// the accepted join's table rides the state, as ever
+	fake.reply = null;
+	rows()[1].querySelector("button").click();
+	await settle();
+	assert.equal(h.S.tableName, "High Table", "the accepted join's table rides the state");
+	assert.equal(h.local.getItem("tableName"), "High Table", "and the stored identity");
+});
+
 test("lobby: the connected players stand in their own column, and the feeds stay out of it", async () => {
 	let h = await harness();
 	reset(h.S);

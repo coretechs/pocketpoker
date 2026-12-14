@@ -345,9 +345,22 @@ function enterTableFromLobby (tableName, spectator) {
 		STATE.tablePasswords[tableName] = pw.trim();
 	}
 
+	// the picked table's name rides the join — and a refused join (table-full,
+	// name-taken, bad-password) must not leave the in-memory resume pointing
+	// at the table that refused it, or a reconnect auto-resumes onto it
+	// (actions' connect) and is refused again. The refused join's own restore:
+	// join()'s bad-password forget rides before this, keyed on the refused
+	// table's name, which is what the refusal is about
+	let prevTable = STATE.tableName,
+		prevSpectator = STATE.spectator;
 	STATE.tableName = tableName;
 	STATE.spectator = !!spectator;
-	join();
+	join().then(ack => {
+		if(!ack || !ack.ok) {
+			STATE.tableName = prevTable;
+			STATE.spectator = prevSpectator;
+		}
+	});
 }
 
 // "Ann", "Ann and Bob", "Ann, Bob and Cal" — the server log's join, mirrored
