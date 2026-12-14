@@ -188,9 +188,10 @@ p {
 /* the sections: the connection lamp holds the left, the table info the
    middle with the seat controls riding right after it (the Leave button,
    the one way out, up with the first snapshot, and the Sit out toggle a
-   held seat carries), and an empty arm mirrors the lamp's on the right —
-   the two share the slack equally, so the middle stays centred whatever
-   the sides weigh. The links ride the page's foot now. */
+   held seat carries), the Log out button at the cluster's end — the
+   login's way out, up with the name — and an empty arm mirrors the lamp's
+   on the right — the two share the slack equally, so the middle stays
+   centred whatever the sides weigh. The links ride the page's foot now. */
 #header .row {
   gap: 0.5rem;
   align-items: center;

@@ -29,7 +29,9 @@ the password — set when the admin opens the table; a session already at the
 table resumes without it. Two windows that
 pick the same table sit down together, and "Leave" returns
 to the multi-table view — the login's name stays; leaving a table is not
-signing out. The dealer (button holder) starts each hand, or the
+signing out. The header's **Log out** is: it stands the seat up, forgets
+the name and its PIN, and raises the gate again over an empty prompt. The
+dealer (button holder) starts each hand, or the
 table auto-starts after a grace period. Blinds default to 10/25 and are
 configurable per table, including an escalating schedule — a list of levels
 that climb every N hands or every N minutes; the admin's back office opens
@@ -37,7 +39,9 @@ tables with them. Buy-ins are 1000 chips.
 
 The identity (`playerId`, name, PIN, table) lives in the browser's `localStorage`,
 so the player is one player across tabs and restarts — the stacks re-buy at
-every join, and the pin rides the join as the name's proof. Two windows of the same browser therefore share one identity —
+every join, and the pin rides the join as the name's proof. The Log out
+button forgets the login — the name, its PIN, and the table — while the
+playerId, the browser's own session key, stays its own. Two windows of the same browser therefore share one identity —
 the second connection replaces the first, and the stepped-aside window
 returns to the lobby — so playing several seats on one machine wants separate
 browsers, profiles, or an incognito window.

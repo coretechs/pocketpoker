@@ -14,9 +14,10 @@
 <body>
 <!-- the login gate: the pre-identity home page — the chip, the title, and
      the two-field prompt a first visit answers. render() stands it up while
-     the browser holds no name (or the server refuses the stored pin); the
-     answers are the login, stored and never asked again — the name claimed
-     once, the pin its proof. -->
+     the browser holds no name (or the server refuses the stored pin, or the
+     header's Log out signed the browser out); the answers are the login,
+     stored and never asked again — the name claimed once, the pin its
+     proof. -->
 <div id="gate" hidden>
 	<div id="gateBox">
 		<img id="gateLogo" src="images/logo.svg" width="132" height="132" alt="">
@@ -38,6 +39,7 @@
 		<div id="tableInfo"></div>
 		<button id="leave" class="btnQuiet" title="Leave the table" hidden>Leave</button>
 		<button id="away" class="btnQuiet" title="Sit out the rounds — your seat and chips stay" hidden>Sit out</button>
+		<button id="logout" class="btnQuiet" title="Log out — the name and its PIN leave this browser" hidden>Log out</button>
 	</div>
 </div>
 <div id="lobby" class="row" hidden>

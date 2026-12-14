@@ -196,3 +196,26 @@ export function clearTable () {
 	localStorage.removeItem("tableName");
 	notify();
 }
+
+// the sign-out: the seat clears and the login goes with it — the name, its
+// PIN, the remembered table passwords, and both feeds, the next login a
+// stranger's. The playerId stays the browser's: it is the session key, not
+// the account's, and the gate rises over an empty prompt.
+export function clearIdentity () {
+	STATE.snapshot = null;
+	STATE.tableName = "";
+	STATE.peek = false;
+	STATE.spectator = false;
+	STATE.playerName = "";
+	STATE.playerPin = "";
+	STATE.gateError = "";
+	STATE.log = [];
+	STATE.chat = [];
+	STATE.tablePasswords = {};
+	clearPending();
+	localStorage.removeItem("playerName");
+	localStorage.removeItem("playerPin");
+	localStorage.removeItem("tableName");
+	localStorage.removeItem("spectator");
+	notify();
+}

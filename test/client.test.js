@@ -1376,9 +1376,9 @@ test("links: the page's foot carries the Admin and GitHub links, centred", async
 	let h = await harness();
 
 	// the header holds no links any more — the lamp, the table info, the
-	// leave, and the sit-out toggle
+	// leave, the sit-out toggle, and the login's Log out
 	let header = [ ...h.$("header").querySelector(".row").children ].map(e => e.id);
-	assert.deepEqual(header, [ "conn", "tableInfo", "leave", "away" ]);
+	assert.deepEqual(header, [ "conn", "tableInfo", "leave", "away", "logout" ]);
 
 	// the foot's last row closes the page: the two links with a separator
 	// between them, the admin's and the repository's
@@ -1491,6 +1491,71 @@ test("login gate: a refused join raises the gate over the known name", async () 
 		msg: "join",
 		payload: { playerId: "you", name: "You", tableName: "House Table", pin: "4321" }
 	});
+});
+
+test("header: the Log out button signs the browser out — the gate rises, the seat goes with it", async () => {
+	let h = await harness();
+	reset(h.S, { playerPin: "4321" });
+	h.local.setItem("playerId", "you");
+	h.local.setItem("playerName", "You");
+	h.local.setItem("playerPin", "4321");
+	h.local.setItem("tableName", "House Table");
+	h.initDom();
+	h.render();
+
+	// the button is the login's way out: up with the name, seated or in the
+	// lobby alike — and down with it
+	assert.equal(h.$("logout").hidden, false, "the held name carries the button");
+	h.S.playerName = "";
+	h.render();
+	assert.equal(h.$("logout").hidden, true, "no name, no button");
+	h.S.playerName = "You";
+	h.render();
+
+	// the seated sign-out: the leave stands the player up — its session dies
+	// with it server-side — and the login goes with it: the stored pair, the
+	// feeds, the remembered passwords. The playerId is the browser's, and stays.
+	h.applyState(snap({
+		players: [ seat("you", "You"), seat("ada", "Ada") ],
+		log: [ { at: 2, text: "Ada checks", kind: "action" } ]
+	}));
+	h.S.tablePasswords["Locked Table"] = "pw";
+	h.applyEvent({ at: 3, text: "Ada: hi", kind: "chat" });
+	h.render();
+	assert.equal(h.$("logout").hidden, false);
+	h.$("logout").click();
+	await settle();
+
+	assert.deepEqual(fake.sent, [ { msg: "leave", payload: {} } ], "the seat goes with the login");
+	assert.equal(h.S.playerName, "");
+	assert.equal(h.S.playerPin, "");
+	assert.equal(h.S.tableName, "");
+	assert.equal(h.S.spectator, false);
+	assert.equal(h.S.snapshot, null);
+	assert.equal(h.S.log.length, 0, "the feeds go too — the next login a stranger's");
+	assert.equal(h.S.chat.length, 0);
+	assert.deepEqual(h.S.tablePasswords, {}, "the remembered passwords go");
+	assert.equal(h.S.playerId, "you", "the playerId is the browser's, not the account's");
+	assert.equal(h.local.getItem("playerName"), null);
+	assert.equal(h.local.getItem("playerPin"), null);
+	assert.equal(h.local.getItem("tableName"), null);
+	assert.equal(h.local.getItem("spectator"), null);
+	assert.equal(h.local.getItem("playerId"), "you", "the browser keeps its id");
+	assert.equal(h.$("gate").hidden, false, "the gate rises over an empty prompt");
+	assert.equal(h.$("nameInput").value, "");
+
+	// the lobby's sign-out: no table, no leave rides
+	reset(h.S, { playerPin: "4321", tableName: "" });
+	h.local.setItem("playerName", "You");
+	h.local.setItem("playerPin", "4321");
+	fake.sent.length = 0;
+	h.render();
+	assert.equal(h.$("logout").hidden, false, "the lobby carries the button too");
+	h.$("logout").click();
+	await settle();
+	assert.deepEqual(fake.sent, [], "the lobby has nothing to leave");
+	assert.equal(h.S.playerName, "");
+	assert.equal(h.$("gate").hidden, false);
 });
 
 test("lobby: the registry arrives on connect, not only on broadcasts", async () => {

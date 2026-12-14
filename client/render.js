@@ -5,7 +5,7 @@
 // player id, and only when their content signature changes.
 
 import { STATE, togglePeek, notify } from "./state.js";
-import { join, leave, chat, start, act, show, setAway } from "./actions.js";
+import { join, leave, logOut, chat, start, act, show, setAway } from "./actions.js";
 
 const DOM = {
 	gate: document.getElementById("gate"),
@@ -20,6 +20,7 @@ const DOM = {
 	tableInfo: document.getElementById("tableInfo"),
 	leave: document.getElementById("leave"),
 	away: document.getElementById("away"),
+	logout: document.getElementById("logout"),
 	lobby: document.getElementById("lobby"),
 	lobbyList: document.getElementById("lobbyList"),
 	lobbyPlayers: document.getElementById("lobbyPlayers"),
@@ -67,6 +68,7 @@ function cardImg (card, cls) {
 
 export function initDom () {
 	DOM.leave.onclick = () => leave();
+	DOM.logout.onclick = () => logOut();
 
 	// the login gate's prompt: the trimmed name and the four-digit PIN are
 	// the login — stored the moment they are given, before any table, and the
@@ -169,7 +171,9 @@ function renderHeader (s) {
 	// the table info rides the header's middle, and the seat controls ride
 	// right after it: the way out — one button for every view that has a
 	// table: your seat or the watch alike (the lobby has nothing to leave) —
-	// and the sit-out toggle, which only a held seat carries
+	// and the sit-out toggle, which only a held seat carries. The Log out
+	// button rides the cluster's end, but it is the login's, not the seat's:
+	// up with the name, seated or in the lobby alike
 	DOM.tableInfo.textContent = seated ? s.table + "  ·  blinds " + s.sb + "/" + s.bb : "";
 	// an escalating table's header carries its place in the schedule and the
 	// next level: a ticking countdown when minutes drive it (renderTimers
@@ -191,6 +195,7 @@ function renderHeader (s) {
 		DOM.tableInfo.append(more);
 	}
 	DOM.leave.hidden = !seated;
+	DOM.logout.hidden = !STATE.playerName;
 	// the feeds belong to the table: the lobby stands in their place, the
 	// chat's own window and the game log alike staying out of its way
 	DOM.feeds.hidden = !seated;

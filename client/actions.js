@@ -3,7 +3,7 @@
 // The client never advances the game directly: every intent goes through an
 // emit, and ack failures surface as log errors.
 
-import { STATE, applyState, applyEvent, applyError, applyConnection, applyHello, applyTables, applyPlayers, clearSeat, notify } from "./state.js";
+import { STATE, applyState, applyEvent, applyError, applyConnection, applyHello, applyTables, applyPlayers, clearSeat, clearIdentity, notify } from "./state.js";
 
 const socket = io(window.location.origin, { autoConnect: true });
 
@@ -202,6 +202,19 @@ export function leave () {
 		if(!ack || ack.ok !== false) clearSeat();
 		return ack;
 	});
+}
+
+// the sign-out: the login goes — the gate rises over an empty prompt — and
+// the seat goes with it. At a table and connected, the leave stands the
+// player up now (its server-side session dies with the leave, so the
+// logged-out page leaves no ghost on the players' column); offline, the
+// seat's disconnect grace carries it, as it does any dropped window, and a
+// re-login within the grace resumes it. The playerId stays the browser's.
+export function logOut () {
+	let atTable = !!STATE.snapshot || !!STATE.tableName,
+		online = STATE.socketConnected;
+	clearIdentity();
+	if(atTable && online) leave();
 }
 
 export function start () {
