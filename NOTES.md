@@ -1,9 +1,23 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the admin gains the kick — 2026-12-13.)
+the chat's per-user colours stop colliding — 2026-12-13.)
 
 ## Where things stand
+
+- **Every user gets a colour of their own in the chat (2026-12-13)**: the
+  chat pane's per-user colours stop hashing. `chatColor` hashed the name
+  mod 360, and two names could land on the same hue — the feed's promise
+  that every user wears a distinct colour held only by luck. Now a name is
+  handed its hue the first time its speaker speaks: a module map steps
+  names off the golden angle (137.5° a turn), so successive speakers land
+  as far from the last on the wheel as the ring allows and no two users
+  collide within a session — the same user keeps one colour across the
+  whole feed, tables included. Brightness and saturation stay the
+  `hsl(h, 65%, 72%)` that reads well on `#333`; the speakerless line keeps
+  the plain chat green. The chat test grows a third speaker and pins the
+  guarantee: three speakers, three distinct colours, one per user. 232
+  tests, lint clean.
 
 - **The admin gains the kick (2026-12-13)**: the back office can take a
   player off the table and the registry right now — `adminKick`. A seated

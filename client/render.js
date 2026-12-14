@@ -773,12 +773,20 @@ function renderLog () {
 // the chat pane: the table's talk, newest first — its own feed, so the
 // game log's cap never evicts it. Each line wears its speaker's own
 // colour — the name (the text up to the ": " the server's chat lines
-// carry) hashes to a hue, so every user at the table keeps one bright,
-// distinct colour across the feed on the black windows; a line without
-// a speaker (a system oddity) keeps the plain chat green.
+// carry) is handed a hue the first time its speaker speaks, stepped by
+// the golden angle so every name lands as far from the last on the
+// wheel as the ring allows: no hashing, no two users colliding on one
+// hue, each keeping one bright, distinct colour across the feed on the
+// black windows for the session. A line without a speaker (a system
+// oddity) keeps the plain chat green.
+let chatHues = new Map();
+
 function chatColor (name) {
-	let h = 0;
-	for(let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360;
+	let h = chatHues.get(name);
+	if(h === undefined) {
+		h = Math.round(chatHues.size * 137.508) % 360;
+		chatHues.set(name, h);
+	}
 	return "hsl(" + h + ", 65%, 72%)";
 }
 

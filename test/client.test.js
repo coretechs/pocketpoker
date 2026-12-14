@@ -1331,30 +1331,32 @@ test("chat: its own pane beside the game log, newest first, per-user colours, pl
 	h.S.chat = [
 		{ at: 2, text: "Ada: gl hf", kind: "chat" },
 		{ at: 3, text: "Bob: nice hand", kind: "chat" },
-		{ at: 4, text: "<img src=x onerror=alert(1)>", kind: "chat" }
+		{ at: 4, text: "Cy: thanks", kind: "chat" },
+		{ at: 5, text: "<img src=x onerror=alert(1)>", kind: "chat" }
 	];
 	h.render();
 
 	// the chat rides its own pane, newest first — and never bleeds into
 	// the game log's pane
 	let lines = [ ...h.$("chatLog").children ];
-	assert.equal(lines.length, 3);
+	assert.equal(lines.length, 4);
 	assert.equal(lines[0].textContent, "<img src=x onerror=alert(1)>");
 	assert.ok(lines[0].className.includes("logChat"));
 	assert.equal(lines[0].style.color, "", "a line without a speaker keeps the plain chat colour");
-	assert.equal(lines[1].textContent, "Bob: nice hand");
-	assert.equal(lines[2].textContent, "Ada: gl hf");
+	assert.equal(lines[1].textContent, "Cy: thanks");
+	assert.equal(lines[2].textContent, "Bob: nice hand");
+	assert.equal(lines[3].textContent, "Ada: gl hf");
 
-	// each speaker's line wears the colour their name hashes to: set, and
-	// different between the two users here
-	assert.ok(lines[1].style.color, "a spoken line carries its speaker's colour");
-	assert.ok(lines[2].style.color, "each speaker's line carries its own colour");
-	assert.notEqual(lines[1].style.color, lines[2].style.color, "different users, different colours");
+	// each speaker's line wears the colour they were handed when first
+	// seen — a distinct one per user, never a collision
+	let colors = [ lines[1], lines[2], lines[3] ].map(l => l.style.color);
+	assert.ok(colors[0] && colors[1] && colors[2], "each spoken line carries its speaker's colour");
+	assert.equal(new Set(colors).size, 3, "every user gets a colour of their own");
 
 	// the same speaker again keeps the same colour — the colour is the
 	// user's, not the line's
-	h.applyEvent({ at: 5, text: "Ada: again", kind: "chat" });
-	assert.equal(h.$("chatLog").children[0].style.color, lines[2].style.color,
+	h.applyEvent({ at: 6, text: "Ada: again", kind: "chat" });
+	assert.equal(h.$("chatLog").children[0].style.color, lines[3].style.color,
 		"the same user's lines share one colour");
 
 	assert.equal(h.$("chatLog").querySelector("img"), null, "no injected elements");
