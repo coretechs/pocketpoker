@@ -158,6 +158,13 @@ test("hello: every connection announces this boot's version", async t => {
 	// two boots never share a version — the stamp is the change detector
 	// clients reload against, same millisecond or not
 	assert.notEqual(a.hellos[0].version, b.hellos[0].version, "each boot marks itself distinctly");
+
+	// the hello carries the server's clock, so the client's countdowns can
+	// correct the server-epoch deadlines to its own
+	assert.ok(typeof a.hellos[0].now === "number" && isFinite(a.hellos[0].now),
+		"the hello carries the server's clock");
+	assert.ok(Math.abs(a.hellos[0].now - Date.now()) < 10000,
+		"the clock is the server's, now: " + a.hellos[0].now);
 });
 
 test("join: seating, state sync, chat, and auto-start", async t => {

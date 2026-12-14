@@ -3,6 +3,8 @@
 // STATE.snapshot is the latest sanitized `state` payload; everything the
 // renderer draws is derived from it plus the live event log.
 
+import { clearPending } from "./actions.js";
+
 export const STATE = {
 	playerId: "",
 	playerName: "",
@@ -18,7 +20,12 @@ export const STATE = {
 	chat: [],           // chat lines — their own feed, with their own cap
 	peek: false,        // hole cards toggled face-up
 	spectator: false,   // joined as a watcher: no seat, no hole cards
-	serverVersion: null // the version this page first connected to
+	serverVersion: null, // the version this page first connected to
+	// the server's clock minus this page's, from the hello: the snapshots'
+	// deadlines (turnEndsAt, startsAt, the escalation's next.at) ride the
+	// wire as server epochs, and the countdowns tick against this page's
+	// Date.now() — the offset keeps a skewed clock from misreading them
+	serverOffset: 0
 };
 
 const listeners = [];
@@ -71,6 +78,7 @@ export function applyError (e) {
 		STATE.tableName = "";
 		STATE.peek = false;
 		STATE.spectator = false;
+		clearPending(); // the queued intents were bound to the seat that just went
 		notify();
 		return;
 	}
@@ -93,13 +101,15 @@ export function applyConnection (connected) {
 	notify();
 }
 
-// the server's hello on (re)connection: its version. A hello that differs
-// from the one this page first connected to means the server restarted
-// underneath it — the page wears the old build's CSS and JS, so it reloads
-// to pick the new one up (the stored identity resumes the seat on the
-// fresh page's reconnect). Returns true when the page should reload; the
-// first hello only records.
-export function applyHello (version) {
+// the server's hello on (re)connection: its version, and the server's clock.
+// A hello that differs from the one this page first connected to means the
+// server restarted underneath it — the page wears the old build's CSS and JS,
+// so it reloads to pick the new one up (the stored identity resumes the seat
+// on the fresh page's reconnect). The `now` sets the countdown offset: the
+// deadlines are server epochs, the ticks are this page's Date.now(). Returns
+// true when the page should reload; the first hello only records.
+export function applyHello (version, now) {
+	if(typeof now === "number" && isFinite(now)) STATE.serverOffset = Date.now() - now;
 	if(STATE.serverVersion !== null && version !== STATE.serverVersion) return true;
 	STATE.serverVersion = version;
 	return false;
@@ -124,6 +134,7 @@ export function clearSeat () {
 	STATE.playerName = "";
 	STATE.peek = false;
 	STATE.spectator = false;
+	clearPending(); // the queued intents were bound to the seat that just went
 	localStorage.removeItem("playerName");
 	localStorage.removeItem("spectator");
 	localStorage.removeItem("tableName");
@@ -136,6 +147,7 @@ export function clearTable () {
 	STATE.tableName = "";
 	STATE.peek = false;
 	STATE.spectator = false;
+	clearPending();
 	localStorage.removeItem("spectator");
 	localStorage.removeItem("tableName");
 	notify();

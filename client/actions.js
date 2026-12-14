@@ -14,12 +14,55 @@ const socket = io(window.location.origin, { autoConnect: true });
 // and it is lost. Gating here keeps the intents out of that buffer —
 // they wait in this queue and replay once the resume join has re-bound
 // the session to the live socket.
+//
+// Each queued intent carries the state it was issued against (tagOf):
+// the reconnect can carry it past its moment — the hand it meant may
+// have dealt, run, and moved on — so the flush checks the tag against
+// the resumed snapshot and drops what no longer matches, rather than
+// firing a stale fold into the hand that followed.
 let pending = [];
+
+// the state a queued intent was issued against. `leave` carries no tag —
+// it rides whatever the resume lands on; `away` and `chat` are table-
+// bound; `start`, `show`, and an action are bound to the hand (an action,
+// to the turn) as well.
+function tagOf (msg) {
+	let s = STATE.snapshot,
+		tag = { table: STATE.tableName || "" };
+	if(msg === "action" || msg === "start" || msg === "show") tag.round = s ? s.round : null;
+	if(msg === "action") tag.turn = s ? s.turn : null;
+	return tag;
+}
+
+// the tag no longer matches the resumed state: the intent's moment passed
+function staleTag (tag) {
+	let s = STATE.snapshot;
+	if(tag.table && STATE.tableName !== tag.table) return true;
+	if(tag.round !== undefined && (!s || s.round !== tag.round)) return true;
+	if(tag.turn !== undefined && (!s || s.turn !== tag.turn)) return true;
+	return false;
+}
 
 function flushPending () {
 	let queued = pending;
 	pending = [];
-	for(let item of queued) send(item.msg, item.payload).then(item.resolve);
+	for(let item of queued) {
+		// a stale intent resolves instead of riding: its button would
+		// otherwise sit disabled on an ack that never comes
+		if(item.tag && staleTag(item.tag)) {
+			item.resolve({ ok: false, code: "stale", message: "the moment passed while the socket was down" });
+			continue;
+		}
+		send(item.msg, item.payload).then(item.resolve);
+	}
+}
+
+// the queue dies with the seat: an explicit leave, a replaced window, a
+// vanished table — the buffered intents were bound to what just went
+export function clearPending () {
+	let queued = pending;
+	pending = [];
+	for(let item of queued) item.resolve({ ok: false, code: "cleared", message: "the intent went with the table" });
 }
 
 socket.on("connect", () => {
@@ -46,11 +89,12 @@ socket.on("state", s => applyState(s));
 socket.on("tables", tables => applyTables(tables));
 socket.on("event", e => applyEvent(e));
 socket.on("error", e => applyError(e));
-socket.on("hello", ({ version }) => {
+socket.on("hello", hello => {
 	// the server restarted underneath this page — new CSS/JS is out there:
 	// reload so the page wears the new build (the stored identity resumes
-	// the seat on the fresh page's reconnect)
-	if(applyHello(version)) location.reload();
+	// the seat on the fresh page's reconnect). The hello's clock also sets
+	// the countdown offset (applyHello).
+	if(applyHello(hello.version, hello.now)) location.reload();
 });
 
 function emit (msg, payload) {
@@ -70,7 +114,7 @@ async function intent (msg, payload) {
 	// down: the intent waits for the reconnect instead of riding the
 	// socket's own (reordered) buffer
 	if(!STATE.socketConnected) {
-		return new Promise(resolve => pending.push({ msg: msg, payload: payload, resolve: resolve }));
+		return new Promise(resolve => pending.push({ msg: msg, payload: payload, resolve: resolve, tag: tagOf(msg) }));
 	}
 	return send(msg, payload);
 }

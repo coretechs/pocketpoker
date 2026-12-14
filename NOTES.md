@@ -1,9 +1,40 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the home table became permanent — 2026-12-13.)
+the network-race audit's three fixes — 2026-12-13.)
 
 ## Where things stand
+
+- **The network-race audit's three fixes (2026-12-13)**: an audit of the
+  event/timer interleavings (the single-threaded server's races are all of
+  that kind) cleared most of the board — the grace-vs-reconnect, the
+  replaced sockets, the timer re-arm discipline, the server-authoritative
+  actions, the mid-hand stand repairs — and shipped the three that were
+  real. **The countdowns' clocks**: the snapshots' deadlines (`turnEndsAt`,
+  `startsAt`, the escalation's `next.at`) ride the wire as server epochs,
+  but the client ticks them against its own `Date.now()` — a skewed clock
+  misread or froze every countdown. The `hello` now carries `now` beside
+  the version, `applyHello` keeps the offset, and the render's three
+  countdown targets convert through it (`clientTime`); the admin page's
+  grace column was already relative (`graceLeftMs`) and needed nothing.
+  **The stacks flush**: `writeFileSync` landed straight over the live
+  file — a crash mid-write tore it, `load()` swallowed the corruption in
+  silence, and the next settle rewrote it over the ghosts, minting every
+  lost stack back to a buy-in. The flush now writes a side file and
+  reaches the path by rename, and a corrupt file warns instead of
+  failing quiet. **The offline intent queue**: intents buffered across a
+  reconnect carried no memory of the state they were issued against — a
+  fold meant for the hand that ended during the outage folded the hand
+  that followed. Queued intents now tag the state they were issued against
+  (the table always; the hand for `start`/`show`; the hand *and* the turn
+  for an action), the flush drops what the resumed snapshot no longer
+  matches — resolving it, so the button that queued it comes back instead
+  of waiting on an ack that never comes — and the queue dies with the
+  seat on the `replaced` and `table-gone` pushes (`clearPending`). Tests:
+  the hello's clock over the wire, the offset-corrected seat and
+  auto-start countdowns, the stale-drop/fresh-ride/table-ride queue runs,
+  the queue's death with a replaced or vanished table, and the rename
+  flush leaving no side file. 218 tests, lint clean.
 
 - **The home table is permanent (2026-12-13)**: the default table
   ("House Table") is born with the lobby — `HOME_TABLE` exported beside
@@ -1078,6 +1109,15 @@ These cost debugging time; don't "simplify" them away:
      instead of ellipsizing. The log's `100dvh − 590px` is the compressed
      stack's measured budget, not a round number — retune it with the
      probe when the stack above the log changes shape.
+16. **`state.js` and `actions.js` import each other, on purpose**: the
+     offline intent queue lives in `actions.js`, but the seat's departures
+     (`clearSeat`, the `replaced` and `table-gone` pushes) live in
+     `state.js` — and `clearPending` rides an import to reach them. The
+     cycle resolves only because both sides call each other's bindings
+     from inside functions, never at module evaluation; a top-level call
+     across the pair breaks the boot with a `let`/`const` TDZ error. If
+     the queue ever outgrows `actions.js`, move it to its own module
+     rather than leaning harder on the cycle.
 
 ## Next-time candidates
 

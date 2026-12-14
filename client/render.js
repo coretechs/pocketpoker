@@ -122,7 +122,7 @@ function renderHeader (s) {
 			if(esc.next.at) {
 				let countdown = el("span", null, " in ");
 				let tick = el("span", null, "");
-				tick.dataset.countdown = esc.next.at;
+				tick.dataset.countdown = clientTime(esc.next.at);
 				countdown.append(tick);
 				more.append(countdown);
 			}
@@ -253,11 +253,19 @@ function listJoin (names) {
 	return names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
 }
 
+// a server deadline in this page's clock: the countdown spans tick against
+// the client's Date.now() (renderTimers), while the deadlines ride the wire
+// as the server's epochs — the hello's offset (STATE.serverOffset) keeps a
+// skewed clock from misreading or freezing them (0 until the first hello)
+function clientTime (serverTs) {
+	return serverTs - STATE.serverOffset;
+}
+
 // a countdown span: the clock ticks in place (renderTimers), and the role +
 // label give assistive tech a name for it — the text alone is just "12s"
 function countdownSpan (endsAt, label) {
 	let cd = el("span", "countdown");
-	cd.dataset.countdown = endsAt;
+	cd.dataset.countdown = clientTime(endsAt);
 	cd.setAttribute("role", "timer");
 	cd.setAttribute("aria-label", label);
 	return cd;
@@ -644,7 +652,7 @@ function updateSeat (refs, s, p, idx) {
 	// hidden for every but the actor, ticking in place via renderTimers
 	let clock = s.turn === p.id && s.turnEndsAt ? s.turnEndsAt : null;
 	refs.timer.hidden = !clock;
-	if(clock) refs.timer.dataset.countdown = clock;
+	if(clock) refs.timer.dataset.countdown = clientTime(clock);
 
 	// hole cards: revealed at showdown, backs while the hand is live — and
 	// never for a sitting-out seat, which draws none

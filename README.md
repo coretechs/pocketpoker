@@ -187,7 +187,7 @@ the socket.io ack.
 
 | message  | payload | notes |
 |----------|---------|-------|
-| `hello`  | `{ version }` | this boot's version (the package's plus the boot's stamp), pushed on every (re)connection; a client whose page first connected to a different version reloads itself, so a restarted server's CSS/JS changes reach open tabs |
+| `hello`  | `{ version, now }` | this boot's version (the package's plus the boot's stamp), pushed on every (re)connection; a client whose page first connected to a different version reloads itself, so a restarted server's CSS/JS changes reach open tabs. `now` is the server's clock: the snapshots' deadlines (`turnEndsAt`, `startsAt`, the escalation's `next.at`) ride as server epochs, and the client ticks them against its own clock through the offset this sets, so a skewed clock cannot misread them |
 | `tables` | `[ { name, players, max, status, sb, bb, escalation, locked, home } ]` | the lobby registry: every table on offer (`max` is the seat cap, 9; `escalation` the table's schedule view, or `null`; `locked` the join-password flag — the password itself never rides the row; `home` marks the permanent default table, on every row); broadcast on connect-time requests and whenever players join or leave tables |
 | `state`  | `{ v, table, status, round, stage, sb, bb, escalation, button, dealer, spectator, stood, board, pot, players[], turn, turnEndsAt, startsAt, log[], result, you }` | full sanitized snapshot after every transition; `players[].hand` is non-null for the viewer, at a contested showdown, and at an uncontested win once the winner shows, `players[].away` flagging a sitting-out seat (the gate counts the live ones); `you.legal` only for the actor, `you.showable` for an uncontested win's winner before they show; a spectator (`spectator: true`, `you: null`) gets no hole cards at all; a stood player's snapshot carries `stood: { chips, canSit }` — the sit-down view |
 | `event`  | `{ at, text, kind }`             | log line: `join`, `leave`, `hand`, `street`, `action`, `result`, `chat` |
@@ -196,9 +196,9 @@ the socket.io ack.
 The `escalation` view (on `tables` rows and `state` snapshots) is `null` for
 a static table; otherwise it carries `{ unit, every, levels, level, next }`:
 the schedule's pairs, the level in force, and `next` — `{ sb, bb, at, hand }`
-for the level ahead, `at` the wall-clock minute it opens (minutes tables) or
-`hand` the hand it opens at (rounds tables), `next: null` once the schedule's
-last level holds.
+for the level ahead, `at` the wall-clock minute it opens (minutes tables — a
+server epoch, like `turnEndsAt` and `startsAt`) or `hand` the hand it opens
+at (rounds tables), `next: null` once the schedule's last level holds.
 
 ### error codes (in acks)
 

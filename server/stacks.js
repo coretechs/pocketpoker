@@ -39,7 +39,10 @@ class StackStore {
 			data = JSON.parse(raw);
 		}
 		catch {
-			return; // corrupted file: start empty, the next save rewrites it
+			// corrupted file: start empty, the next save rewrites it — the
+			// ghosts are gone, so say so rather than lose them in silence
+			console.warn("[stacks] " + this.filePath + " is unreadable — starting with empty stacks");
+			return;
 		}
 		if(!data || typeof data !== "object" || Array.isArray(data)) return;
 
@@ -87,12 +90,18 @@ class StackStore {
 		return true;
 	}
 
-	// synchronous flush: the file is small and writes happen between hands
+	// synchronous flush: the file is small and writes happen between hands.
+	// The write lands on a side file and reaches the path by rename, so a
+	// crash mid-write costs the flush and not the file — a torn stacks.json
+	// would load empty, and the next settle would rewrite it over the
+	// ghosts, minting every lost stack back to a buy-in
 	save () {
 		if(!this.dirty) return false;
 		let data = {};
 		for(let [ id, chips ] of this.stacks) data[id] = chips;
-		fs.writeFileSync(this.filePath, JSON.stringify(data, null, "\t") + "\n");
+		let tmp = this.filePath + ".tmp";
+		fs.writeFileSync(tmp, JSON.stringify(data, null, "\t") + "\n");
+		fs.renameSync(tmp, this.filePath);
 		this.dirty = false;
 		return true;
 	}

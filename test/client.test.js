@@ -55,6 +55,7 @@ function reset (S, patch) {
 	S.peek = false;
 	S.spectator = false;
 	S.serverVersion = null;
+	S.serverOffset = 0;
 	S.playerId = "you";
 	S.playerName = "You";
 	S.tableName = "House Table";
@@ -136,12 +137,58 @@ test("hello: a changed server version asks the page to reload", async () => {
 	reset(h.S);
 
 	assert.equal(h.applyHello("1.0.0+1"), false, "the first hello only records the version");
+	assert.equal(h.S.serverOffset, 0, "a hello without a clock leaves the offset alone");
 	assert.equal(h.applyHello("1.0.0+1"), false, "the same version rides along");
 	assert.equal(h.applyHello("1.0.0+2"), true, "a new version means the server restarted — reload");
 	assert.equal(h.S.serverVersion, "1.0.0+1", "the version that stuck is the page's first hello's");
 
+	// the hello's clock sets the countdown offset: the server lags the
+	// page by the difference, and the client's ticks ride the offset
+	reset(h.S);
+	let before = Date.now();
+	assert.equal(h.applyHello("1.0.0+1", before - 2500), false, "the first hello records, clock and all");
+	assert.ok(h.S.serverOffset >= 2500 && h.S.serverOffset <= Date.now() - before + 2500,
+		"the offset is the server's lag behind the page: " + h.S.serverOffset);
+
 	reset(h.S);
 	assert.equal(h.applyHello("anything"), false, "a fresh page records its first hello, whatever it says");
+});
+
+test("hello: the countdowns tick against the page's clock, not the server's", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.initDom();
+
+	// the server runs two and a half seconds ahead of this page
+	h.applyHello("1.0.0+1", Date.now() - 2500);
+
+	// a turn deadline the server reads as "now + 4s" is, on this page's
+	// clock, "now + 1.5s" — the rendered target must follow, or a skewed
+	// page misreads every countdown
+	let endsAt = Date.now() + 4000;
+	h.applyState(snap({
+		status: "inhand", turn: "you", turnEndsAt: endsAt,
+		players: [ seat("you", "You"), seat("ada", "Ada") ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: null }
+	}));
+	h.render();
+	let cd = [ ...h.$("playerList").children[0].querySelectorAll("[data-countdown]") ][0];
+	assert.ok(cd, "the turn clock rendered");
+	let target = Number(cd.dataset.countdown);
+	assert.ok(target <= Date.now() + 1600 && target >= Date.now() + 1300,
+		"the seat clock counts the offset-corrected deadline: " + (target - Date.now()) + "ms out");
+
+	// the auto-start countdown rides the same correction
+	h.applyState(snap({
+		players: [ seat("you", "You"), seat("ada", "Ada") ],
+		button: 0, startsAt: Date.now() + 5000
+	}));
+	h.render();
+	cd = h.$("statusLine").querySelector("[data-countdown]");
+	assert.ok(cd, "the auto-start clock rendered");
+	target = Number(cd.dataset.countdown);
+	assert.ok(target <= Date.now() + 2600 && target >= Date.now() + 2300,
+		"the auto-start clock counts the offset-corrected deadline: " + (target - Date.now()) + "ms out");
 });
 
 test("state: a replaced window steps back to the lobby", async () => {
@@ -213,6 +260,97 @@ test("reconnect: intents made while the socket is down wait for the resume", asy
 	await settle();
 	fake.reply = null;
 	assert.deepEqual(fake.sent.map(e => e.msg), [ "listTables", "join" ], "the refused resume drops the buffer");
+});
+
+test("reconnect: a queued intent drops when the hand it meant is gone", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.initDom();
+
+	let legal = { check: false, call: true, raise: true, callAmount: 25, raiseTo: 50, raiseMax: 1000 };
+	let inHand = round => snap({
+		status: "inhand", round: round, turn: "you", turnEndsAt: Date.now() + 30000,
+		players: [ seat("you", "You"), seat("ada", "Ada") ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: legal }
+	});
+	let foldButton = () => [ ...h.$("playerButtons").querySelectorAll("button") ].find(b => b.textContent === "Fold");
+
+	// your turn, hand #1: the socket drops, and the fold waits in the queue
+	h.applyState(inHand(1));
+	h.render();
+	h.applyConnection(false);
+	let fold = foldButton();
+	assert.ok(fold, "the fold button stands");
+	fold.click();
+	await settle();
+	assert.equal(fake.sent.filter(e => e.msg === "action").length, 0, "the fold waits in the queue");
+
+	// the reconnect lands two hands later — still your turn, a different
+	// hand: the queued fold's moment passed, and it drops instead of
+	// folding the hand that followed
+	fake.handlers.connect();
+	h.applyState(inHand(3));
+	await settle();
+	assert.equal(fake.sent.filter(e => e.msg === "action").length, 0, "the stale fold dropped");
+	assert.deepEqual(fake.sent.map(e => e.msg), [ "listTables", "join" ], "only the resume rode");
+
+	// the same hand and the same turn: the intent rides after all
+	reset(h.S);
+	fake.sent.length = 0;
+	h.applyState(inHand(4));
+	h.render();
+	h.applyConnection(false);
+	fold = foldButton();
+	fold.click();
+	await settle();
+	fake.handlers.connect();
+	h.applyState(inHand(4));
+	await settle();
+	assert.equal(fake.sent.filter(e => e.msg === "action").length, 1, "the fresh fold rides the resume");
+	assert.deepEqual(fake.sent.find(e => e.msg === "action").payload, { type: "fold" });
+
+	// chat is table-bound, not hand-bound: it rides whatever the resume lands on
+	reset(h.S);
+	fake.sent.length = 0;
+	h.applyConnection(false);
+	h.$("chatInput").value = "hold that";
+	h.$("chatSend").click();
+	await settle();
+	fake.handlers.connect();
+	h.applyState(snap({ status: "waiting", round: 9, players: [ seat("you", "You") ] }));
+	await settle();
+	assert.equal(fake.sent.filter(e => e.msg === "chat").length, 1, "the chat rides across the hands");
+});
+
+test("reconnect: the queue dies with the seat — replaced or gone", async () => {
+	let h = await harness();
+	reset(h.S);
+	h.initDom();
+
+	// a replaced window: the queued chat dies with the seat it was bound to,
+	// and the next connect rides the resume alone
+	h.applyConnection(false);
+	h.$("chatInput").value = "ghost";
+	h.$("chatSend").click();
+	await settle();
+	h.applyError({ code: "replaced", message: "the player reconnected from another connection" });
+	fake.sent.length = 0;
+	fake.handlers.connect();
+	await settle();
+	assert.deepEqual(fake.sent.map(e => e.msg), [ "listTables", "join" ],
+		"the ghost window's queued chat died with it");
+
+	// a vanished table: the queue dies with the room the same way
+	reset(h.S);
+	fake.sent.length = 0;
+	h.applyConnection(false);
+	h.$("chatInput").value = "orphan";
+	h.$("chatSend").click();
+	await settle();
+	h.applyError({ code: "table-gone", message: "the table closed" });
+	fake.handlers.connect();
+	await settle();
+	assert.equal(fake.sent.filter(e => e.msg === "chat").length, 0, "the orphaned chat died with the table");
 });
 
 test("header: the connection lamp, the table info, chat, and the leave", async () => {

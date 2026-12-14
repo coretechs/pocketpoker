@@ -211,3 +211,26 @@ test("persistence: a corrupted file starts fresh and rewrites on the next hand",
 	assert.deepEqual(JSON.parse(fs.readFileSync(stacksPath, "utf8")), settled,
 		"the hand end rewrites the file with valid stacks");
 });
+
+test("persistence: the flush lands by rename, leaving no side file behind", async t => {
+	let stacksPath = tempFile(t);
+	let srv = await boot(stacksPath);
+	let [p0, p1] = await joinPlayers(srv, [ "p0", "p1" ]);
+	t.after(() => shutdown(srv, [ p0, p1 ]));
+
+	let ack = await p0.emit("start", {});
+	assert.equal(ack.ok, true);
+	await p0.until(x => x.status === "inhand", "hand starts");
+
+	let s = await driveToHandOver([ p0, p1 ]);
+	assert.equal(s.status, "showdown");
+
+	// the settle's flush reaches the path by rename: a crash mid-write costs
+	// the flush, not the file — the previous content survives whole, and the
+	// side file never lingers
+	let settled = settledOf(s);
+	assert.deepEqual(JSON.parse(fs.readFileSync(stacksPath, "utf8")), settled,
+		"the settled stacks are on disk, whole");
+	assert.equal(fs.existsSync(stacksPath + ".tmp"), false,
+		"the side file renamed into place, nothing left behind");
+});

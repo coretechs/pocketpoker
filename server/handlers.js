@@ -2,8 +2,9 @@
 //
 // client → server: joinLobby, listTables, join (optional spectator flag and
 // password), leave, start, action, show, away, chat
-// server → client: hello (this boot's version), state (sanitized snapshot),
-// tables (lobby registry), event (log line), error (the un-acked pushes only)
+// server → client: hello (this boot's version, and the server's clock),
+// state (sanitized snapshot), tables (lobby registry), event (log line),
+// error (the un-acked pushes only)
 //
 // Every handler validates its payload and answers through the socket.io ack;
 // the room does the state work and syncs snapshots to all seated sockets.
@@ -43,8 +44,12 @@ function wire (io, lobby, sessions, options, version) {
 		// hello: this boot's version, on every (re)connection. The client
 		// compares it against the one its page first saw — a disagreement
 		// means the server restarted underneath it, the page wears the old
-		// build's CSS and JS, and it reloads to pick the new one up.
-		socket.emit("hello", { version: version });
+		// build's CSS and JS, and it reloads to pick the new one up. The
+		// `now` is the server's clock: the snapshots' deadlines (turnEndsAt,
+		// startsAt, the escalation's next.at) ride the wire as server epochs,
+		// and the client ticks them against its own Date.now() — the offset
+		// it derives from this keeps a skewed clock from misreading them.
+		socket.emit("hello", { version: version, now: Date.now() });
 
 		const me = () => sessions.bySocket(socket.id);
 
