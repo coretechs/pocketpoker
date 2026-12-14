@@ -507,5 +507,6 @@ module.exports = {
 	DEFAULT_BLINDS: DEFAULT_BLINDS,
 	DEFAULT_CHIPS: DEFAULT_CHIPS,
 	parseLevels: parseLevels,
-	parseEscalation: parseEscalation
+	parseEscalation: parseEscalation,
+	describeHand: evaluator.describeHand
 };

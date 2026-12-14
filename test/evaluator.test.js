@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { rankHand, bestRank, getCombos, handRanks } = require("../engine/evaluator.js");
+const { rankHand, bestRank, getCombos, describeHand, handRanks } = require("../engine/evaluator.js");
 
 test("rankHand: every hand type", () => {
 	assert.deepEqual(rankHand(["2H", "4D", "7S", "9C", "QS"]), [ "High card", 1 + 4 + 32 + 128 + 1024 ]);
@@ -128,4 +128,36 @@ test("getCombos: C(7,5)=21, nothing under 5", () => {
 	assert.equal(getCombos(seven.slice(0, 5)).length, 1);
 	assert.deepEqual(getCombos([ "1", "2" ]), []);
 	assert.equal(getCombos([]).length, 0);
+});
+
+test("describeHand: every hand type in words", () => {
+	assert.equal(describeHand([ "8H", "8S", "4D", "9C", "QS" ]), "Pair of 8's");
+	assert.equal(describeHand([ "8H", "8S", "4D", "4C", "QS" ]), "Two pair, 8's and 4's");
+	assert.equal(describeHand([ "8H", "8S", "8D", "4C", "QS" ]), "Three 8's");
+	assert.equal(describeHand([ "5H", "6D", "7S", "8C", "9H" ]), "9-high straight");
+	assert.equal(describeHand([ "AH", "2D", "3S", "4C", "5H" ]), "5-high straight", "the wheel reads 5-high");
+	assert.equal(describeHand([ "2H", "5H", "9H", "JH", "KH" ]), "King-high flush");
+	assert.equal(describeHand([ "8H", "8S", "8D", "4C", "4S" ]), "8's full of 4's");
+	assert.equal(describeHand([ "8H", "8S", "8D", "8C", "QS" ]), "Four 8's");
+	assert.equal(describeHand([ "5H", "6H", "7H", "8H", "9H" ]), "9-high straight flush");
+	assert.equal(describeHand([ "5H", "6H", "7H", "8H", "9H", "TD", "JC", "QS" ]), "9-high straight flush",
+		"the flush suit's own straight phrases it, not the higher off-suit run");
+	assert.equal(describeHand([ "AH", "KD", "9C", "7S", "4H" ]), "Ace high");
+	assert.equal(describeHand([ "TH", "TS", "9D", "9C", "QS" ]), "Two pair, 10's and 9's", "tens read as 10");
+});
+
+test("describeHand: seven cards phrase the best five, the odd set falls back", () => {
+	// hole and board, the way the result line reads them
+	assert.equal(describeHand([ "QH", "TH", "AH", "KH", "9H", "5H", "2H" ]), "Ace-high flush");
+	assert.equal(describeHand([ "8H", "4S", "8D", "8C", "4H", "KD", "2C" ]), "8's full of 4's");
+	assert.equal(describeHand([ "KH", "KS", "8D", "8C", "8H", "2S", "3D" ]), "8's full of K's",
+		"two trips read the higher as the trips");
+	assert.equal(describeHand([ "AH", "AD", "7H", "7D", "KS", "9C", "2S" ]), "Two pair, A's and 7's");
+	assert.equal(describeHand([ "AH", "2C", "3S", "4H", "5D", "KS", "9C" ]), "5-high straight",
+		"the wheel straight phrases over the ace-high cards");
+
+	// an empty hand, a fold's sentinel: the bare fallback names, never a crash
+	assert.equal(describeHand([]), "Sitting out");
+	assert.equal(describeHand([ "Fold", 0 ]), "Sitting out");
+	assert.equal(describeHand(null), "Sitting out");
 });

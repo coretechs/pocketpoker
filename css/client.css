@@ -934,7 +934,7 @@ p {
   min-width: 0;
   height: 25vh;
   overflow-y: auto;        /* a feed runs longer than its box: scroll it */
-  background-color: #333333;
+  background-color: #000000;
   border-radius: 4px;
 }
 

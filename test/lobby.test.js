@@ -386,7 +386,7 @@ test("lobby: a split result names every winner with their own amount", () => {
 	});
 
 	assert.equal(last.kind, "result");
-	assert.equal(last.text, "Ann and Bob split 200 chips (Ann: 100, Bob: 100) — High card");
+	assert.equal(last.text, "Ann and Bob split 200 chips (Ann: 100, Bob: 100) — Ace high");
 });
 
 test("lobby: side pots to different winners still read as a split", () => {
@@ -408,7 +408,7 @@ test("lobby: side pots to different winners still read as a split", () => {
 	});
 
 	assert.equal(last.kind, "result");
-	assert.equal(last.text, "Ann and Bob split 700 chips (Ann: 300, Bob: 400) — Flush");
+	assert.equal(last.text, "Ann and Bob split 700 chips (Ann: 300, Bob: 400) — Ace-high flush");
 });
 
 test("lobby: a contested showdown reveals the live hands and offers nothing to show", () => {

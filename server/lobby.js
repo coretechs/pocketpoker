@@ -462,13 +462,22 @@ class TableRoom {
 	}
 
 	buildResult () {
-		let t = this.table;
+		let t = this.table,
+			// the result's rank phrase: the winning hand in words — "Pair of
+			// 8's", "Ace-high flush" — phrased off the winner's own cards. An
+			// uncontested win (everyone else folded) shows no hand: the rank
+			// of unshown cards would be theater, so the result carries none;
+			// and a winner whose cards won't phrase (no seat resolved behind
+			// the win, a fold's sentinel) falls back to the bare rank name.
+			rank = null;
+		if(!t.byFold && t.winner.length && t.winner[0] && t.winner[0][0]) {
+			let w = t.winner[1] && t.winner[1].length ? t.players[t.winner[1][0]] : null;
+			rank = w && w.hand.length && w.hand[0] !== "Fold" ? poker.describeHand(w.hand.concat(t.cards)) : t.winner[0][0];
+		}
 		return {
 			round: t.round + 1,
 			board: t.cards,
-			// an uncontested win (everyone else folded) shows no hand: the
-			// rank of unshown cards would be theater, so the result carries none
-			rank: !t.byFold && t.winner.length && t.winner[0] && t.winner[0][0] ? t.winner[0][0] : null,
+			rank: rank,
 			pots: t.lastPayouts,
 			winners: [ ...new Set(t.lastPayouts.reduce((acc, p) => acc.concat(p.winners), [])) ]
 		};

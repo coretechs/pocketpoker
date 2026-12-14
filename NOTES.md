@@ -5,6 +5,26 @@ the join gap's close — 2026-12-13.)
 
 ## Where things stand
 
+- **The result line names the hand, and the feeds go black (2026-12-13)**:
+  two feeds changes. The message windows (`#messages`, `#chatLog`) drop
+  their `#333` grey for the page's own black — the brightened kind colours
+  and the per-speaker chat hues carry the read on `#000` now. And the
+  result line stops naming the bare rank: it phrases the winning hand the
+  way poker speaks it. `buildResult`'s `rank` rides `poker.describeHand`
+  (a new `engine/evaluator.js` export, re-exported through the poker.js
+  facade) over the winner's own cards — hole and board — phrasing the best
+  five as "Pair of 8's", "Two pair, A's and 7's", "Three 8's", "9-high
+  straight", "King-high flush", "8's full of 4's", "Four 8's", "Ace high";
+  the wheel reads 5-high, a straight flush phrases its own suit's straight
+  (not a higher off-suit run), tens read as 10, and a set that won't phrase
+  (an uncontested win carries no rank at all, as ever; a fold's sentinel,
+  an empty hand) falls back to the bare rank name. The snapshot's shape is
+  untouched — `rank` stays the one display string it always was, the client
+  never read it — so the wire and the render ride unchanged. Tests: the
+  evaluator's describeHand suite (every type, the seven-card best-five
+  picks, the wheel, the fallbacks) and the two lobby result texts re-pinned
+  ("— Ace high", "— Ace-high flush"). 226 tests, lint clean.
+
 - **The feeds brighten, and the chat goes per-user (2026-12-13)**: the game
   log's kind colours step up a band for readability on the dark windows —
   the join/leave/hand grey `#888` → `#aaa`, the action/street grey `#bb` →

@@ -181,9 +181,75 @@ function getCombos (arr) {
 	return combos;
 }
 
+// the display vocabulary: a rank code's spoken name, its value for
+// high-card and straight purposes, and the spoken name of a value
+
+const CODE_NAMES = { "2": "2", "3": "3", "4": "4", "5": "5", "6": "6", "7": "7", "8": "8", "9": "9", "T": "10", "J": "J", "Q": "Q", "K": "K", "A": "A" };
+const CODE_VALUES = { "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, "9": 9, "T": 10, "J": 11, "Q": 12, "K": 13, "A": 14 };
+const VALUE_NAMES = { 2: "2", 3: "3", 4: "4", 5: "5", 6: "6", 7: "7", 8: "8", 9: "9", 10: "Ten", 11: "Jack", 12: "Queen", 13: "King", 14: "Ace" };
+
+// the high card of the best straight among values — five consecutive, the
+// wheel reading 5-high (its ace counts low as well); 0 when none lies in them
+function straightHigh (values) {
+	let vals = [ ...new Set(values) ];
+	if(vals.includes(14)) vals.push(1);
+	vals.sort((a, b) => b - a);
+	for(let i = 0; i <= vals.length - 5; i++) {
+		if(vals[i] - vals[i + 4] === 4) return vals[i];
+	}
+	return 0;
+}
+
+// a hand in words, the way poker speaks it — the result line's detail: the
+// winner's cards (hole and board) phrased as "Pair of 8's", "Ace-high
+// flush", "8's full of 4's", "Ace high". The best five of the set rank
+// first; a set that won't phrase (an empty hand, a fold's sentinel, a rank
+// from some future day) falls back to its bare rank name.
+function describeHand (cards) {
+	let set = (cards || []).filter(c => c && CODE_VALUES[c[0]] !== undefined),
+		best = set.length >= 5 ? bestRank(getCombos(set).map(rankHand))[0]
+				: set.length ? bestRank([ rankHand(set) ])[0]
+				: [ "Sitting out", -1 ],
+		rank = best[0],
+		counts = new Map(),
+		bySuit = { H: [], D: [], C: [], S: [] },
+		values = [];
+
+	for(let c of set) {
+		counts.set(c[0], (counts.get(c[0]) || 0) + 1);
+		bySuit[c[1]].push(CODE_VALUES[c[0]]);
+		values.push(CODE_VALUES[c[0]]);
+	}
+
+	// the one suit carrying five or more cards phrases a flush's high card
+	let flush = Object.keys(bySuit).find(suit => bySuit[suit].length >= 5),
+		// the rank codes by count then value — pairs, trips, and quads in
+		// playing order, so a full house reads trips over pair (and two
+		// trips read the higher as the trips), and two pair its upper pair
+		ordered = [ ...counts ].sort((a, b) => b[1] - a[1] || CODE_VALUES[b[0]] - CODE_VALUES[a[0]]),
+		plural = code => CODE_NAMES[code] + "'s";
+
+	switch(rank) {
+		case "Straight flush": return VALUE_NAMES[straightHigh(flush ? bySuit[flush] : [])] + "-high straight flush";
+		case "Four of a kind": return "Four " + plural(ordered.find(e => e[1] === 4)[0]);
+		case "Full house": return plural(ordered[0][0]) + " full of " + plural(ordered[1][0]);
+		case "Flush": return VALUE_NAMES[Math.max(...bySuit[flush])] + "-high flush";
+		case "Straight": return VALUE_NAMES[straightHigh(values)] + "-high straight";
+		case "Three of a kind": return "Three " + plural(ordered[0][0]);
+		case "Two pair": {
+			let top = ordered.filter(e => e[1] >= 2).slice(0, 2);
+			return "Two pair, " + plural(top[0][0]) + " and " + plural(top[1][0]);
+		}
+		case "Pair": return "Pair of " + plural(ordered[0][0]);
+		case "High card": return VALUE_NAMES[Math.max(...values)] + " high";
+		default: return rank;
+	}
+}
+
 module.exports = {
 	rankHand: rankHand,
 	bestRank: bestRank,
 	getCombos: getCombos,
+	describeHand: describeHand,
 	handRanks: handRanks
 };

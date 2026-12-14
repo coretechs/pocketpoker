@@ -758,8 +758,8 @@ function renderLog () {
 // game log's cap never evicts it. Each line wears its speaker's own
 // colour — the name (the text up to the ": " the server's chat lines
 // carry) hashes to a hue, so every user at the table keeps one bright,
-// distinct colour across the feed; a line without a speaker (a system
-// oddity) keeps the plain chat green.
+// distinct colour across the feed on the black windows; a line without
+// a speaker (a system oddity) keeps the plain chat green.
 function chatColor (name) {
 	let h = 0;
 	for(let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360;
