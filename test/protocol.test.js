@@ -6,23 +6,28 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { io: connect } = require("socket.io-client");
 const { start } = require("../server/server.js");
-const { hash } = require("../server/pins.js");
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// the harness's constant PIN: every join rides it, so a shared name across
-// tables within one test is the same account, not a clash — the pin tests
-// below ride their own
-const PIN = "1234";
+// the harness's constant password: every join rides it, so a shared name
+// across tables within one test is the same account, not a clash — the pair
+// tests below ride their own
+const PW = "hunter2";
 
-// every boot gets its own ledger, history, pins, and bank file, so each test
-// starts from an empty history, an empty registry, and an empty bank instead
-// of inheriting what an earlier test noted
+// the account id's formula, implemented here in the test's own crypto: the
+// sha256 hex of the NUL-separated pair. The pair pin checks the server's ack
+// against it, so the formula itself is pinned, not trusted
+const accountId = (name, password) => crypto.createHash("sha256").update(name + "\u0000" + password).digest("hex");
+
+// every boot gets its own ledger, history, and bank file, so each test starts
+// from an empty history and an empty bank instead of inheriting what an
+// earlier test noted
 const ledgerDir = fs.mkdtempSync(path.join(os.tmpdir(), "pokerpoker-protocol-"));
 let bootCount = 0;
 test.after(() => fs.rmSync(ledgerDir, { recursive: true, force: true }));
@@ -33,7 +38,6 @@ async function boot (options, ledgerPath, adminPassword, adminThrottle, historyP
 		port: 0,
 		ledgerPath: ledgerPath || path.join(ledgerDir, "ledger-" + n + ".json"),
 		historyPath: historyPath || path.join(ledgerDir, "history-" + n + ".json"),
-		pinsPath: path.join(ledgerDir, "pins-" + n + ".json"),
 		bankPath: path.join(ledgerDir, "bank-" + n + ".json"),
 		adminPassword: adminPassword,
 		adminThrottle: adminThrottle,
@@ -41,9 +45,9 @@ async function boot (options, ledgerPath, adminPassword, adminThrottle, historyP
 	});
 }
 
-function makePlayer (srv, id, name) {
+function makePlayer (srv, name, password = PW) {
 	let socket = connect("http://localhost:" + srv.port, { transports: [ "websocket" ], forceNew: true }),
-		w = { socket: socket, id: id, name: name, states: [], tables: [], players: [], events: [], errors: [], hellos: [], waiters: [] };
+		w = { socket: socket, id: accountId(name, password), name: name, password: password, states: [], tables: [], players: [], events: [], errors: [], hellos: [], waiters: [] };
 
 	socket.on("hello", h => w.hellos.push(h));
 	socket.on("state", s => {
@@ -95,8 +99,8 @@ function makePlayer (srv, id, name) {
 		});
 	});
 
-	w.join = () => w.emit("join", { playerId: w.id, name: w.name, pin: PIN });
-	w.joinTable = tableName => w.emit("join", { playerId: w.id, name: w.name, tableName: tableName, pin: PIN });
+	w.join = () => w.emit("join", { name: w.name, accountPassword: w.password });
+	w.joinTable = tableName => w.emit("join", { name: w.name, accountPassword: w.password, tableName: tableName });
 	w.seated = () => w.until(s => s.status === "waiting" && s.you && s.you.seat >= 0, name + " seated");
 
 	// wait for a broadcast table list to satisfy pred (the shared waiters fire
@@ -143,7 +147,7 @@ function makePlayer (srv, id, name) {
 // join n players and wait until every one of them has a seated state
 async function joinAll (srv, count) {
 	let players = [];
-	for(let i = 0; i < count; i++) players.push(await makePlayer(srv, "p" + i, "Player" + i));
+	for(let i = 0; i < count; i++) players.push(await makePlayer(srv, "Player" + i));
 	for(let p of players) {
 		let ack = await p.join();
 		assert.equal(ack.ok, true, p.name + " joins: " + JSON.stringify(ack));
@@ -184,7 +188,7 @@ async function shutdown (srv, players) {
 
 test("hello: every connection announces this boot's version", async t => {
 	let srvA = await boot(), srvB = await boot();
-	let a = makePlayer(srvA, "ha", "Ha"), b = makePlayer(srvB, "hb", "Hb");
+	let a = makePlayer(srvA, "Ha"), b = makePlayer(srvB, "Hb");
 	t.after(() => shutdown(srvA, [a]));
 	t.after(() => shutdown(srvB, [b]));
 
@@ -239,7 +243,7 @@ test("join: seating, state sync, chat, and auto-start", async t => {
 	assert.equal(s.stage, 1);
 	assert.deepEqual(s.board, []);
 	assert.equal(s.you.hand.length, 2, "hole cards go to their owner");
-	assert.equal(s.players.find(p => p.id === "p1").hand, null, "others stay hidden");
+	assert.equal(s.players.find(p => p.id === p1.id).hand, null, "others stay hidden");
 	assert.ok(p0.events.some(e => /Hand #1/.test(e.text)), "hand announced");
 });
 
@@ -250,7 +254,7 @@ test("start: dealer-only, then a full hand plays out to the next round", async t
 
 	let s = p0.latest();
 	let dealer = s.players[s.button];
-	assert.equal(dealer.id, "p0");
+	assert.equal(dealer.id, p0.id);
 
 	let ack = await p1.emit("start", {});
 	assert.equal(ack.ok, false);
@@ -263,7 +267,7 @@ test("start: dealer-only, then a full hand plays out to the next round", async t
 
 	// hands stay hidden from the others while the hand is live
 	assert.equal(s.you.hand.length, 2);
-	assert.equal(s.players.find(p => p.id === "p2").hand, null);
+	assert.equal(s.players.find(p => p.id === p2.id).hand, null);
 
 	s = await driveToHandOver([p0, p1, p2]);
 	assert.equal(s.status, "showdown");
@@ -294,10 +298,10 @@ test("show: the uncontested winner puts their hand up for the table", async t =>
 	// the winner may show
 	ack = await p0.emit("start", {});
 	assert.equal(ack.ok, true);
-	let s = await p0.until(x => x.status === "inhand" && x.turn === "p0", "hand starts");
+	let s = await p0.until(x => x.status === "inhand" && x.turn === p0.id, "hand starts");
 	ack = await p0.emit("action", { type: "raise", to: s.you.legal.raiseTo });
 	assert.equal(ack.ok, true);
-	await p1.until(x => x.status === "inhand" && x.turn === "p1", "p1 to act");
+	await p1.until(x => x.status === "inhand" && x.turn === p1.id, "p1 to act");
 	ack = await p1.emit("action", { type: "fold" });
 	assert.equal(ack.ok, true);
 
@@ -313,8 +317,8 @@ test("show: the uncontested winner puts their hand up for the table", async t =>
 	// the show puts the winner's hand up for the table — once
 	ack = await p0.emit("show", {});
 	assert.equal(ack.ok, true, "show acked: " + JSON.stringify(ack));
-	let other = await p1.until(x => x.players.find(p => p.id === "p0").hand !== null, "the show lands");
-	assert.equal(other.players.find(p => p.id === "p0").hand.length, 2, "the winner's hand rides the folder's view");
+	let other = await p1.until(x => x.players.find(p => p.id === p0.id).hand !== null, "the show lands");
+	assert.equal(other.players.find(p => p.id === p0.id).hand.length, 2, "the winner's hand rides the folder's view");
 	assert.ok(p1.events.some(e => e.kind === "action" && e.text === "Player0 shows " + s.you.hand.join(" ")), "the show is logged, naming the cards");
 
 	ack = await p0.emit("show", {});
@@ -337,12 +341,12 @@ test("blinds: server options flow through to the room and the hand", async t => 
 	s = await p0.until(x => x.status === "inhand", "hand starts");
 
 	// blinds post at the configured amounts: button 0 → SB p1, BB p2
-	assert.equal(s.players.find(p => p.id === "p1").wager, 25);
-	assert.equal(s.players.find(p => p.id === "p2").wager, 50);
+	assert.equal(s.players.find(p => p.id === p1.id).wager, 25);
+	assert.equal(s.players.find(p => p.id === p2.id).wager, 50);
 	assert.ok(p0.events.some(e => /blinds 25\/50/.test(e.text)), "the hand is announced with the blinds");
 
 	// the min raise scales with the big blind: p0 (UTG) faces the 50 BB
-	assert.equal(s.turn, "p0", "preflop order is untouched by the blinds");
+	assert.equal(s.turn, p0.id, "preflop order is untouched by the blinds");
 	assert.equal(s.you.legal.raiseTo, 100);
 
 	s = await driveToHandOver([p0, p1, p2]);
@@ -352,9 +356,9 @@ test("blinds: server options flow through to the room and the hand", async t => 
 
 test("blinds: the schedule escalates hand by hand over the wire", async t => {
 	let srv = await boot({ startMs: 60000, turnMs: 5000, resultMs: 120 }, undefined, "s3cret");
-	let admin = await makePlayer(srv, "adm", "Adm"),
-		p0 = await makePlayer(srv, "p0", "Player0"),
-		p1 = await makePlayer(srv, "p1", "Player1");
+	let admin = await makePlayer(srv, "Adm"),
+		p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1");
 	t.after(() => shutdown(srv, [ admin, p0, p1 ]));
 
 	let ack = await admin.emit("adminLogin", { password: "s3cret" });
@@ -362,10 +366,10 @@ test("blinds: the schedule escalates hand by hand over the wire", async t => {
 	ack = await admin.emit("adminCreateTable", { name: "Esc", levels: "10/25, 20/40", escalation: { unit: "rounds", every: 1 } });
 	assert.equal(ack.ok, true);
 
-	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "Esc", pin: PIN });
+	ack = await p0.emit("join", { name: "Player0", tableName: "Esc", accountPassword: PW });
 	assert.equal(ack.ok, true);
 	await p0.seated();
-	ack = await p1.emit("join", { playerId: "p1", name: "Player1", tableName: "Esc", pin: PIN });
+	ack = await p1.emit("join", { name: "Player1", tableName: "Esc", accountPassword: PW });
 	assert.equal(ack.ok, true);
 	await p1.seated();
 
@@ -395,8 +399,8 @@ test("blinds: the schedule escalates hand by hand over the wire", async t => {
 	assert.equal(s.escalation.level, 1);
 	assert.equal(s.escalation.next, null, "the schedule's end holds");
 	// heads-up: the button (p1, the seat the button moved to) posts the small
-	assert.equal(s.players.find(p => p.id === "p1").wager, 20);
-	assert.equal(s.players.find(p => p.id === "p0").wager, 40);
+	assert.equal(s.players.find(p => p.id === p1.id).wager, 20);
+	assert.equal(s.players.find(p => p.id === p0.id).wager, 40);
 	assert.ok(p0.events.some(e => e.text === "The blinds rise to 20/40"), "the rise is logged");
 	assert.ok(p0.events.some(e => /Hand #2 — blinds 20\/40/.test(e.text)), "hand two announces the risen blinds");
 
@@ -433,7 +437,7 @@ test("action: authorization and payload validation", async t => {
 
 	await p0.emit("start", {});
 	let s = await p0.until(x => x.status === "inhand", "hand starts");
-	assert.equal(s.turn, "p0", "heads-up: the button acts first preflop");
+	assert.equal(s.turn, p0.id, "heads-up: the button acts first preflop");
 
 	// out of turn
 	let ack = await p1.emit("action", { type: "check" });
@@ -457,8 +461,8 @@ test("action: authorization and payload validation", async t => {
 	// the legal minimum raise goes through
 	ack = await p0.emit("action", { type: "raise", to: raiseTo });
 	assert.equal(ack.ok, true);
-	s = await p0.until(x => x.turn === "p1", "turn passes to the BB");
-	assert.equal(s.players.find(p => p.id === "p0").wager, raiseTo, "the raise sits in front");
+	s = await p0.until(x => x.turn === p1.id, "turn passes to the BB");
+	assert.equal(s.players.find(p => p.id === p0.id).wager, raiseTo, "the raise sits in front");
 });
 
 test("reconnect: the same playerId resumes the seat mid-hand", async t => {
@@ -471,9 +475,9 @@ test("reconnect: the same playerId resumes the seat mid-hand", async t => {
 		hand = p0.latest().you.hand;
 
 	p0.socket.disconnect();
-	await p1.until(s => s.players.find(p => p.id === "p0").connected === false, "p0 shows disconnected");
+	await p1.until(s => s.players.find(p => p.id === p0.id).connected === false, "p0 shows disconnected");
 
-	let p0b = await makePlayer(srv, "p0", "Player0");
+	let p0b = await makePlayer(srv, "Player0");
 	t.after(() => p0b.socket.disconnect());
 	let ack = await p0b.join();
 	assert.equal(ack.ok, true);
@@ -481,7 +485,7 @@ test("reconnect: the same playerId resumes the seat mid-hand", async t => {
 	let s = await p0b.until(x => x.status === "inhand" && x.you && x.you.seat === seat, "seat resumed");
 	assert.deepEqual(s.you.hand, hand, "same hole cards");
 	assert.ok(p0b.events.some(e => /reconnects/.test(e.text)), "reconnect logged");
-	assert.equal(p1.latest().players.find(p => p.id === "p0").connected, true);
+	assert.equal(p1.latest().players.find(p => p.id === p0.id).connected, true);
 });
 
 test("turn timer: an idle actor times out and the hand moves on", async t => {
@@ -497,7 +501,7 @@ test("turn timer: an idle actor times out and the hand moves on", async t => {
 	let s = await p0.until(x => x.status === "showdown", "timeout ends the hand", 3000);
 	assert.ok(p0.events.some(e => /times out/.test(e.text)), "timeout logged");
 	assert.deepEqual(s.result.winners, ["Player1"], "the live player takes the pot");
-	assert.equal(s.players.find(p => p.id === "p1").chips, 975 + 35, "SB dead money included");
+	assert.equal(s.players.find(p => p.id === p1.id).chips, 975 + 35, "SB dead money included");
 	assert.equal(s.players.reduce((sum, p) => sum + p.chips, 0), 2000, "chips conserved");
 });
 
@@ -508,7 +512,7 @@ test("leave: standing mid-hand puts street wagers into the pot", async t => {
 
 	await p0.until(x => x.status === "inhand", "hand starts");
 	await p2.until(x => x.status === "inhand", "p2 sees the hand");
-	let cashed = p2.latest().players.find(p => p.id === "p2").chips;
+	let cashed = p2.latest().players.find(p => p.id === p2.id).chips;
 	assert.equal(cashed, 975, "p2 sits on the big blind");
 
 	let ack = await p2.emit("leave", {});
@@ -529,13 +533,13 @@ test("leave: standing mid-hand puts street wagers into the pot", async t => {
 	assert.equal(ack.ok, true);
 	assert.equal(ack.bank, 0, "the seat's buy-in emptied the entry behind it");
 	s = p2.latest();
-	assert.equal(s.players.find(p => p.id === "p2").chips, 975, "the rejoin reseats from the bank at the cashed-out stack");
+	assert.equal(s.players.find(p => p.id === p2.id).chips, 975, "the rejoin reseats from the bank at the cashed-out stack");
 });
 
 test("move: a mid-hand table move re-buys from the bank at the new table", async t => {
 	let srv = await boot({ startMs: 5000, turnMs: 5000 });
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		p1 = await makePlayer(srv, "p1", "Player1");
+	let p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1");
 	t.after(() => shutdown(srv, [p0, p1]));
 
 	let ack = await p0.join();
@@ -561,7 +565,7 @@ test("move: a mid-hand table move re-buys from the bank at the new table", async
 	ack = await p1.joinTable("High Table");
 	assert.equal(ack.ok, true);
 	let s = await p1.until(x => x.table === "High Table" && x.you && x.you.seat >= 0, "the move lands");
-	assert.equal(s.players.find(p => p.id === "p1").chips, 975, "the move reseats from the bank at the cashed-out stack");
+	assert.equal(s.players.find(p => p.id === p1.id).chips, 975, "the move reseats from the bank at the cashed-out stack");
 	assert.equal(ack.bank, 0, "and the seat's buy-in emptied the entry behind it");
 	assert.ok(p0.events.some(e => /Player1 leaves the table mid-hand/.test(e.text)), "the old-table stand is logged");
 
@@ -577,9 +581,12 @@ test("move: a mid-hand table move re-buys from the bank at the new table", async
 
 test("join: a name clash at the new table keeps the old seat", async t => {
 	let srv = await boot({ startMs: 5000, turnMs: 5000 });
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		p1 = await makePlayer(srv, "p1", "Player1"),
-		p2 = await makePlayer(srv, "p2", "Player0");
+	let p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1"),
+		// the same name under another password: another account, another id —
+		// the harness password here would derive p0's id and move p0's seat
+		// instead of joining
+		p2 = await makePlayer(srv, "Player0", "pw2");
 	t.after(() => shutdown(srv, [p0, p1, p2]));
 
 	let ack = await p0.join();
@@ -595,25 +602,28 @@ test("join: a name clash at the new table keeps the old seat", async t => {
 	assert.equal(ack.ok, true);
 	await p2.seated();
 
-	// p1 tries to move to the High Table under the name p2 already holds
-	ack = await p1.emit("join", { playerId: "p1", name: "Player0", tableName: "High Table", pin: PIN });
+	// p1's join under the name p2 already holds — the harness pair derives
+	// p0's id, so the move aims at p0's account, and the per-table guard
+	// trips name-taken against p2's seat
+	ack = await p1.emit("join", { name: "Player0", tableName: "High Table", accountPassword: PW });
 	assert.equal(ack.ok, false);
 	assert.equal(ack.code, "name-taken");
 
 	// the refusal cost nothing: p1 still sits at the House Table under their name
 	let s = await p1.until(x => x.table === "House Table" && x.you && x.you.seat >= 0, "p1 never left");
-	assert.equal(s.players.find(p => p.id === "p1").name, "Player1", "the seat kept its name");
+	assert.equal(s.players.find(p => p.id === p1.id).name, "Player1", "the seat kept its name");
 
-	// a move under a free name works as before
-	ack = await p1.emit("join", { playerId: "p1", name: "Al", tableName: "High Table", pin: PIN });
+	// a move under their own free name works as before — the pair rides it,
+	// and the session it derives is p1's
+	ack = await p1.joinTable("High Table");
 	assert.equal(ack.ok, true);
 	s = await p1.until(x => x.table === "High Table" && x.you && x.you.seat >= 0, "the move lands");
-	assert.equal(s.players.length, 2, "the High Table holds p2 and the renamed p1");
+	assert.equal(s.players.length, 2, "the High Table holds p2 and p1");
 });
 
 test("join: an unknown table name falls back to the home table", async t => {
 	let srv = await boot({ startMs: 60000 });
-	let p0 = await makePlayer(srv, "p0", "Player0");
+	let p0 = await makePlayer(srv, "Player0");
 	t.after(() => shutdown(srv, [ p0 ]));
 
 	// a join never opens a table: the stale name — a page reloaded onto a
@@ -622,8 +632,8 @@ test("join: an unknown table name falls back to the home table", async t => {
 	let ack = await p0.joinTable("Nowhere");
 	assert.equal(ack.ok, true);
 	let s = await p0.until(x => x.table === "House Table" && x.you && x.you.seat >= 0, "the fallback seat");
-	assert.equal(s.players.find(p => p.id === "p0").name, "Player0", "the seat is the joiner's");
-	assert.equal(srv.sessions.get("p0").tableName, "House Table", "the session binds to the home table");
+	assert.equal(s.players.find(p => p.id === p0.id).name, "Player0", "the seat is the joiner's");
+	assert.equal(srv.sessions.get(p0.id).tableName, "House Table", "the session binds to the home table");
 
 	// no zombie room: the registry is the home table alone
 	ack = await p0.emit("listTables", {});
@@ -635,8 +645,8 @@ test("join: an unknown table name falls back to the home table", async t => {
 
 test("join: a seating failure after the bind cleans the session up", async t => {
 	let srv = await boot({ startMs: 60000 });
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		p1 = await makePlayer(srv, "p1", "Player1");
+	let p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1");
 	t.after(() => shutdown(srv, [ p0, p1 ]));
 
 	let ack = await p0.join();
@@ -655,8 +665,8 @@ test("join: a seating failure after the bind cleans the session up", async t => 
 		ack = await p1.join();
 		assert.equal(ack.ok, false);
 		assert.equal(ack.code, "name-taken");
-		assert.equal(srv.sessions.get("p1"), undefined, "the stranded session goes");
-		assert.equal(srv.lobby.get("House Table").seatOf("p1"), -1, "no seat was taken");
+		assert.equal(srv.sessions.get(p1.id), undefined, "the stranded session goes");
+		assert.equal(srv.lobby.get("House Table").seatOf(p1.id), -1, "no seat was taken");
 		let sock = srv.io.sockets.sockets.get(p1.socket.id);
 		assert.ok(sock && !sock.rooms.has("table:House Table"), "the socket leaves the room");
 	}
@@ -673,8 +683,8 @@ test("join: a seating failure after the bind cleans the session up", async t => 
 test("join: the table holds nine — a tenth fresh joiner is refused", async t => {
 	let srv = await boot({ startMs: 60000 });   // no auto-start: the table just sits waiting
 	let players = await joinAll(srv, 9);
-	let p9 = await makePlayer(srv, "p9", "Player9"),
-		spec = await makePlayer(srv, "sp", "Watcher");
+	let p9 = await makePlayer(srv, "Player9"),
+		spec = await makePlayer(srv, "Watcher");
 	t.after(() => shutdown(srv, [ ...players, p9, spec ]));
 
 	// the tenth player is refused with table-full
@@ -688,7 +698,7 @@ test("join: the table holds nine — a tenth fresh joiner is refused", async t =
 	await players[0].seated();
 
 	// spectators take no seat: the full table still watches them in
-	ack = await spec.emit("join", { playerId: "sp", name: "Watcher", spectator: true, pin: PIN });
+	ack = await spec.emit("join", { name: "Watcher", spectator: true, accountPassword: PW });
 	assert.equal(ack.ok, true);
 
 	// the registry carries the cap, so the lobby can grey out a full table
@@ -700,9 +710,9 @@ test("join: the table holds nine — a tenth fresh joiner is refused", async t =
 
 test("join: a locked table asks its password — the bound session resumes without it", async t => {
 	let srv = await boot({ startMs: 60000 }, undefined, "s3cret");
-	let admin = await makePlayer(srv, "adm", "Adm"),
-		p0 = await makePlayer(srv, "p0", "Player0"),
-		spec = await makePlayer(srv, "sp", "Watcher");
+	let admin = await makePlayer(srv, "Adm"),
+		p0 = await makePlayer(srv, "Player0"),
+		spec = await makePlayer(srv, "Watcher");
 	t.after(() => shutdown(srv, [ admin, p0, spec ]));
 
 	let ack = await admin.emit("adminLogin", { password: "s3cret" });
@@ -726,7 +736,7 @@ test("join: a locked table asks its password — the bound session resumes witho
 	ack = await p0.joinTable("VIP");
 	assert.equal(ack.ok, false);
 	assert.equal(ack.code, "password-required");
-	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "VIP", password: "nope", pin: PIN });
+	ack = await p0.emit("join", { name: "Player0", tableName: "VIP", password: "nope", accountPassword: PW });
 	assert.equal(ack.ok, false);
 	assert.equal(ack.code, "bad-password");
 
@@ -736,18 +746,18 @@ test("join: a locked table asks its password — the bound session resumes witho
 	assert.ok(s.you && s.you.seat >= 0, "p0 never left the House Table");
 
 	// the watch is gated the same: a locked table admits no fresh watcher
-	ack = await spec.emit("join", { playerId: "sp", name: "Watcher", tableName: "VIP", spectator: true, pin: PIN });
+	ack = await spec.emit("join", { name: "Watcher", tableName: "VIP", spectator: true, accountPassword: PW });
 	assert.equal(ack.code, "password-required");
 
 	// the right password seats — and carries the move through
-	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "VIP", password: "s3cret", pin: PIN });
+	ack = await p0.emit("join", { name: "Player0", tableName: "VIP", password: "s3cret", accountPassword: PW });
 	assert.equal(ack.ok, true);
 	s = await p0.until(x => x.table === "VIP" && x.you && x.you.seat >= 0, "the move lands");
 	assert.equal(s.players.length, 1);
 
 	// a fresh socket under the same identity resumes the seat without the
 	// password: the gate asks fresh joiners, not the bound session
-	let p0b = await makePlayer(srv, "p0", "Player0");
+	let p0b = await makePlayer(srv, "Player0");
 	t.after(() => shutdown(srv, [ p0b ]));
 	ack = await p0b.joinTable("VIP");
 	assert.equal(ack.ok, true, "the resume rides the bound session");
@@ -761,9 +771,9 @@ test("grace: a seat held through a disconnect is stood when it lapses", async t 
 	t.after(() => shutdown(srv, [p0, p1]));
 
 	p0.socket.disconnect();
-	await p1.until(s => s.players.find(p => p.id === "p0").connected === false, "seat shows disconnected");
+	await p1.until(s => s.players.find(p => p.id === p0.id).connected === false, "seat shows disconnected");
 	let s = await p1.until(x => x.players.length === 1, "grace expires", 3000);
-	assert.equal(s.players[0].id, "p1");
+	assert.equal(s.players[0].id, p1.id);
 	assert.ok(p1.events.some(e => /Player0 leaves the table$/.test(e.text)), "grace stand logged");
 
 	// the grace stand has nowhere to write: the stacks live in the run, and
@@ -773,7 +783,7 @@ test("grace: a seat held through a disconnect is stood when it lapses", async t 
 
 test("grace: the lapsed timer stands the seat up in the room it captured", async t => {
 	let srv = await boot({ startMs: 60000, graceMs: 400 });
-	let p0 = await makePlayer(srv, "p0", "Player0");
+	let p0 = await makePlayer(srv, "Player0");
 	t.after(() => shutdown(srv, [ p0 ]));
 
 	// the table is born from the lobby's create — a join never opens one
@@ -784,8 +794,8 @@ test("grace: the lapsed timer stands the seat up in the room it captured", async
 
 	// the socket drops: the grace timer arms against the Temp room
 	p0.socket.disconnect();
-	for(let i = 0; i < 50 && !srv.sessions.get("p0").graceEndsAt; i++) await sleep(10);
-	assert.ok(srv.sessions.get("p0").graceEndsAt, "the grace timer armed");
+	for(let i = 0; i < 50 && !srv.sessions.get(p0.id).graceEndsAt; i++) await sleep(10);
+	assert.ok(srv.sessions.get(p0.id).graceEndsAt, "the grace timer armed");
 
 	// the room goes away without a sweep — the path no shipped removal
 	// takes today, and the invariant the capture guards: the registry
@@ -802,7 +812,7 @@ test("grace: the lapsed timer stands the seat up in the room it captured", async
 	// name at fire time would instead stand the seat up in the namesake —
 	// where the seat is not — and leave it.)
 	await sleep(600);
-	assert.equal(srv.sessions.get("p0"), undefined, "the session went with the lapse");
+	assert.equal(srv.sessions.get(p0.id), undefined, "the session went with the lapse");
 	assert.equal(srv.lobby.get("Temp Table"), reborn, "the lapse stood the captured room's seat; the namesake holds the entry");
 });
 
@@ -844,7 +854,7 @@ test("start: the hand waits for a disconnected seat, and the reconnect re-arms",
 	// p1 drops: the countdown dies with the seat going down — the same sync
 	// that marks the seat disconnected carries no startsAt
 	p1.socket.disconnect();
-	let s = await p0.until(x => x.players.find(p => p.id === "p1").connected === false, "p1 shows disconnected");
+	let s = await p0.until(x => x.players.find(p => p.id === p1.id).connected === false, "p1 shows disconnected");
 	assert.equal(s.startsAt, null, "the disconnect kills the armed countdown");
 
 	// and it stays dead: past the armed timer's firing time, the gate holds
@@ -860,7 +870,7 @@ test("start: the hand waits for a disconnected seat, and the reconnect re-arms",
 	assert.match(ack.message, /the hand waits for Player1 to reconnect/);
 
 	// the admin's force-start carries the same gate
-	let admin = await makePlayer(srv, "adm", "Adm");
+	let admin = await makePlayer(srv, "Adm");
 	t.after(() => admin.socket.disconnect());
 	ack = await admin.emit("adminLogin", { password: "s3cret" });
 	assert.equal(ack.ok, true);
@@ -869,7 +879,7 @@ test("start: the hand waits for a disconnected seat, and the reconnect re-arms",
 	assert.equal(ack.code, "disconnected");
 
 	// the reconnect re-arms the countdown, and the hand starts on its own
-	let p1b = await makePlayer(srv, "p1", "Player1");
+	let p1b = await makePlayer(srv, "Player1");
 	t.after(() => p1b.socket.disconnect());
 	ack = await p1b.join();
 	assert.equal(ack.ok, true);
@@ -886,7 +896,7 @@ test("away: the sit-out toggle over the wire — the gate, the fold, the next de
 	t.after(() => shutdown(srv, [p0, p1, p2]));
 
 	// a seatless session holds no toggle
-	let guest = await makePlayer(srv, "g3", "Guest");
+	let guest = await makePlayer(srv, "Guest");
 	t.after(() => guest.socket.disconnect());
 	let ack = await guest.emit("away", { away: true });
 	assert.equal(ack.ok, false);
@@ -899,8 +909,8 @@ test("away: the sit-out toggle over the wire — the gate, the fold, the next de
 	assert.equal(ack.away, true);
 	ack = await p2.emit("away", { away: true });
 	assert.equal(ack.ok, true);
-	await p0.until(x => x.players.find(p => p.id === "p1").away === true &&
-		x.players.find(p => p.id === "p2").away === true &&
+	await p0.until(x => x.players.find(p => p.id === p1.id).away === true &&
+		x.players.find(p => p.id === p2.id).away === true &&
 		x.startsAt === null, "the sitters settle and the countdown dies");
 
 	ack = await p0.emit("start", {});
@@ -914,19 +924,19 @@ test("away: the sit-out toggle over the wire — the gate, the fold, the next de
 	ack = await p0.emit("start", {});
 	assert.equal(ack.ok, true, "the dealer's start rolls on without the sitter");
 	s = await p0.until(x => x.status === "inhand", "the hand starts");
-	assert.equal(s.players.find(p => p.id === "p1").wager, 0, "the sitter posts no blind");
+	assert.equal(s.players.find(p => p.id === p1.id).wager, 0, "the sitter posts no blind");
 	assert.equal(s.players.filter(p => p.wager > 0).length, 2, "only the live blinds posted");
 
 	// the sitter's own view: no hole cards of their own
 	let own = await p1.until(x => x.status === "inhand" && x.you && x.you.seat >= 0, "the sitter settles");
 	assert.equal(own.you.hand, null, "the sitter draws no hand");
-	assert.equal(own.players.find(p => p.id === "p1").away, true);
+	assert.equal(own.players.find(p => p.id === p1.id).away, true);
 
 	// p0 (the button, small blind) completes; the turn walks past the sitter
 	// to p2 — and p2 sitting out on the turn folds at once, uncontested
 	ack = await p0.emit("action", { type: "call" });
 	assert.equal(ack.ok, true);
-	await p0.until(x => x.turn === "p2", "the turn reaches the second live seat");
+	await p0.until(x => x.turn === p2.id, "the turn reaches the second live seat");
 	ack = await p2.emit("away", { away: true });
 	assert.equal(ack.ok, true);
 	s = await p0.until(x => x.status === "showdown", "the fold-down resolves");
@@ -945,7 +955,7 @@ test("away: the sit-out toggle over the wire — the gate, the fold, the next de
 	ack = await p1.emit("start", {});
 	assert.equal(ack.ok, true);
 	s = await p1.until(x => x.status === "inhand" && x.round === 2, "the second hand deals");
-	let back = s.players.find(p => p.id === "p2");
+	let back = s.players.find(p => p.id === p2.id);
 	assert.equal(back.away, false);
 	assert.ok(back.wager > 0, "the returning seat posts its blind");
 	let p2own = await p2.until(x => x.status === "inhand" && x.you && x.you.hand && x.you.hand.length === 2, "the returning seat is dealt in");
@@ -963,9 +973,9 @@ test("start: a seatless disconnect leaves the armed countdown alone", async t =>
 
 	await p0.until(x => !!x.startsAt, "the countdown arms");
 
-	let spec = await makePlayer(srv, "sp0", "Wendy");
+	let spec = await makePlayer(srv, "Wendy");
 	t.after(() => spec.socket.disconnect());
-	let ack = await spec.emit("join", { playerId: "sp0", name: "Wendy", spectator: true, pin: PIN });
+	let ack = await spec.emit("join", { name: "Wendy", spectator: true, accountPassword: PW });
 	assert.equal(ack.ok, true);
 	await spec.until(x => x.spectator === true, "the watcher settles");
 
@@ -986,7 +996,7 @@ test("start: a seatless disconnect leaves the armed countdown alone", async t =>
 
 test("replaced: a second socket under the same identity takes the seat", async t => {
 	let srv = await boot({ startMs: 5000 }, undefined, "s3cret");
-	let p0 = await makePlayer(srv, "p0", "Player0");
+	let p0 = await makePlayer(srv, "Player0");
 	t.after(() => shutdown(srv, [p0]));
 
 	let ack = await p0.join();
@@ -994,7 +1004,7 @@ test("replaced: a second socket under the same identity takes the seat", async t
 	await p0.seated();
 
 	// a second window of the same browser: same stored identity, same name
-	let p0b = await makePlayer(srv, "p0", "Player0");
+	let p0b = await makePlayer(srv, "Player0");
 	t.after(() => p0b.socket.disconnect());
 	ack = await p0b.join();
 	assert.equal(ack.ok, true, "the seat resumes by identity, not by name clash");
@@ -1008,11 +1018,11 @@ test("replaced: a second socket under the same identity takes the seat", async t
 
 	// while the new socket holds the seat, the admin roster still shows the
 	// player — held and live
-	let admin = await makePlayer(srv, "admin", "AdminSocket");
+	let admin = await makePlayer(srv, "AdminSocket");
 	t.after(() => admin.socket.disconnect());
 	ack = await admin.emit("adminLogin", { password: "s3cret" });
 	assert.equal(ack.ok, true);
-	let row = ack.players.find(p => p.id === "p0");
+	let row = ack.players.find(p => p.id === p0.id);
 	assert.ok(row, "the roster shows the player");
 	assert.equal(row.connected, true, "held by the new socket");
 });
@@ -1023,8 +1033,8 @@ test("spectate: a watcher follows the hand without a seat or hole cards", async 
 	t.after(() => shutdown(srv, [p0, p1]));
 
 	// joining with the spectator flag takes no seat
-	let spec = await makePlayer(srv, "sp0", "Wendy");
-	let ack = await spec.emit("join", { playerId: "sp0", name: "Wendy", spectator: true, pin: PIN });
+	let spec = await makePlayer(srv, "Wendy");
+	let ack = await spec.emit("join", { name: "Wendy", spectator: true, accountPassword: PW });
 	assert.equal(ack.ok, true);
 
 	let s = await spec.until(x => x.spectator === true && x.status === "waiting", "spectator state");
@@ -1038,7 +1048,7 @@ test("spectate: a watcher follows the hand without a seat or hole cards", async 
 	s = await spec.until(x => x.status === "inhand", "spectator sees the hand");
 	assert.equal(s.you, null);
 	assert.ok(s.players.every(p => p.hand === null), "no hole cards mid-hand");
-	assert.ok(s.turn === "p0" || s.turn === "p1", "the turn order ignores the spectator");
+	assert.ok(s.turn === p0.id || s.turn === p1.id, "the turn order ignores the spectator");
 
 	// the spectator can act at nobody's beckoning
 	ack = await spec.emit("action", { type: "check" });
@@ -1057,9 +1067,9 @@ test("spectate: a watcher follows the hand without a seat or hole cards", async 
 
 	// a reload resumes the watch through the same join flag
 	spec.socket.disconnect();
-	let spec2 = await makePlayer(srv, "sp0", "Wendy");
+	let spec2 = await makePlayer(srv, "Wendy");
 	t.after(() => spec2.socket.disconnect());
-	ack = await spec2.emit("join", { playerId: "sp0", name: "Wendy", spectator: true, pin: PIN });
+	ack = await spec2.emit("join", { name: "Wendy", spectator: true, accountPassword: PW });
 	assert.equal(ack.ok, true);
 	s = await spec2.until(x => x.spectator === true && x.you === null, "the watch resumes");
 	assert.ok(spec2.events.some(e => /Wendy reconnects/.test(e.text)), "reconnect logged");
@@ -1067,7 +1077,7 @@ test("spectate: a watcher follows the hand without a seat or hole cards", async 
 	// leaving the watch works like anyone else's
 	ack = await spec2.emit("leave", {});
 	assert.equal(ack.ok, true);
-	assert.equal(srv.sessions.get("sp0"), undefined, "the session is gone");
+	assert.equal(srv.sessions.get(spec.id), undefined, "the session is gone");
 	let after = await p0.until(x => x.players.length === 2, "the table goes on");
 	assert.equal(after.players.length, 2, "the players never noticed");
 });
@@ -1080,9 +1090,9 @@ test("join: a seated player flipping to spectate logs a fresh watch, not a recon
 	// the same identity joins again as a spectator: the session's type is
 	// already "spectator" by the time the join logs, so the line must read
 	// the type the session carried *before* the bind
-	let flip = await makePlayer(srv, "p0", "Player0");
+	let flip = await makePlayer(srv, "Player0");
 	t.after(() => flip.socket.disconnect());
-	let ack = await flip.emit("join", { playerId: "p0", name: "Player0", spectator: true, pin: PIN });
+	let ack = await flip.emit("join", { name: "Player0", spectator: true, accountPassword: PW });
 	assert.equal(ack.ok, true);
 
 	let watched = null;
@@ -1097,8 +1107,8 @@ test("join: a seated player flipping to spectate logs a fresh watch, not a recon
 
 test("lobby: listTables answers the registry, broadcasts track join and leave", async t => {
 	let srv = await boot({ startMs: 5000, turnMs: 5000 });
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		p1 = await makePlayer(srv, "p1", "Player1");
+	let p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1");
 	t.after(() => shutdown(srv, [p0, p1]));
 
 	// the registry is never empty: the home table is on offer from the
@@ -1128,7 +1138,7 @@ test("lobby: listTables answers the registry, broadcasts track join and leave", 
 
 	// a new named table: born from the lobby's create line — a join never
 	// opens one — and joining it puts it on offer
-	let p2 = await makePlayer(srv, "p2", "Player2");
+	let p2 = await makePlayer(srv, "Player2");
 	t.after(() => p2.socket.disconnect());
 	srv.lobby.createTable("High Table");
 	ack = await p2.joinTable("High Table");
@@ -1164,8 +1174,8 @@ test("lobby: listTables answers the registry, broadcasts track join and leave", 
 
 test("lobby: a running hand is reflected in the registry", async t => {
 	let srv = await boot({ startMs: 60, turnMs: 300, resultMs: 200 });
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		p1 = await makePlayer(srv, "p1", "Player1");
+	let p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1");
 	t.after(() => shutdown(srv, [p0, p1]));
 
 	let ack = await p0.join();
@@ -1184,9 +1194,9 @@ test("lobby: a running hand is reflected in the registry", async t => {
 
 test("lobby: the connected players ride the registry pushes", async t => {
 	let srv = await boot({ startMs: 5000, turnMs: 5000 });
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		p1 = await makePlayer(srv, "p1", "Player1"),
-		p2 = await makePlayer(srv, "p2", "Player2");
+	let p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1"),
+		p2 = await makePlayer(srv, "Player2");
 	t.after(() => shutdown(srv, [ p0, p1, p2 ]));
 
 	// the registry's own ack carries the players beside the tables: the
@@ -1195,7 +1205,7 @@ test("lobby: the connected players ride the registry pushes", async t => {
 	assert.equal(ack.ok, true);
 	ack = await p1.emit("listTables", {});
 	assert.equal(ack.ok, true);
-	assert.deepEqual(ack.players, [ { id: "p0", name: "Player0", table: "House Table", status: "seated" } ]);
+	assert.deepEqual(ack.players, [ { id: p0.id, name: "Player0", table: "House Table", status: "seated" } ]);
 
 	// every join pushes the list to all sockets: Player1 sees both players
 	ack = await p1.join();
@@ -1204,24 +1214,24 @@ test("lobby: the connected players ride the registry pushes", async t => {
 	assert.deepEqual(list.map(p => p.name).sort(), [ "Player0", "Player1" ]);
 
 	// the watch joins beside them, cued as watching — no seat, same table
-	ack = await p2.emit("join", { playerId: "p2", name: "Player2", spectator: true, pin: PIN });
+	ack = await p2.emit("join", { name: "Player2", spectator: true, accountPassword: PW });
 	assert.equal(ack.ok, true);
-	list = await p1.playersUntil(l => l.some(p => p.id === "p2"), "the watch shows up");
-	assert.equal(list.find(p => p.id === "p2").status, "watching");
+	list = await p1.playersUntil(l => l.some(p => p.id === p2.id), "the watch shows up");
+	assert.equal(list.find(p => p.id === p2.id).status, "watching");
 
 	// a dropped window leaves the list at once: the grace holds the seat,
 	// not the connected column
 	p0.socket.disconnect();
-	list = await p1.playersUntil(l => !l.some(p => p.id === "p0"), "the dropped window leaves the list");
-	assert.equal(list.some(p => p.id === "p2" && p.status === "watching"), true, "the watch stays");
+	list = await p1.playersUntil(l => !l.some(p => p.id === p0.id), "the dropped window leaves the list");
+	assert.equal(list.some(p => p.id === p2.id && p.status === "watching"), true, "the watch stays");
 });
 
 test("bust: a zeroed seat cannot start a hand with one player", async t => {
 	// a long startMs keeps the auto-start out of the way: the hand only
 	// begins when the dealer presses start
 	let srv = await boot({ startMs: 5000, turnMs: 5000 }, undefined, "s3cret");
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		p1 = await makePlayer(srv, "p1", "Player1");
+	let p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1");
 	t.after(() => shutdown(srv, [p0, p1]));
 
 	let ack = await p0.join();
@@ -1244,11 +1254,11 @@ test("bust: a zeroed seat cannot start a hand with one player", async t => {
 
 	// the busted stack arrives by the admin's hand: the override zeroes the
 	// seated stack — there is no file to seed one from anymore
-	let admin = await makePlayer(srv, "adm", "Adm");
+	let admin = await makePlayer(srv, "Adm");
 	t.after(() => admin.socket.disconnect());
 	ack = await admin.emit("adminLogin", { password: "s3cret" });
 	assert.equal(ack.ok, true);
-	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 0 });
+	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 0 });
 	assert.equal(ack.ok, true);
 
 	// the dealer presses start: p0 cannot cover the big blind, so the hand
@@ -1260,14 +1270,14 @@ test("bust: a zeroed seat cannot start a hand with one player", async t => {
 
 	// p0's seat stays at the table, flagged away, and the table waits for a
 	// real second player
-	let s = await p1.until(x => x.status === "waiting" && x.players.find(p => p.id === "p0").away === true, "the busted seat sits out");
+	let s = await p1.until(x => x.status === "waiting" && x.players.find(p => p.id === p0.id).away === true, "the busted seat sits out");
 	assert.equal(s.players.length, 2, "the busted seat stays");
 	assert.ok(p1.events.some(e => /Player0 is out of chips and sits out/.test(e.text)), "the sit-out is logged");
 	assert.ok(p1.states.every(x => x.status === "waiting"), "no one-player hand was ever dealt");
 
 	// the busted player stays on the admin roster, seated and flagged away
 	ack = await admin.emit("adminRoster", {});
-	let sitter = ack.players.find(p => p.id === "p0");
+	let sitter = ack.players.find(p => p.id === p0.id);
 	assert.ok(sitter, "the busted player stays on the roster");
 	assert.equal(sitter.name, "Player0");
 	assert.equal(sitter.away, true);
@@ -1276,9 +1286,9 @@ test("bust: a zeroed seat cannot start a hand with one player", async t => {
 
 test("sit-out: the busted seat stays, the top-up lands, and the toggle brings it back", async t => {
 	let srv = await boot({ startMs: 5000, turnMs: 5000 }, undefined, "s3cret");
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		p1 = await makePlayer(srv, "p1", "Player1"),
-		admin = await makePlayer(srv, "adm", "Adm");
+	let p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1"),
+		admin = await makePlayer(srv, "Adm");
 	t.after(() => shutdown(srv, [ p0, p1, admin ]));
 
 	let ack = await p0.join();
@@ -1291,7 +1301,7 @@ test("sit-out: the busted seat stays, the top-up lands, and the toggle brings it
 	// the busted stack arrives by the admin's hand: the override zeroes the
 	// seated stack — there is no file to seed one from anymore
 	await admin.emit("adminLogin", { password: "s3cret" });
-	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 0 });
+	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 0 });
 	assert.equal(ack.ok, true);
 
 	// the dealer starts: busted p0 sits out before the count — the refusal
@@ -1300,7 +1310,7 @@ test("sit-out: the busted seat stays, the top-up lands, and the toggle brings it
 	assert.equal(ack.ok, false);
 	assert.equal(ack.code, "too-few");
 
-	let s = await p0.until(x => x.players.find(p => p.id === "p0").away === true, "p0's sit-out");
+	let s = await p0.until(x => x.players.find(p => p.id === p0.id).away === true, "p0's sit-out");
 	assert.equal(s.spectator, false, "the sitter holds a seat");
 	assert.ok(s.you && s.you.seat >= 0, "the seat stays");
 	assert.equal(s.you.hand, null, "the sitter draws no hand");
@@ -1309,16 +1319,16 @@ test("sit-out: the busted seat stays, the top-up lands, and the toggle brings it
 	// the admin tops p0 up: the snapshot syncs live — no reload needed, and
 	// the top-up does not un-sit the seat on its own
 	await admin.emit("adminLogin", { password: "s3cret" });
-	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 500 });
+	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 500 });
 	assert.equal(ack.ok, true);
-	s = await p0.until(x => x.players.find(p => p.id === "p0").chips === 500, "the top-up lands");
-	assert.equal(s.players.find(p => p.id === "p0").away, true, "the sitter stays out until the toggle");
+	s = await p0.until(x => x.players.find(p => p.id === p0.id).chips === 500, "the top-up lands");
+	assert.equal(s.players.find(p => p.id === p0.id).away, true, "the sitter stays out until the toggle");
 
 	// the toggle is the way back: the seat joins the rounds again, and the
 	// log says so
 	ack = await p0.emit("away", { away: false });
 	assert.equal(ack.ok, true);
-	s = await p0.until(x => x.players.find(p => p.id === "p0").away === false, "p0 is back in");
+	s = await p0.until(x => x.players.find(p => p.id === p0.id).away === false, "p0 is back in");
 	assert.ok(p0.events.some(e => /Player0 is back/.test(e.text)), "the return is logged");
 
 	// and a real hand starts on the seat's own start (p0 holds the button)
@@ -1330,8 +1340,8 @@ test("sit-out: the busted seat stays, the top-up lands, and the toggle brings it
 
 test("admin: the gate, the live roster, and chip overrides", async t => {
 	let srv = await boot({ startMs: 5000, turnMs: 5000 }, undefined, "s3cret");
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		p1 = await makePlayer(srv, "p1", "Player1");
+	let p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1");
 
 	let ack = await p0.join();
 	assert.equal(ack.ok, true);
@@ -1341,7 +1351,7 @@ test("admin: the gate, the live roster, and chip overrides", async t => {
 	await p1.seated();
 
 	// the admin page's socket: it never joins a table, it just signs in
-	let admin = await makePlayer(srv, "admin", "AdminSocket");
+	let admin = await makePlayer(srv, "AdminSocket");
 	t.after(() => shutdown(srv, [p0, p1, admin]));
 
 	// gated until the right password lands
@@ -1349,13 +1359,14 @@ test("admin: the gate, the live roster, and chip overrides", async t => {
 	assert.equal(ack.code, "not-admin");
 	ack = await admin.emit("adminLogin", { password: "nope" });
 	assert.equal(ack.code, "bad-password");
-	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 5000 });
+	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 5000 });
 	assert.equal(ack.code, "not-admin");
 
 	ack = await admin.emit("adminLogin", { password: "s3cret" });
 	assert.equal(ack.ok, true);
-	assert.deepEqual(ack.players.map(p => p.id).sort(), [ "p0", "p1" ]);
-	let p0row = ack.players.find(p => p.id === "p0");
+	// the ids are opaque hashes now: sort both sides, the order meaningless
+	assert.deepEqual(ack.players.map(p => p.id).sort(), [ p0.id, p1.id ].sort());
+	let p0row = ack.players.find(p => p.id === p0.id);
 	assert.equal(p0row.chips, 1000);
 	assert.equal(p0row.table, "House Table");
 	assert.equal(p0row.connected, true);
@@ -1363,37 +1374,37 @@ test("admin: the gate, the live roster, and chip overrides", async t => {
 	// the override lands live: the roster pushes, the seated snapshot syncs,
 	// the ledger carries it, and the table logs it
 	let pushed = new Promise(resolve => admin.socket.once("adminRoster", resolve));
-	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 2500 });
+	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 2500 });
 	assert.deepEqual(ack, { ok: true, chips: 2500 });
 	let roster = await pushed;
-	assert.equal(roster.find(p => p.id === "p0").chips, 2500);
+	assert.equal(roster.find(p => p.id === p0.id).chips, 2500);
 	ack = await admin.emit("adminLedger", {});
-	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [ [ "p0", "House Table", "Player0", 1000, 2500 ] ],
+	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [ [ p0.id, "House Table", "Player0", 1000, 2500 ] ],
 		"the override rides the ledger, named, tabled, before and after");
-	await p0.until(s => s.players.find(p => p.id === "p0").chips === 2500, "the snapshot syncs");
+	await p0.until(s => s.players.find(p => p.id === p0.id).chips === 2500, "the snapshot syncs");
 	assert.ok(p0.events.some(e => /The admin sets Player0 to 2500 chips/.test(e.text)), "the override is logged");
 
 	// mid-hand the override still lands: the new stack shows on the felt
 	ack = await p0.emit("start", {});
 	assert.equal(ack.ok, true);
 	await p0.until(s => s.status === "inhand", "the hand runs");
-	ack = await admin.emit("adminSetChips", { playerId: "p1", chips: 5000 });
+	ack = await admin.emit("adminSetChips", { playerId: p1.id, chips: 5000 });
 	assert.equal(ack.ok, true);
-	await p1.until(s => s.status === "inhand" && s.players.find(p => p.id === "p1").chips === 5000, "mid-hand sync");
+	await p1.until(s => s.status === "inhand" && s.players.find(p => p.id === p1.id).chips === 5000, "mid-hand sync");
 
 	// joins and leaves ride the same push: p1 leaves, the roster drops them
 	let gone = new Promise(resolve => admin.socket.once("adminRoster", resolve));
 	ack = await p1.emit("leave", {});
 	assert.equal(ack.ok, true);
 	roster = await gone;
-	assert.deepEqual(roster.map(p => p.id), [ "p0" ]);
+	assert.deepEqual(roster.map(p => p.id), [ p0.id ]);
 
 	// refusals
 	ack = await admin.emit("adminSetChips", { playerId: "nobody", chips: 10 });
 	assert.equal(ack.code, "not-found");
-	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 1.5 });
+	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 1.5 });
 	assert.equal(ack.code, "bad-payload");
-	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: -5 });
+	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: -5 });
 	assert.equal(ack.code, "bad-payload");
 });
 
@@ -1401,7 +1412,7 @@ test("admin: reset all returns every stack to the default buy-in", async t => {
 	let ledgerPath = path.join(ledgerDir, "ledger-reset.json");
 	let srv = await boot({ startMs: 5000, turnMs: 5000 }, ledgerPath, "s3cret");
 	let [ p0, p1 ] = await joinAll(srv, 2);
-	let admin = await makePlayer(srv, "admin", "AdminSocket");
+	let admin = await makePlayer(srv, "AdminSocket");
 	t.after(() => shutdown(srv, [ p0, p1, admin ]));
 
 	// the gate holds: an unsigned socket cannot reset
@@ -1412,9 +1423,9 @@ test("admin: reset all returns every stack to the default buy-in", async t => {
 	assert.equal(ack.ok, true);
 
 	// drift the stacks: overrides on the seats
-	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 2500 });
+	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 2500 });
 	assert.equal(ack.ok, true);
-	ack = await admin.emit("adminSetChips", { playerId: "p1", chips: 400 });
+	ack = await admin.emit("adminSetChips", { playerId: p1.id, chips: 400 });
 	assert.equal(ack.ok, true);
 
 	// the reset: every stack goes back to the default buy-in, live on the
@@ -1425,8 +1436,8 @@ test("admin: reset all returns every stack to the default buy-in", async t => {
 
 	let roster = await pushed;
 	assert.deepEqual(roster.map(p => p.chips).sort(), [ 1000, 1000 ]);
-	await p0.until(s => s.players.find(p => p.id === "p0").chips === 1000, "the snapshot syncs");
-	await p1.until(s => s.players.find(p => p.id === "p1").chips === 1000, "the snapshot syncs");
+	await p0.until(s => s.players.find(p => p.id === p0.id).chips === 1000, "the snapshot syncs");
+	await p1.until(s => s.players.find(p => p.id === p1.id).chips === 1000, "the snapshot syncs");
 	assert.ok(p0.events.some(e => /The admin resets every stack to 1000 chips/.test(e.text)), "the reset is logged");
 
 	// the ledger keeps the history of the whole run: the overrides and the
@@ -1434,17 +1445,17 @@ test("admin: reset all returns every stack to the default buy-in", async t => {
 	// holds the same history, oldest first
 	ack = await admin.emit("adminLedger", {});
 	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [
-		[ "p1", "House Table", "Player1", 400, 1000 ],
-		[ "p0", "House Table", "Player0", 2500, 1000 ],
-		[ "p1", "House Table", "Player1", 1000, 400 ],
-		[ "p0", "House Table", "Player0", 1000, 2500 ]
+		[ p1.id, "House Table", "Player1", 400, 1000 ],
+		[ p0.id, "House Table", "Player0", 2500, 1000 ],
+		[ p1.id, "House Table", "Player1", 1000, 400 ],
+		[ p0.id, "House Table", "Player0", 1000, 2500 ]
 	], "the reset's own walks ride the ledger");
 	let file = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
 	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.from, e.to ]), [
-		[ "p0", 1000, 2500 ],
-		[ "p1", 1000, 400 ],
-		[ "p0", 2500, 1000 ],
-		[ "p1", 400, 1000 ]
+		[ p0.id, 1000, 2500 ],
+		[ p1.id, 1000, 400 ],
+		[ p0.id, 2500, 1000 ],
+		[ p1.id, 400, 1000 ]
 	], "the ledger rides the file through the whole run");
 
 	// and a rejoiner takes a fresh buy-in — the default, as ever
@@ -1453,13 +1464,13 @@ test("admin: reset all returns every stack to the default buy-in", async t => {
 	ack = await p1.join();
 	assert.equal(ack.ok, true);
 	let s = await p1.seated();
-	assert.equal(s.players.find(p => p.id === "p1").chips, 1000, "the re-seat re-buys at the default");
+	assert.equal(s.players.find(p => p.id === p1.id).chips, 1000, "the re-seat re-buys at the default");
 });
 
 test("admin: the login gate throttles repeated wrong passwords", async t => {
 	// a short lock keeps the test quick: three failures lock for 200ms
 	let srv = await boot({}, undefined, "s3cret", { maxFails: 3, lockMs: 200 });
-	let admin = await makePlayer(srv, "admin", "AdminSocket");
+	let admin = await makePlayer(srv, "AdminSocket");
 	t.after(() => shutdown(srv, [admin]));
 
 	for(let i = 0; i < 3; i++) {
@@ -1483,8 +1494,8 @@ test("admin: the login gate throttles repeated wrong passwords", async t => {
 
 test("admin: sit-outs, tables, broadcasts, sessions, and sign-out", async t => {
 	let srv = await boot({ startMs: 5000, turnMs: 5000 }, undefined, "s3cret");
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		p1 = await makePlayer(srv, "p1", "Player1");
+	let p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1");
 
 	let ack = await p0.join();
 	assert.equal(ack.ok, true);
@@ -1494,7 +1505,7 @@ test("admin: sit-outs, tables, broadcasts, sessions, and sign-out", async t => {
 	await p1.seated();
 
 	// the admin page's socket: it never joins a table, it just signs in
-	let admin = await makePlayer(srv, "admin", "AdminSocket");
+	let admin = await makePlayer(srv, "AdminSocket");
 	t.after(() => shutdown(srv, [ p0, p1, admin ]));
 
 	ack = await admin.emit("adminLogin", { password: "s3cret" });
@@ -1513,7 +1524,8 @@ test("admin: sit-outs, tables, broadcasts, sessions, and sign-out", async t => {
 	// The admin socket itself never joined, so it holds no session
 	ack = await admin.emit("adminSessions", {});
 	assert.equal(ack.ok, true);
-	assert.deepEqual(ack.sessions.map(s => s.id).sort(), [ "p0", "p1" ]);
+	// the ids are opaque hashes now: sort both sides, the order meaningless
+	assert.deepEqual(ack.sessions.map(s => s.id).sort(), [ p0.id, p1.id ].sort());
 	assert.ok(ack.sessions.every(s => s.connected && s.graceLeftMs === null));
 
 	// the announcement reaches the seated table's log, trimmed
@@ -1537,11 +1549,11 @@ test("admin: sit-outs, tables, broadcasts, sessions, and sign-out", async t => {
 	// a spectator watches a room of their own — opened by the admin's create
 	// line, for a join never opens one; closing the empty table drops
 	// the room and the sessions bound to it
-	let cat = await makePlayer(srv, "cat", "Cat");
+	let cat = await makePlayer(srv, "Cat");
 	t.after(() => cat.socket.disconnect());
 	ack = await admin.emit("adminCreateTable", { name: "Ghost Table" });
 	assert.equal(ack.ok, true);
-	ack = await cat.emit("join", { playerId: "cat", name: "Cat", tableName: "Ghost Table", spectator: true, pin: PIN });
+	ack = await cat.emit("join", { name: "Cat", tableName: "Ghost Table", spectator: true, accountPassword: PW });
 	assert.equal(ack.ok, true);
 	await cat.until(x => x.table === "Ghost Table", "the watcher settles");
 
@@ -1550,46 +1562,46 @@ test("admin: sit-outs, tables, broadcasts, sessions, and sign-out", async t => {
 	ack = await admin.emit("adminTables", {});
 	assert.equal(ack.tables.some(x => x.name === "Ghost Table"), false, "the empty table is gone");
 	ack = await admin.emit("adminSessions", {});
-	assert.equal(ack.sessions.some(x => x.id === "cat"), false, "the spectator's session went with the room");
+	assert.equal(ack.sessions.some(x => x.id === cat.id), false, "the spectator's session went with the room");
 
 	// the admin sits p1 out mid-hand: the live hand folds at once, and the
 	// seat, the chips, and the session stay, the seat flagged away
-	ack = await admin.emit("adminSitOut", { playerId: "p1" });
+	ack = await admin.emit("adminSitOut", { playerId: p1.id });
 	assert.deepEqual(ack, { ok: true, name: "Player1" });
 	assert.ok(p1.events.some(e => /The admin sits out Player1/.test(e.text)), "the sit-out is attributed");
-	let s = await p1.until(x => x.players.find(p => p.id === "p1").away === true, "the sitter's seat");
+	let s = await p1.until(x => x.players.find(p => p.id === p1.id).away === true, "the sitter's seat");
 	assert.ok(s.you && s.you.seat >= 0, "the seat stays");
 	// the fold-down resolves and the room waits again
 	await p0.until(x => x.status === "waiting", "the fold-down resolves");
 
 	// the roster carries the sitter, flagged away
 	ack = await admin.emit("adminRoster", {});
-	assert.equal(ack.players.find(p => p.id === "p1").away, true);
+	assert.equal(ack.players.find(p => p.id === p1.id).away, true);
 
 	// the admin ends the sitter's session: the seat stands, the stack cashes
 	// out, and the socket stays — a seatless session now
-	ack = await admin.emit("adminEndSession", { playerId: "p1" });
+	ack = await admin.emit("adminEndSession", { playerId: p1.id });
 	assert.deepEqual(ack, { ok: true, name: "Player1" });
-	assert.ok(srv.sessions.get("p1"), "the ended seat keeps its session while the socket lives");
+	assert.ok(srv.sessions.get(p1.id), "the ended seat keeps its session while the socket lives");
 
 	// the registry rides the end's own push: the column reads the seatless
 	// session as the watch, not a seat — the seat decides the status, not
 	// the session's type
 	await p0.playersUntil(l => {
-		let row = l.find(p => p.id === "p1");
+		let row = l.find(p => p.id === p1.id);
 		return !!row && row.status === "watching";
 	}, "the seatless session reads as the watch");
 
 	// ending a seatless session drops it: the socket goes with it
-	ack = await admin.emit("adminEndSession", { playerId: "p1" });
+	ack = await admin.emit("adminEndSession", { playerId: p1.id });
 	assert.equal(ack.ok, true);
 	assert.equal(ack.dropped, true);
 	ack = await admin.emit("adminSessions", {});
-	assert.equal(ack.sessions.some(x => x.id === "p1"), false, "the dropped session is gone");
-	assert.equal(ack.sessions.some(x => x.id === "p0"), true);
+	assert.equal(ack.sessions.some(x => x.id === p1.id), false, "the dropped session is gone");
+	assert.equal(ack.sessions.some(x => x.id === p0.id), true);
 
 	// and the dropped session leaves the column at once
-	await p0.playersUntil(l => !l.some(p => p.id === "p1"), "the dropped session leaves the column");
+	await p0.playersUntil(l => !l.some(p => p.id === p1.id), "the dropped session leaves the column");
 
 	// a disconnected seat shows its grace countdown — and ends on demand:
 	// p0's end empties the home room, and the room stays — the home table
@@ -1599,12 +1611,12 @@ test("admin: sit-outs, tables, broadcasts, sessions, and sign-out", async t => {
 	for(let i = 0; i < 20 && !held; i++) {
 		await sleep(20);
 		ack = await admin.emit("adminSessions", {});
-		held = ack.sessions.find(x => x.id === "p0");
+		held = ack.sessions.find(x => x.id === p0.id);
 	}
 	assert.ok(held && held.connected === false, "the seat reads as disconnected");
 	assert.ok(held.graceLeftMs > 0 && held.graceLeftMs <= 30000, "the grace countdown runs: " + held.graceLeftMs);
 
-	ack = await admin.emit("adminEndSession", { playerId: "p0" });
+	ack = await admin.emit("adminEndSession", { playerId: p0.id });
 	assert.equal(ack.ok, true);
 
 	ack = await admin.emit("adminTables", {});
@@ -1612,7 +1624,7 @@ test("admin: sit-outs, tables, broadcasts, sessions, and sign-out", async t => {
 	assert.ok(emptied, "the home room survives the last end");
 	assert.equal(emptied.players, 0);
 	ack = await admin.emit("adminSessions", {});
-	assert.equal(ack.sessions.some(x => x.id === "p0"), false, "the ended seat's session is dropped, grace and all");
+	assert.equal(ack.sessions.some(x => x.id === p0.id), false, "the ended seat's session is dropped, grace and all");
 
 	// refusals
 	ack = await admin.emit("adminSitOut", { playerId: "nobody" });
@@ -1633,8 +1645,8 @@ test("admin: sit-outs, tables, broadcasts, sessions, and sign-out", async t => {
 
 test("admin: kick takes a player off the table and steps the window back to the lobby", async t => {
 	let srv = await boot({ startMs: 60000, turnMs: 5000 }, undefined, "s3cret");
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		p1 = await makePlayer(srv, "p1", "Player1");
+	let p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1");
 
 	let ack = await p0.join();
 	assert.equal(ack.ok, true);
@@ -1643,7 +1655,7 @@ test("admin: kick takes a player off the table and steps the window back to the 
 	assert.equal(ack.ok, true);
 	await p1.seated();
 
-	let admin = await makePlayer(srv, "admin", "AdminSocket");
+	let admin = await makePlayer(srv, "AdminSocket");
 	t.after(() => shutdown(srv, [ p0, p1, admin ]));
 	ack = await admin.emit("adminLogin", { password: "s3cret" });
 	assert.equal(ack.ok, true);
@@ -1654,7 +1666,7 @@ test("admin: kick takes a player off the table and steps the window back to the 
 	assert.equal(ack.ok, true);
 	await p0.until(s => s.status === "inhand", "the hand runs");
 
-	ack = await admin.emit("adminKick", { playerId: "p1" });
+	ack = await admin.emit("adminKick", { playerId: p1.id });
 	assert.deepEqual(ack, { ok: true, name: "Player1" });
 	assert.ok(p0.events.some(e => /The admin kicks Player1/.test(e.text)), "the kick is attributed");
 
@@ -1668,8 +1680,8 @@ test("admin: kick takes a player off the table and steps the window back to the 
 	// the registry rides the kick's own push, the leave path's own rule: the
 	// connected players' column loses the kicked window at once, and the
 	// table's row counts the seats that remain
-	let list = await p0.playersUntil(l => !l.some(p => p.id === "p1"), "the kicked window leaves the column");
-	assert.ok(list.some(p => p.id === "p0"), "the keeper stays");
+	let list = await p0.playersUntil(l => !l.some(p => p.id === p1.id), "the kicked window leaves the column");
+	assert.ok(list.some(p => p.id === p0.id), "the keeper stays");
 	await p0.tablesUntil(l => {
 		let home = l.find(x => x.name === "House Table");
 		return home && home.players === 1;
@@ -1678,14 +1690,14 @@ test("admin: kick takes a player off the table and steps the window back to the 
 	// the seat goes from the table, and the hand resolves around it: the
 	// wagers just turned into dead money are the pot, and the lone seat wins
 	// it uncontested
-	await p0.until(s => s.players.every(p => p.id !== "p1"), "the mid-hand seat");
+	await p0.until(s => s.players.every(p => p.id !== p1.id), "the mid-hand seat");
 	assert.ok(p0.events.some(e => /Player1 leaves the table mid-hand/.test(e.text)), "the stand is logged");
 	assert.ok(p0.events.some(e => /Player0 wins 35 chips/.test(e.text)), "the dead money resolves to the lone seat");
 
 	// the session went with it, grace and all
 	ack = await admin.emit("adminSessions", {});
-	assert.equal(ack.sessions.some(x => x.id === "p1"), false, "the kicked session is gone");
-	assert.equal(ack.sessions.some(x => x.id === "p0"), true);
+	assert.equal(ack.sessions.some(x => x.id === p1.id), false, "the kicked session is gone");
+	assert.equal(ack.sessions.some(x => x.id === p0.id), true);
 
 	// the socket left the table's room with its session
 	let sock = srv.io.sockets.sockets.get(p1.socket.id);
@@ -1696,10 +1708,10 @@ test("admin: kick takes a player off the table and steps the window back to the 
 	// kick empties it: the room survives the stand, seatless, on offer — a
 	// room outlives its players. The kicks and the pot ride no ledger: only
 	// the admin's own chip changes do
-	await p0.until(s => s.status === "waiting" && s.players.find(p => p.id === "p0").chips === 1025, "the hand resolves");
+	await p0.until(s => s.status === "waiting" && s.players.find(p => p.id === p0.id).chips === 1025, "the hand resolves");
 	ack = await admin.emit("adminLedger", {});
 	assert.deepEqual(ack.ledger, [], "the game's own chip movements note nothing");
-	ack = await admin.emit("adminKick", { playerId: "p0" });
+	ack = await admin.emit("adminKick", { playerId: p0.id });
 	assert.equal(ack.ok, true);
 	ack = await admin.emit("adminTables", {});
 	let home = ack.tables.find(x => x.name === "House Table");
@@ -1710,22 +1722,22 @@ test("admin: kick takes a player off the table and steps the window back to the 
 	// the room, pushed the kick — and the empty table stays on offer
 	ack = await admin.emit("adminCreateTable", { name: "Ghost Table" });
 	assert.equal(ack.ok, true);
-	let cat = await makePlayer(srv, "cat", "Cat");
+	let cat = await makePlayer(srv, "Cat");
 	t.after(() => cat.socket.disconnect());
-	ack = await cat.emit("join", { playerId: "cat", name: "Cat", tableName: "Ghost Table", spectator: true, pin: PIN });
+	ack = await cat.emit("join", { name: "Cat", tableName: "Ghost Table", spectator: true, accountPassword: PW });
 	assert.equal(ack.ok, true);
 	await cat.until(x => x.table === "Ghost Table", "the watcher settles");
 
-	ack = await admin.emit("adminKick", { playerId: "cat" });
+	ack = await admin.emit("adminKick", { playerId: cat.id });
 	assert.deepEqual(ack, { ok: true, name: "Cat" });
 	waited = Date.now() + 3000;
 	while(!cat.errors.some(e => e.code === "kicked") && Date.now() < waited) await sleep(20);
 	assert.ok(cat.errors.some(e => e.code === "kicked"), "the watcher's window is told");
 	ack = await admin.emit("adminSessions", {});
-	assert.equal(ack.sessions.some(x => x.id === "cat"), false, "the watcher's session is gone");
+	assert.equal(ack.sessions.some(x => x.id === cat.id), false, "the watcher's session is gone");
 	// and the column loses the kicked watcher the same way — the registry's
 	// push rides the seatless detach too
-	await p0.playersUntil(l => !l.some(p => p.id === "cat"), "the kicked watcher leaves the column");
+	await p0.playersUntil(l => !l.some(p => p.id === cat.id), "the kicked watcher leaves the column");
 	ack = await admin.emit("adminTables", {});
 	assert.ok(ack.tables.some(x => x.name === "Ghost Table"), "the empty table stays on offer");
 
@@ -1738,7 +1750,7 @@ test("admin: kick takes a player off the table and steps the window back to the 
 
 test("admin: createTable opens a configured table, deleteTable sweeps its players", async t => {
 	let srv = await boot({ startMs: 60000 }, undefined, "s3cret");
-	let admin = await makePlayer(srv, "adm", "Adm");
+	let admin = await makePlayer(srv, "Adm");
 	t.after(() => shutdown(srv, [ admin ]));
 
 	let ack = await admin.emit("adminLogin", { password: "s3cret" });
@@ -1777,14 +1789,14 @@ test("admin: createTable opens a configured table, deleteTable sweeps its player
 	assert.equal(ack.tables.some(x => x.name === "X"), false, "the refused creates left nothing behind");
 
 	// players take seats at the created table; the delete sweeps them out
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		p1 = await makePlayer(srv, "p1", "Player1");
+	let p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1");
 	t.after(() => shutdown(srv, [ p0, p1 ]));
 
-	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "High Rollers", pin: PIN });
+	ack = await p0.emit("join", { name: "Player0", tableName: "High Rollers", accountPassword: PW });
 	assert.equal(ack.ok, true);
 	await p0.seated();
-	ack = await p1.emit("join", { playerId: "p1", name: "Player1", tableName: "High Rollers", pin: PIN });
+	ack = await p1.emit("join", { name: "Player1", tableName: "High Rollers", accountPassword: PW });
 	assert.equal(ack.ok, true);
 	await p1.seated();
 
@@ -1801,7 +1813,7 @@ test("admin: createTable opens a configured table, deleteTable sweeps its player
 	assert.equal(ack.tables.some(x => x.name === "High Rollers"), false, "the table is gone");
 	assert.equal(ack.tables.find(x => x.name === "House Table").home, true, "the home table stays on offer");
 	ack = await admin.emit("adminSessions", {});
-	assert.equal(ack.sessions.some(x => x.id === "p0" || x.id === "p1"), false, "the seated sessions went with it");
+	assert.equal(ack.sessions.some(x => x.id === p0.id || x.id === p1.id), false, "the seated sessions went with it");
 
 	// the swept players' windows are told, and step back to the lobby
 	for(let i = 0; i < 50 && !(p0.errors.length && p1.errors.length); i++) await sleep(10);
@@ -1811,15 +1823,15 @@ test("admin: createTable opens a configured table, deleteTable sweeps its player
 
 test("end-session: the last seated player's end leaves the home room intact", async t => {
 	let srv = await boot({ startMs: 60000 }, undefined, "s3cret");
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		spec = await makePlayer(srv, "sp", "Watcher"),
-		admin = await makePlayer(srv, "adm", "Adm");
+	let p0 = await makePlayer(srv, "Player0"),
+		spec = await makePlayer(srv, "Watcher"),
+		admin = await makePlayer(srv, "Adm");
 	t.after(() => shutdown(srv, [ p0, spec, admin ]));
 
 	let ack = await p0.join();
 	assert.equal(ack.ok, true);
 	await p0.seated();
-	ack = await spec.emit("join", { playerId: "sp", name: "Watcher", spectator: true, pin: PIN });
+	ack = await spec.emit("join", { name: "Watcher", spectator: true, accountPassword: PW });
 	assert.equal(ack.ok, true);
 	await spec.until(x => x.spectator === true, "the watcher settles");
 
@@ -1828,11 +1840,11 @@ test("end-session: the last seated player's end leaves the home room intact", as
 	// the admin ends the last seated player's session at the home table: the
 	// room empties, but the guarded remove spares it — the sessions stay bound,
 	// no table-gone is owed, and the registry still offers the room
-	ack = await admin.emit("adminEndSession", { playerId: "p0" });
+	ack = await admin.emit("adminEndSession", { playerId: p0.id });
 	assert.equal(ack.ok, true);
 
-	assert.ok(srv.sessions.get("p0"), "the ender keeps their session");
-	assert.ok(srv.sessions.get("sp"), "the spectator's session stays");
+	assert.ok(srv.sessions.get(p0.id), "the ender keeps their session");
+	assert.ok(srv.sessions.get(spec.id), "the spectator's session stays");
 	ack = await admin.emit("adminTables", {});
 	let home = ack.tables.find(x => x.name === "House Table");
 	assert.ok(home, "the home room is still on offer");
@@ -1849,7 +1861,7 @@ test("end-session: the last seated player's end leaves the home room intact", as
 	assert.equal(ack.ok, true);
 	let s = await p0.until(x => x.you && x.you.seat >= 0, "the re-seat");
 	assert.ok(p0.events.some(e => /Player0 joins and takes a seat/.test(e.text)), "the rejoin re-seats");
-	assert.equal(s.players.find(p => p.id === "p0").chips, 1000, "the rejoin re-buys at the default");
+	assert.equal(s.players.find(p => p.id === p0.id).chips, 1000, "the rejoin re-buys at the default");
 
 	// the watcher never left the room, so it hears the re-seat in it — on
 	// its own socket, a beat behind the ender's state push, so wait it out
@@ -1861,17 +1873,17 @@ test("end-session: the last seated player's end leaves the home room intact", as
 
 test("end-session: a non-home room emptied by its last end stays, sessions and all", async t => {
 	let srv = await boot({ startMs: 60000 }, undefined, "s3cret");
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		spec = await makePlayer(srv, "sp", "Watcher"),
-		admin = await makePlayer(srv, "adm", "Adm");
+	let p0 = await makePlayer(srv, "Player0"),
+		spec = await makePlayer(srv, "Watcher"),
+		admin = await makePlayer(srv, "Adm");
 	t.after(() => shutdown(srv, [ p0, spec, admin ]));
 
 	// the table is born from the lobby's create — a join never opens one
 	srv.lobby.createTable("High Table");
-	let ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "High Table", pin: PIN });
+	let ack = await p0.emit("join", { name: "Player0", tableName: "High Table", accountPassword: PW });
 	assert.equal(ack.ok, true);
 	await p0.until(x => x.table === "High Table" && x.you && x.you.seat >= 0, "p0 seated");
-	ack = await spec.emit("join", { playerId: "sp", name: "Watcher", tableName: "High Table", spectator: true, pin: PIN });
+	ack = await spec.emit("join", { name: "Watcher", tableName: "High Table", spectator: true, accountPassword: PW });
 	assert.equal(ack.ok, true);
 	await spec.until(x => x.spectator === true, "the watcher settles");
 
@@ -1882,10 +1894,10 @@ test("end-session: a non-home room emptied by its last end stays, sessions and a
 	// and only the admin's close and delete take a room down. The sessions
 	// stay bound: the ender's window takes the spectator's view, the watcher
 	// keeps watching, and no table-gone is owed
-	ack = await admin.emit("adminEndSession", { playerId: "p0" });
+	ack = await admin.emit("adminEndSession", { playerId: p0.id });
 	assert.equal(ack.ok, true);
-	assert.ok(srv.sessions.get("p0"), "the ender keeps their session");
-	assert.ok(srv.sessions.get("sp"), "the spectator's session stays");
+	assert.ok(srv.sessions.get(p0.id), "the ender keeps their session");
+	assert.ok(srv.sessions.get(spec.id), "the spectator's session stays");
 	ack = await admin.emit("adminTables", {});
 	let high = ack.tables.find(x => x.name === "High Table");
 	assert.ok(high, "the emptied table stays on offer");
@@ -1904,7 +1916,7 @@ test("end-session: a non-home room emptied by its last end stays, sessions and a
 	assert.equal(ack.ok, true);
 	let s = await p0.until(x => x.you && x.you.seat >= 0, "the re-seat");
 	assert.ok(p0.events.some(e => /Player0 joins and takes a seat/.test(e.text)), "the rejoin re-seats");
-	assert.equal(s.players.find(p => p.id === "p0").chips, 1000, "the rejoin re-buys at the default");
+	assert.equal(s.players.find(p => p.id === p0.id).chips, 1000, "the rejoin re-buys at the default");
 
 	let heard = () => spec.events.some(e => /Player0 joins and takes a seat/.test(e.text)),
 		waited = Date.now() + 1000;
@@ -1914,8 +1926,8 @@ test("end-session: a non-home room emptied by its last end stays, sessions and a
 
 test("disconnect: a session bound to a vanished room leaves no ghost in the registry", async t => {
 	let srv = await boot({ startMs: 60000 }, undefined, "s3cret");
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		admin = await makePlayer(srv, "adm", "Adm");
+	let p0 = await makePlayer(srv, "Player0"),
+		admin = await makePlayer(srv, "Adm");
 	t.after(() => shutdown(srv, [ p0, admin ]));
 
 	// the socket must be up for its id to be real
@@ -1945,8 +1957,8 @@ test("disconnect: a session bound to a vanished room leaves no ghost in the regi
 
 test("admin: the ledger view lists every admin chip change, newest first", async t => {
 	let srv = await boot({ startMs: 5000, turnMs: 5000 }, undefined, "s3cret");
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		p1 = await makePlayer(srv, "p1", "Player1");
+	let p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1");
 
 	let ack = await p0.join();
 	assert.equal(ack.ok, true);
@@ -1956,7 +1968,7 @@ test("admin: the ledger view lists every admin chip change, newest first", async
 	await p1.seated();
 
 	// the admin page's socket: it never joins a table, it just signs in
-	let admin = await makePlayer(srv, "admin", "AdminSocket");
+	let admin = await makePlayer(srv, "AdminSocket");
 	t.after(() => shutdown(srv, [ p0, p1, admin ]));
 
 	// gated like the rest of the toolkit
@@ -1971,28 +1983,28 @@ test("admin: the ledger view lists every admin chip change, newest first", async
 
 	// the overrides ride the ledger, each carrying the name the change was
 	// made under and the chips before and after
-	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 2500 });
+	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 2500 });
 	assert.equal(ack.ok, true);
-	ack = await admin.emit("adminSetChips", { playerId: "p1", chips: 400 });
+	ack = await admin.emit("adminSetChips", { playerId: p1.id, chips: 400 });
 	assert.equal(ack.ok, true);
 
 	// a sitting-out seat's override rides it the same — the seat stays, the
 	// stack is its own
-	ack = await admin.emit("adminSitOut", { playerId: "p1" });
+	ack = await admin.emit("adminSitOut", { playerId: p1.id });
 	assert.deepEqual(ack, { ok: true, name: "Player1" });
-	ack = await admin.emit("adminSetChips", { playerId: "p1", chips: 700 });
+	ack = await admin.emit("adminSetChips", { playerId: p1.id, chips: 700 });
 	assert.equal(ack.ok, true);
 
 	// the same value again is no change — nothing new on the ledger
-	ack = await admin.emit("adminSetChips", { playerId: "p1", chips: 700 });
+	ack = await admin.emit("adminSetChips", { playerId: p1.id, chips: 700 });
 	assert.equal(ack.ok, true);
 
 	ack = await admin.emit("adminLedger", {});
 	assert.equal(ack.ok, true);
 	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [
-		[ "p1", "House Table", "Player1", 400, 700 ],
-		[ "p1", "House Table", "Player1", 1000, 400 ],
-		[ "p0", "House Table", "Player0", 1000, 2500 ]
+		[ p1.id, "House Table", "Player1", 400, 700 ],
+		[ p1.id, "House Table", "Player1", 1000, 400 ],
+		[ p0.id, "House Table", "Player0", 1000, 2500 ]
 	]);
 	assert.ok(ack.ledger.every(e => isFinite(e.at) && e.at > 0), "every note carries its time");
 
@@ -2000,17 +2012,17 @@ test("admin: the ledger view lists every admin chip change, newest first", async
 	// the side file never lingers
 	let file = JSON.parse(fs.readFileSync(srv.ledger.filePath, "utf8"));
 	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.from, e.to ]), [
-		[ "p0", 1000, 2500 ],
-		[ "p1", 1000, 400 ],
-		[ "p1", 400, 700 ]
+		[ p0.id, 1000, 2500 ],
+		[ p1.id, 1000, 400 ],
+		[ p1.id, 400, 700 ]
 	]);
 	assert.equal(fs.existsSync(srv.ledger.filePath + ".tmp"), false, "the side file renamed into place");
 });
 
 test("replay: a settled hand rides the history — adminHistory and adminReplayHand over the wire", async t => {
 	let srv = await boot({ startMs: 5000, turnMs: 5000 }, undefined, "s3cret");
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		p1 = await makePlayer(srv, "p1", "Player1");
+	let p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1");
 
 	let ack = await p0.join();
 	assert.equal(ack.ok, true);
@@ -2019,7 +2031,7 @@ test("replay: a settled hand rides the history — adminHistory and adminReplayH
 	assert.equal(ack.ok, true);
 	await p1.seated();
 
-	let admin = await makePlayer(srv, "admin", "AdminSocket");
+	let admin = await makePlayer(srv, "AdminSocket");
 	t.after(() => shutdown(srv, [ p0, p1, admin ]));
 
 	// gated like the rest of the toolkit
@@ -2080,7 +2092,7 @@ test("replay: a settled hand rides the history — adminHistory and adminReplayH
 	assert.equal(rec.round, 1);
 	assert.equal(rec.deck.length, 52, "the deck at the hand's start");
 	assert.ok(isFinite(rec.state), "the stream state at the hand's start");
-	assert.deepEqual(rec.roster.map(r => [ r.id, r.name ]), [ [ "p0", "Player0" ], [ "p1", "Player1" ] ]);
+	assert.deepEqual(rec.roster.map(r => [ r.id, r.name ]), [ [ p0.id, "Player0" ], [ p1.id, "Player1" ] ]);
 	assert.ok(Array.isArray(rec.events) && rec.events.length >= 3, "the event stream carries the hand");
 	assert.ok(rec.result && rec.result.board.length === 5, "the settled result");
 
@@ -2100,7 +2112,7 @@ test("replay: a settled hand rides the history — adminHistory and adminReplayH
 
 test("replay: the admin's seed — two same-seed tables deal identically, and the seed rides the admin's view alone", async t => {
 	let srv = await boot({ startMs: 60000 }, undefined, "s3cret");
-	let admin = await makePlayer(srv, "adm", "Adm");
+	let admin = await makePlayer(srv, "Adm");
 	t.after(() => shutdown(srv, [ admin ]));
 
 	let ack = await admin.emit("adminLogin", { password: "s3cret" });
@@ -2113,15 +2125,18 @@ test("replay: the admin's seed — two same-seed tables deal identically, and th
 	assert.equal(ack.ok, true);
 
 	// the same roster at each: the same names in the same seat order, fresh
-	// buttons and all — the deal has nothing left to differ on but the seed
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		p1 = await makePlayer(srv, "p1", "Player1"),
-		p2 = await makePlayer(srv, "p2", "Player0"),
-		p3 = await makePlayer(srv, "p3", "Player1");
+	// buttons and all — the deal has nothing left to differ on but the seed.
+	// The second table's pair rides another password: the harness password
+	// here would derive p0's and p1's ids, and each would replace its
+	// namesake's session instead of joining beside it
+	let p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1"),
+		p2 = await makePlayer(srv, "Player0", "pw2"),
+		p3 = await makePlayer(srv, "Player1", "pw2");
 	t.after(() => shutdown(srv, [ p0, p1, p2, p3 ]));
 
-	for(let [ p, id, name, table ] of [ [ p0, "p0", "Player0", "One" ], [ p1, "p1", "Player1", "One" ], [ p2, "p2", "Player0", "Two" ], [ p3, "p3", "Player1", "Two" ] ]) {
-		ack = await p.emit("join", { playerId: id, name: name, tableName: table, pin: PIN });
+	for(let [ p, name, table ] of [ [ p0, "Player0", "One" ], [ p1, "Player1", "One" ], [ p2, "Player0", "Two" ], [ p3, "Player1", "Two" ] ]) {
+		ack = await p.emit("join", { name: name, tableName: table, accountPassword: p.password });
 		assert.equal(ack.ok, true, p.name + " joins " + table);
 		await p.until(x => x.table === table && x.you && x.you.seat >= 0, p.name + " seated");
 	}
@@ -2151,13 +2166,13 @@ test("replay: the admin's seed — two same-seed tables deal identically, and th
 	let s1 = await p0.until(x => x.status === "inhand", "One deals"),
 		s2 = await p2.until(x => x.status === "inhand", "Two deals");
 	assert.deepEqual(s1.you.hand, s2.you.hand, "the dealers' hole cards match");
-	assert.deepEqual(s1.players.map(p => p.id), [ "p0", "p1" ]);
-	assert.deepEqual(s2.players.map(p => p.id), [ "p2", "p3" ]);
+	assert.deepEqual(s1.players.map(p => p.name), [ "Player0", "Player1" ]);
+	assert.deepEqual(s2.players.map(p => p.name), [ "Player0", "Player1" ], "the same roster, the same seat order — by name, the intent");
 	// the other seats see their own identical hands through their own views
-	assert.deepEqual(s1.players.find(p => p.id === "p1").hand, null);
-	let s3 = await p1.until(x => x.status === "inhand" && x.players.find(p => p.id === "p1").hand, "One's second seat");
-	let s4 = await p3.until(x => x.status === "inhand" && x.players.find(p => p.id === "p3").hand, "Two's second seat");
-	assert.deepEqual(s3.players.find(p => p.id === "p1").hand, s4.players.find(p => p.id === "p3").hand, "the second seats' hole cards match");
+	assert.deepEqual(s1.players.find(p => p.id === p1.id).hand, null);
+	let s3 = await p1.until(x => x.status === "inhand" && x.players.find(p => p.id === p1.id).hand, "One's second seat");
+	let s4 = await p3.until(x => x.status === "inhand" && x.players.find(p => p.id === p3.id).hand, "Two's second seat");
+	assert.deepEqual(s3.players.find(p => p.id === p1.id).hand, s4.players.find(p => p.id === p3.id).hand, "the second seats' hole cards match");
 
 	// the seed's refusals: a whole uint32 or nothing — the admin's word
 	// deserves the error, the levels' own rule, and a refused payload leaves
@@ -2177,9 +2192,9 @@ test("replay: the admin's seed — two same-seed tables deal identically, and th
 	assert.equal(ack.tables.find(x => x.name === "Zero").seed, 0);
 });
 
-test("pins: a name is an account — claimed once, usable only with its pin", async t => {
+test("pair: the pair is the account — the id derives, and nothing is stored", async t => {
 	let srv = await boot({ startMs: 5000, turnMs: 5000 }, undefined, "s3cret");
-	let admin = await makePlayer(srv, "adm", "Adm");
+	let admin = await makePlayer(srv, "Adm");
 	t.after(() => shutdown(srv, [ admin ]));
 
 	let ack = await admin.emit("adminLogin", { password: "s3cret" });
@@ -2187,65 +2202,74 @@ test("pins: a name is an account — claimed once, usable only with its pin", as
 	ack = await admin.emit("adminCreateTable", { name: "Other" });
 	assert.equal(ack.ok, true);
 
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		p1 = await makePlayer(srv, "p1", "Player1"),
-		spec = await makePlayer(srv, "sp", "Watcher");
-	t.after(() => shutdown(srv, [ p0, p1, spec ]));
+	let p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1"),
+		spec = await makePlayer(srv, "Watcher"),
+		num = await makePlayer(srv, "Numeric");
+	t.after(() => shutdown(srv, [ p0, p1, spec, num ]));
 
-	// a new name without a pin is refused — and claims nothing
-	ack = await p0.emit("join", { playerId: "p0", name: "Player0" });
+	// the pair's presence is the payload's validity: a missing password (or
+	// name) answers the bad-payload, and an over-cap one with it
+	ack = await p0.emit("join", { name: "Player0" });
 	assert.equal(ack.ok, false);
-	assert.equal(ack.code, "pin-required");
-	assert.equal(fs.existsSync(srv.pins.filePath), false, "a refused join claims nothing");
-
-	// a pin off its four digits is a bad payload — a string off its digits,
-	// a number off its digits alike
-	ack = await p0.emit("join", { playerId: "p0", name: "Player0", pin: "12a" });
 	assert.equal(ack.code, "bad-payload");
-	ack = await p0.emit("join", { playerId: "p0", name: "Player0", pin: 123 });
-	assert.equal(ack.code, "bad-payload", "a number off its digits too");
-	assert.equal(fs.existsSync(srv.pins.filePath), false, "and still nothing claimed");
+	ack = await p0.emit("join", { accountPassword: PW });
+	assert.equal(ack.code, "bad-payload");
+	ack = await p0.emit("join", { name: "Player0", accountPassword: "x".repeat(65) });
+	assert.equal(ack.code, "bad-payload", "the password's cap is the table's, 64");
 
-	// the claim: the four digits ride, the name is taken, and the file
-	// carries the hash — never the digits
-	ack = await p0.emit("join", { playerId: "p0", name: "Player0", pin: "1234" });
-	assert.equal(ack.ok, true, "the new name chooses its pin and joins");
+	// the id is the pair's sha256: the ack answers what the test's own
+	// implementation of the formula derives — the formula pinned, not trusted
+	ack = await p0.emit("join", { name: "Player0", accountPassword: PW });
+	assert.equal(ack.ok, true);
+	assert.equal(ack.id, accountId("Player0", PW), "the join's id is the pair's sha256");
 	await p0.seated();
-	let file = JSON.parse(fs.readFileSync(srv.pins.filePath, "utf8"));
-	assert.equal(file.pins.Player0.pin, hash("1234"), "the claim rests as the sha256 hex");
-	assert.ok(isFinite(file.pins.Player0.at), "the claim carries its time");
-	assert.deepEqual(Object.keys(file.pins), [ "Player0" ]);
 
-	// the held name: the proof answers before the clash — identity first.
-	// Player0 sits at the home table, so p1's join under it trips name-taken
-	// once the pin passes, and bad-pin ahead of it when it does not
-	ack = await p1.emit("join", { playerId: "p1", name: "Player0", pin: "9999" });
-	assert.equal(ack.code, "bad-pin", "a stranger's proof is refused before the clash");
-	ack = await p1.emit("join", { playerId: "p1", name: "Player0" });
-	assert.equal(ack.code, "pin-required", "and a pinless one with it");
-	ack = await p1.emit("join", { playerId: "p1", name: "Player0", pin: "1234", tableName: "Other" });
-	assert.equal(ack.ok, true, "the owner's proof carries the name to another table");
+	// the same pair re-joining answers the same id — the pair is the account,
+	// and the rejoin is a resume, not a stranger
+	ack = await p0.join();
+	assert.equal(ack.ok, true);
+	assert.equal(ack.id, accountId("Player0", PW), "the same pair is the same id");
+
+	// a numeric password rides as its String — never truncated
+	ack = await num.emit("join", { name: "Numeric", accountPassword: 4321 });
+	assert.equal(ack.ok, true);
+	assert.equal(ack.id, accountId("Numeric", "4321"), "the numeric password rides as its String");
+
+	// a wrong password isn't wrong — it's another account: a different id
+	// under the same name, refused where the name sits and seated where it
+	// does not
+	ack = await p1.emit("join", { name: "Player0", accountPassword: "pw2" });
+	assert.equal(ack.code, "name-taken", "the second account under a seated name is refused");
+	ack = await p1.emit("join", { name: "Player0", accountPassword: "pw2", tableName: "Other" });
+	assert.equal(ack.ok, true, "the other table holds the other account under the same name");
+	assert.equal(ack.id, accountId("Player0", "pw2"), "the other password derives the other id");
 	await p1.seated();
 
-	// spectators are gated alike — the name is the account, watching included
-	ack = await spec.emit("join", { playerId: "sp", name: "Player0", spectator: true });
-	assert.equal(ack.code, "pin-required", "the watch owes the proof too");
-	ack = await spec.emit("join", { playerId: "sp", name: "Player0", pin: "1234", spectator: true });
-	assert.equal(ack.ok, true, "the owner's watch rides the same claim");
+	// the spectator's pair: the watch rides one like any seat
+	ack = await spec.emit("join", { name: "Watcher", accountPassword: PW, spectator: true });
+	assert.equal(ack.ok, true);
+	assert.equal(ack.id, accountId("Watcher", PW), "the watch carries the pair too");
 
-	// the owner's second browser at the same table still trips the per-table
-	// guard — the pin passes, name-taken answers beneath it
-	let p2 = await makePlayer(srv, "p2", "Player2");
-	t.after(() => shutdown(srv, [ p2 ]));
-	ack = await p2.emit("join", { playerId: "p2", name: "Player0", pin: "1234" });
-	assert.equal(ack.code, "name-taken", "the same table keeps one player per name");
+	// the browse's id and figure: the pair rides the payload, and the ack
+	// answers the derived id beside the bank's figure
+	ack = await p1.emit("listTables", { name: "Player0", accountPassword: "pw2" });
+	assert.equal(ack.ok, true);
+	assert.equal(ack.id, accountId("Player0", "pw2"), "the browse's id is the pair's sha256");
+	assert.equal(ack.bank, 0, "the account's figure is its own — the buy-in emptied the grant");
+
+	// the anonymous browse answers nulls — the server cannot know who asks
+	ack = await p1.emit("listTables", {});
+	assert.equal(ack.ok, true);
+	assert.equal(ack.id, null);
+	assert.equal(ack.bank, null);
 });
 
 // ---------------------------------------------------------------- the bank
 
 test("bank: the join's buy-in, the browse's figure, and the leave's cash-out ride the wire", async t => {
 	let srv = await boot({ startMs: 60000 });
-	let p0 = await makePlayer(srv, "p0", "Player0");
+	let p0 = await makePlayer(srv, "Player0");
 	t.after(() => shutdown(srv, [ p0 ]));
 
 	// the fresh join's ack carries the figure: the grant opened at the
@@ -2254,19 +2278,21 @@ test("bank: the join's buy-in, the browse's figure, and the leave's cash-out rid
 	assert.equal(ack.ok, true);
 	assert.equal(ack.bank, 0, "the seat's buy-in emptied the fresh grant");
 	await p0.seated();
-	assert.equal(srv.lobby.get("House Table").table.getPlayer("p0").chips, 1000, "the seat opened at the buy-in");
+	assert.equal(srv.lobby.get("House Table").table.getPlayer(p0.id).chips, 1000, "the seat opened at the buy-in");
 
 	// the browse's figure: a socket that never joined can still ask, by the
-	// playerId the page holds — the read's lazy grant opens at the buy-in
+	// pair the page holds — the read's lazy grant opens at the buy-in, and
+	// the ack carries the pair's derived id
 	let browser = connect("http://localhost:" + srv.port, { transports: [ "websocket" ], forceNew: true });
 	t.after(() => browser.disconnect());
 	let list = await new Promise((resolve, reject) => {
 		let timer = setTimeout(() => reject(new Error("timeout waiting for the listTables ack")), 3000);
-		browser.emit("listTables", { playerId: "p9" }, ack2 => { clearTimeout(timer); resolve(ack2); });
+		browser.emit("listTables", { name: "Browser", accountPassword: "pw9" }, ack2 => { clearTimeout(timer); resolve(ack2); });
 	});
 	assert.equal(list.ok, true);
+	assert.equal(list.id, accountId("Browser", "pw9"), "the browse answers the pair's derived id");
 	assert.equal(list.bank, 1000, "the fresh browser's figure is the grant");
-	assert.equal(srv.bank.balanceOf("p9"), 1000, "and the read opened the entry");
+	assert.equal(srv.bank.balanceOf(accountId("Browser", "pw9")), 1000, "and the read opened the entry");
 
 	// an unnamed browse reads without a figure — the server cannot know who asks
 	let anon = await new Promise((resolve, reject) => {
@@ -2275,9 +2301,10 @@ test("bank: the join's buy-in, the browse's figure, and the leave's cash-out rid
 	});
 	assert.equal(anon.ok, true);
 	assert.equal(anon.bank, null, "the unnamed browse carries no figure");
+	assert.equal(anon.id, null, "and no id");
 
 	// the leave's credit: a ground-down stack cashes out onto the entry
-	srv.lobby.get("House Table").table.getPlayer("p0").chips = 250;
+	srv.lobby.get("House Table").table.getPlayer(p0.id).chips = 250;
 	ack = await p0.emit("leave", {});
 	assert.equal(ack.ok, true);
 	assert.equal(ack.bank, 250, "the leave's cash-out rides the ack");
@@ -2288,13 +2315,13 @@ test("bank: the join's buy-in, the browse's figure, and the leave's cash-out rid
 	assert.equal(ack.ok, true);
 	assert.equal(ack.bank, 0, "the partial buy-in emptied the bank");
 	let s = await p0.seated();
-	assert.equal(s.players.find(p => p.id === "p0").chips, 250, "the seat opened at the partial 250");
+	assert.equal(s.players.find(p => p.id === p0.id).chips, 250, "the seat opened at the partial 250");
 });
 
 test("bank: a table move cashes out and buys in — the net rides one join", async t => {
 	let srv = await boot({ startMs: 60000 }, undefined, "s3cret");
 	let [ p0, p1 ] = await joinAll(srv, 2);
-	let admin = await makePlayer(srv, "admin", "AdminSocket");
+	let admin = await makePlayer(srv, "AdminSocket");
 	t.after(() => shutdown(srv, [ p0, p1, admin ]));
 
 	let ack = await admin.emit("adminLogin", { password: "s3cret" });
@@ -2305,9 +2332,9 @@ test("bank: a table move cashes out and buys in — the net rides one join", asy
 	// drift the stacks so the move's net is legible: p0 sits on 400. The
 	// override moves the seated stack only — the bank, off-table money, is
 	// the bank's alone
-	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 400 });
+	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 400 });
 	assert.equal(ack.ok, true);
-	assert.equal(srv.bank.balanceOf("p0"), 0, "the override touched the stack, not the bank");
+	assert.equal(srv.bank.balanceOf(p0.id), 0, "the override touched the stack, not the bank");
 
 	// the move: the old seat's cash-out and the new seat's buy-in happen
 	// inside the one join — the credit rides straight back in
@@ -2315,27 +2342,27 @@ test("bank: a table move cashes out and buys in — the net rides one join", asy
 	assert.equal(moved.ok, true);
 	assert.equal(moved.bank, 0, "the cashed-out 400 rode straight back into the new seat's buy-in");
 	let s = await p0.until(x => x.table === "High" && x.you && x.you.seat >= 0, "p0 at High");
-	assert.equal(s.players.find(p => p.id === "p0").chips, 400, "the new seat opened at the cashed-out 400");
-	assert.equal(srv.bank.balanceOf("p1"), 0, "the player left behind never moved");
+	assert.equal(s.players.find(p => p.id === p0.id).chips, 400, "the new seat opened at the cashed-out 400");
+	assert.equal(srv.bank.balanceOf(p1.id), 0, "the player left behind never moved");
 
 	// the delete's walk: the room goes with its players, and their stacks
 	// cash out rather than vanish uncredited. Both seats sit at High by now —
 	// the moves carried them
 	let movedP1 = await p1.joinTable("High");
 	assert.equal(movedP1.ok, true);
-	ack = await admin.emit("adminSetChips", { playerId: "p1", chips: 300 });
+	ack = await admin.emit("adminSetChips", { playerId: p1.id, chips: 300 });
 	assert.equal(ack.ok, true);
 	ack = await admin.emit("adminDeleteTable", { name: "High" });
 	assert.equal(ack.ok, true, "the deleted table held players");
-	assert.equal(srv.bank.balanceOf("p0"), 400, "the deleted room cashed its seated stack out");
-	assert.equal(srv.bank.balanceOf("p1"), 300, "and the seat beside it, to the chip");
+	assert.equal(srv.bank.balanceOf(p0.id), 400, "the deleted room cashed its seated stack out");
+	assert.equal(srv.bank.balanceOf(p1.id), 300, "and the seat beside it, to the chip");
 });
 
 test("bank: the reset's two halves — the seated zero, the unseated grant", async t => {
 	let srv = await boot({ startMs: 60000 }, undefined, "s3cret");
-	let p0 = await makePlayer(srv, "p0", "Player0"),
-		p1 = await makePlayer(srv, "p1", "Player1"),
-		admin = await makePlayer(srv, "admin", "AdminSocket");
+	let p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1"),
+		admin = await makePlayer(srv, "AdminSocket");
 	t.after(() => shutdown(srv, [ p0, p1, admin ]));
 
 	let ack = await admin.emit("adminLogin", { password: "s3cret" });
@@ -2345,7 +2372,7 @@ test("bank: the reset's two halves — the seated zero, the unseated grant", asy
 	ack = await p1.join();
 	assert.equal(ack.ok, true);
 	await p1.seated();
-	ack = await admin.emit("adminSetChips", { playerId: "p1", chips: 700 });
+	ack = await admin.emit("adminSetChips", { playerId: p1.id, chips: 700 });
 	assert.equal(ack.ok, true);
 	ack = await p1.emit("leave", {});
 	assert.equal(ack.bank, 700, "the unseated entry banks the overridden stack");
@@ -2356,7 +2383,7 @@ test("bank: the reset's two halves — the seated zero, the unseated grant", asy
 	ack = await p0.join();
 	assert.equal(ack.ok, true);
 	await p0.seated();
-	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 1400 });
+	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 1400 });
 	assert.equal(ack.ok, true);
 	ack = await p0.emit("leave", {});
 	assert.equal(ack.bank, 1400, "the overridden stack cashed out whole");
@@ -2364,10 +2391,10 @@ test("bank: the reset's two halves — the seated zero, the unseated grant", asy
 	assert.equal(ack.ok, true);
 	assert.equal(ack.bank, 400, "the buy-in took the default; the remainder rides the entry");
 	let s = await p0.seated();
-	assert.equal(s.players.find(p => p.id === "p0").chips, 1000, "the seat opened at the buy-in");
+	assert.equal(s.players.find(p => p.id === p0.id).chips, 1000, "the seat opened at the buy-in");
 
 	// the drift reads on the felt: the reset has somewhere to take the stack
-	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 640 });
+	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 640 });
 	assert.equal(ack.ok, true);
 
 	// the reset's two halves move together: p0's seated entry zeroes (its
@@ -2376,13 +2403,13 @@ test("bank: the reset's two halves — the seated zero, the unseated grant", asy
 	// default again
 	ack = await admin.emit("adminResetAll", {});
 	assert.deepEqual(ack, { ok: true, chips: 1000, players: 1, bank: 2 }, "the seated zero and the unseated grant both moved");
-	assert.equal(srv.bank.balanceOf("p0"), 0, "the seated entry zeroes: the stack carries the wealth");
-	assert.equal(srv.bank.balanceOf("p1"), 1000, "the unseated entry returns to the grant");
+	assert.equal(srv.bank.balanceOf(p0.id), 0, "the seated entry zeroes: the stack carries the wealth");
+	assert.equal(srv.bank.balanceOf(p1.id), 1000, "the unseated entry returns to the grant");
 	s = await p0.until(x => {
-		let me = x.players.find(p => p.id === "p0");
+		let me = x.players.find(p => p.id === p0.id);
 		return me && me.chips === 1000;
 	}, "the reset's stack rides the felt");
-	assert.equal(s.players.find(p => p.id === "p0").chips, 1000, "p0's stack rides back to the default");
+	assert.equal(s.players.find(p => p.id === p0.id).chips, 1000, "p0's stack rides back to the default");
 });
 
 test("bank: conservation across a scripted run — the grants equal the bank plus the stacks", async t => {
@@ -2398,7 +2425,7 @@ test("bank: conservation across a scripted run — the grants equal the bank plu
 	await driveToHandOver([ p0, p1 ]);
 	await p0.until(x => x.status === "showdown", "the first settle");
 	await p1.until(x => x.status === "showdown", "p1 sees the settle");
-	let held = p1.latest().players.find(p => p.id === "p1").chips;
+	let held = p1.latest().players.find(p => p.id === p1.id).chips;
 
 	// the result phase cycles the room back to waiting, and p1 leaves between
 	// hands: its stack rides the bank whole — no dead money on a
@@ -2408,7 +2435,7 @@ test("bank: conservation across a scripted run — the grants equal the bank plu
 	assert.equal(ack.bank, held, "the leaver's stack banked whole");
 
 	// a fresh player joins: its grant mints into the money ledger
-	let p2 = await makePlayer(srv, "p2", "Player2");
+	let p2 = await makePlayer(srv, "Player2");
 	t.after(() => shutdown(srv, [ p2 ]));
 	ack = await p2.join();
 	assert.equal(ack.ok, true);

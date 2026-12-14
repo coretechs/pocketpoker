@@ -70,7 +70,7 @@ function resultText (result) {
 class TableRoom {
 	constructor (name, deps) {
 		this.name = name;
-		this.deps = deps;           // { io, sessions, options, ledger?, history?, pins?, bank? }
+		this.deps = deps;           // { io, sessions, options, ledger?, history?, bank? }
 		this.lobby = null;          // set by the Lobby
 		// every room is born seeded: the admin's seed at the create line when
 		// one arrived, else a random uint32. The seed rides the admin's table
@@ -803,7 +803,7 @@ class TableRoom {
 class Lobby {
 	constructor (deps) {
 		this.rooms = new Map();
-		this.deps = deps; // { io, sessions, options, ledger?, history?, pins?, bank? }
+		this.deps = deps; // { io, sessions, options, ledger?, history?, bank? }
 		this.getOrCreate(HOME_TABLE);   // the home table is born with the lobby
 	}
 

@@ -5,13 +5,12 @@
 // player id, and only when their content signature changes.
 
 import { STATE, togglePeek, notify } from "./state.js";
-import { join, leave, logOut, chat, start, act, show, setAway } from "./actions.js";
+import { join, leave, logOut, chat, start, act, show, setAway, browse } from "./actions.js";
 
 const DOM = {
 	gate: document.getElementById("gate"),
 	nameInput: document.getElementById("nameInput"),
-	pinInput: document.getElementById("pinInput"),
-	gateErr: document.getElementById("gateErr"),
+	passwordInput: document.getElementById("passwordInput"),
 	nameGo: document.getElementById("nameGo"),
 	playerName: document.getElementById("playerName"),
 	playerMeta: document.getElementById("playerMeta"),
@@ -71,34 +70,37 @@ export function initDom () {
 	DOM.leave.onclick = () => leave();
 	DOM.logout.onclick = () => logOut();
 
-	// the login gate's prompt: the trimmed name and the four-digit PIN are
-	// the login — stored the moment they are given, before any table, and the
-	// gate stands down under the next render. An empty name or a pin off the
-	// four digits leaves the gate up, the focus riding the field to fill. The
-	// name field's maxlength matches the server's cap (handlers' join, str 24)
+	// the login gate's prompt: the trimmed name and the password are the
+	// login — the pair *is* the account — stored the moment they are given,
+	// before any table, and the gate stands down under the next render. The
+	// gate's answer re-browses with the pair, so the grant's figure and the
+	// derived id land before the first table pick. An empty name or password
+	// leaves the gate up, the focus riding the field to fill. The name
+	// field's maxlength matches the server's cap (handlers' join, str 24);
+	// the password's matches the account's (64)
 	const takeLogin = () => {
 		let name = DOM.nameInput.value.trim(),
-			pin = DOM.pinInput.value.trim();
+			password = DOM.passwordInput.value.trim();
 		if(!name) {
 			DOM.nameInput.focus();
 			return;
 		}
-		if(!/^\d{4}$/.test(pin)) {
-			DOM.pinInput.focus();
+		if(!password) {
+			DOM.passwordInput.focus();
 			return;
 		}
 		STATE.playerName = name;
-		STATE.playerPin = pin;
-		STATE.gateError = "";
+		STATE.playerPassword = password;
 		localStorage.setItem("playerName", name);
-		localStorage.setItem("playerPin", pin);
+		localStorage.setItem("playerPassword", password);
 		DOM.nameInput.value = "";
-		DOM.pinInput.value = "";
+		DOM.passwordInput.value = "";
 		notify();
+		browse();
 	};
 	DOM.nameGo.onclick = takeLogin;
 	DOM.nameInput.onkeydown = e => { if(e.key === "Enter") takeLogin(); };
-	DOM.pinInput.onkeydown = e => { if(e.key === "Enter") takeLogin(); };
+	DOM.passwordInput.onkeydown = e => { if(e.key === "Enter") takeLogin(); };
 
 	DOM.playerCards.onclick = () => {
 		if(STATE.snapshot && STATE.snapshot.status !== "showdown") togglePeek();
@@ -139,26 +141,18 @@ export function renderTimers () {
 }
 
 // the login gate stands between the page and the game until the browser
-// holds a name — and a pin the server accepts: a first visit lands on the
-// title page, and every visit after opens straight through. A refused join
-// (a missing or wrong pin) raises it again over the known name — pre-filled,
-// the focus riding the pin. The gate is an overlay, so the page beneath
-// renders as usual — the lobby waits under it, the table pick one click away
+// holds the pair — a first visit lands on the title page, and every visit
+// after opens straight through. There is nothing to refuse: a wrong password
+// isn't wrong, it's another account, and the gate rises only while the pair
+// is incomplete. The gate is an overlay, so the page beneath renders as
+// usual — the lobby waits under it, the table pick one click away
 function renderGate () {
-	let up = !STATE.playerName || !!STATE.gateError;
+	let up = !STATE.playerName || !STATE.playerPassword;
 	if(DOM.gate.hidden === !up) return; // already in the wanted state
 	DOM.gate.hidden = !up;
 	if(up) {
 		DOM.nameInput.value = STATE.playerName;
-		if(STATE.gateError) {
-			DOM.gateErr.textContent = STATE.gateError;
-			DOM.gateErr.hidden = false;
-			DOM.pinInput.focus();
-		}
-		else {
-			DOM.gateErr.hidden = true;
-			DOM.nameInput.focus();
-		}
+		(DOM.nameInput.value ? DOM.passwordInput : DOM.nameInput).focus();
 	}
 }
 

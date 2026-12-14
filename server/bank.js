@@ -1,8 +1,10 @@
 // server/bank.js — the players' bank, persisted across restarts.
 //
 // The file on disk carries one thing: a balance per player, keyed by the
-// playerId (the rename-proof key — it survives a name change, the same key
-// the ban list will want). The bank is the players' off-table money: a seat
+// account's id — the sha256 of the name-and-password pair, derived on every
+// join and stored nowhere (handlers.js's accountId, opaque to the bank: its
+// units and movements ride the key untouched). The bank is the players'
+// off-table money: a seat
 // costs a buy-in from the balance, a cash-out credits it back, and the
 // balance follows the player across tables, sessions, and restarts while
 // the stacks live in the run. A first-time player is granted a fresh

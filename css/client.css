@@ -146,16 +146,11 @@ p {
   padding: 0 0.5rem;
 }
 
-/* the name's proof: the four digits, kept short beside the name */
-#pinInput {
-  width: 5rem;
+/* the login's other half: masked, longer than the four digits the pin's
+   5rem carried, but half the name's field */
+#passwordInput {
+  width: 8rem;
   padding: 0 0.5rem;
-}
-
-/* the gate's error line: a refused join's word over the pre-filled name —
-   the log's own red, no italic aside */
-#gateErr {
-  margin: 0;
 }
 
 /* the one warm button on the title page: the Raise face — gold, dark ink.

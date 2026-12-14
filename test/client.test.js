@@ -60,8 +60,9 @@ function reset (S, patch) {
 	S.serverOffset = 0;
 	S.playerId = "you";
 	S.playerName = "You";
-	S.playerPin = "";
-	S.gateError = "";
+	// the harness's password: the held pair opens straight through — the
+	// resume join on connect rides it, as every visit after the gate does
+	S.playerPassword = "pw";
 	S.tableName = "House Table";
 	S.bank = null;
 	S.socketConnected = true;
@@ -1392,9 +1393,9 @@ test("links: the page's foot carries the Admin and GitHub links, centred", async
 	assert.equal(links[2].getAttribute("href"), "https://github.com/coretechs/pocketpoker");
 });
 
-test("login gate: the title page stands up until the browser holds a name and its pin", async () => {
+test("login gate: the title page stands up until the browser holds the pair", async () => {
 	let h = await harness();
-	reset(h.S, { playerName: "", playerPin: "", tableName: "" });
+	reset(h.S, { playerName: "", playerPassword: "", tableName: "" });
 	h.initDom();
 	h.render();
 
@@ -1404,39 +1405,54 @@ test("login gate: the title page stands up until the browser holds a name and it
 	assert.equal(h.$("gateTitle").textContent, "Pocket Poker");
 	assert.equal(h.$("gateLogo").getAttribute("src"), "images/logo.svg");
 	assert.equal(h.$("nameInput").getAttribute("maxlength"), "24", "the server's cap");
-	assert.equal(h.$("pinInput").getAttribute("maxlength"), "4", "the pin's four digits");
+	assert.equal(h.$("passwordInput").getAttribute("type"), "password", "the password masks");
+	assert.equal(h.$("passwordInput").getAttribute("maxlength"), "64", "the account's cap");
 	assert.equal(h.dom.window.document.activeElement, h.$("nameInput"));
 
 	// an empty answer leaves the gate up and rides nothing
 	h.$("nameInput").value = "   ";
-	h.$("pinInput").value = "";
+	h.$("passwordInput").value = "";
 	h.$("nameGo").click();
 	await settle();
 	assert.equal(h.$("gate").hidden, false, "the empty answer leaves the gate up");
 	assert.equal(h.S.playerName, "");
 	assert.equal(fake.sent.length, 0, "and nothing rides the wire");
 
-	// a name alone is not a login: the four digits are owed too, and the
-	// focus rides the field to fill
+	// a name alone is not a login: the password is owed too, and the focus
+	// rides the field to fill
 	h.$("nameInput").value = "Bob";
 	h.$("nameGo").click();
 	await settle();
-	assert.equal(h.$("gate").hidden, false, "the name without a pin leaves the gate up");
-	assert.equal(h.dom.window.document.activeElement, h.$("pinInput"));
+	assert.equal(h.$("gate").hidden, false, "the name without a password leaves the gate up");
+	assert.equal(h.dom.window.document.activeElement, h.$("passwordInput"));
 
 	// the answers are the login: trimmed, stored together, and the gate
 	// stands down under the lobby — Enter rides the button
-	h.$("pinInput").value = "4321";
-	h.$("pinInput").dispatchEvent(new h.dom.window.KeyboardEvent("keydown", { key: "Enter" }));
+	fake.sent.length = 0;
+	fake.reply = { ok: true, tables: [ { name: "House Table", players: 1, status: "waiting", sb: 10, bb: 25 } ], players: [], bank: 1250, id: "the-id" };
+	h.$("passwordInput").value = " 4321 ";
+	h.$("passwordInput").dispatchEvent(new h.dom.window.KeyboardEvent("keydown", { key: "Enter" }));
 	await settle();
 	assert.equal(h.S.playerName, "Bob", "trimmed");
-	assert.equal(h.S.playerPin, "4321");
+	assert.equal(h.S.playerPassword, "4321", "trimmed");
 	assert.equal(h.local.getItem("playerName"), "Bob", "stored the moment they are given");
-	assert.equal(h.local.getItem("playerPin"), "4321");
+	assert.equal(h.local.getItem("playerPassword"), "4321");
 	assert.equal(h.$("gate").hidden, true);
 	assert.equal(h.$("lobby").hidden, false, "the lobby waits under the gate");
 
-	// a stored name and pin open straight through: no gate, no prompt
+	// the gate's answer re-browses with the pair: the grant's figure and the
+	// pair's derived id land before the first table pick, and the id rides
+	// the storage as the self-lookup key
+	assert.deepEqual(fake.sent[fake.sent.length - 1], {
+		msg: "listTables",
+		payload: { name: "Bob", accountPassword: "4321" }
+	}, "the answer re-browses with the pair");
+	assert.equal(h.S.playerId, "the-id", "the ack's id is remembered");
+	assert.equal(h.local.getItem("playerId"), "the-id");
+	assert.equal(h.S.bank, 1250, "the grant's figure lands before the first table pick");
+	fake.reply = null;
+
+	// a stored pair opens straight through: no gate, no prompt
 	let h2 = await harness();
 	reset(h2.S);
 	h2.initDom();
@@ -1444,62 +1460,41 @@ test("login gate: the title page stands up until the browser holds a name and it
 	assert.equal(h2.$("gate").hidden, true);
 });
 
-test("login gate: a refused join raises the gate over the known name", async () => {
+test("resume: the held pair rides the resume join, and an incomplete pair raises the gate", async () => {
 	let h = await harness();
-	reset(h.S, { playerPin: "1234" });
-	h.local.setItem("playerPin", "1234");
+	reset(h.S);
 	h.initDom();
 
-	// the resume join on connect comes back refused — the pin wrong
-	fake.reply = { ok: false, code: "bad-pin", message: "wrong PIN" };
+	// the connect's resume join carries the pair — the name, its password,
+	// and the table — and the ack's id is remembered as the self-lookup key
+	fake.reply = { ok: true, id: "the-id", bank: 100 };
 	fake.handlers.connect();
 	await settle();
-
-	// the gate rises over the known name: pre-filled, the error shown, the
-	// focus riding the pin — and the wrong pin is forgotten
-	assert.equal(h.$("gate").hidden, false);
-	assert.equal(h.$("nameInput").value, "You", "the known name pre-fills");
-	assert.equal(h.$("gateErr").hidden, false);
-	assert.equal(h.$("gateErr").textContent, "Wrong PIN — try again");
-	assert.equal(h.dom.window.document.activeElement, h.$("pinInput"));
-	assert.equal(h.S.playerPin, "", "the wrong pin is forgotten");
-	assert.equal(h.local.getItem("playerPin"), null);
-
-	// the retake: the four digits answer, and the gate stands down again
-	h.$("pinInput").value = "4321";
-	h.$("nameGo").click();
-	await settle();
-	assert.equal(h.S.playerPin, "4321");
-	assert.equal(h.local.getItem("playerPin"), "4321");
-	assert.equal(h.$("gate").hidden, true);
-	assert.equal(h.S.gateError, "");
-
-	// a pinless name refuses the same way — the gate's line reads its own
-	// (the migration shape: a stored name, no pin yet)
-	h.S.playerPin = "";
-	fake.reply = { ok: false, code: "pin-required", message: "that name is claimed — enter its PIN" };
-	fake.handlers.connect();
-	await settle();
-	assert.equal(h.$("gate").hidden, false, "the pinless resume raises the gate too");
-	assert.equal(h.$("gateErr").textContent, "This name needs a four-digit PIN");
-
-	// and the pin rides the wire: the resume join of a page holding one
-	fake.reply = { ok: true };
-	h.S.playerPin = "4321";
-	fake.handlers.connect();
-	await settle();
+	fake.reply = null;
 	assert.deepEqual(fake.sent[fake.sent.length - 1], {
 		msg: "join",
-		payload: { playerId: "you", name: "You", tableName: "House Table", pin: "4321" }
+		payload: { name: "You", accountPassword: "pw", tableName: "House Table" }
 	});
+	assert.equal(h.S.playerId, "the-id", "the ack's id is remembered");
+	assert.equal(h.S.bank, 100, "the ack's figure rides too");
+
+	// the gate stands on the pair alone: a stored name with no password
+	// raises it over the known name — pre-filled, the focus on the password.
+	// There is nothing to refuse: a wrong password isn't wrong, it's another
+	// account, and the gate rises only while the pair is incomplete
+	h.S.playerPassword = "";
+	h.render();
+	assert.equal(h.$("gate").hidden, false, "the incomplete pair raises the gate");
+	assert.equal(h.$("nameInput").value, "You", "the known name pre-fills");
+	assert.equal(h.dom.window.document.activeElement, h.$("passwordInput"));
 });
 
 test("header: the Log out button signs the browser out — the gate rises, the seat goes with it", async () => {
 	let h = await harness();
-	reset(h.S, { playerPin: "4321" });
+	reset(h.S);
 	h.local.setItem("playerId", "you");
 	h.local.setItem("playerName", "You");
-	h.local.setItem("playerPin", "4321");
+	h.local.setItem("playerPassword", "pw");
 	h.local.setItem("tableName", "House Table");
 	h.initDom();
 	h.render();
@@ -1515,7 +1510,9 @@ test("header: the Log out button signs the browser out — the gate rises, the s
 
 	// the seated sign-out: the leave stands the player up — its session dies
 	// with it server-side — and the login goes with it: the stored pair, the
-	// feeds, the remembered passwords. The playerId is the browser's, and stays.
+	// id the pair derived, the feeds, the remembered passwords. The id is the
+	// login's now, not the browser's: the account and the browser's key are
+	// one, so it leaves with the pair.
 	h.applyState(snap({
 		players: [ seat("you", "You"), seat("ada", "Ada") ],
 		log: [ { at: 2, text: "Ada checks", kind: "action" } ]
@@ -1529,26 +1526,26 @@ test("header: the Log out button signs the browser out — the gate rises, the s
 
 	assert.deepEqual(fake.sent, [ { msg: "leave", payload: {} } ], "the seat goes with the login");
 	assert.equal(h.S.playerName, "");
-	assert.equal(h.S.playerPin, "");
+	assert.equal(h.S.playerPassword, "");
+	assert.equal(h.S.playerId, "", "the id leaves with the pair");
 	assert.equal(h.S.tableName, "");
 	assert.equal(h.S.spectator, false);
 	assert.equal(h.S.snapshot, null);
 	assert.equal(h.S.log.length, 0, "the feeds go too — the next login a stranger's");
 	assert.equal(h.S.chat.length, 0);
 	assert.deepEqual(h.S.tablePasswords, {}, "the remembered passwords go");
-	assert.equal(h.S.playerId, "you", "the playerId is the browser's, not the account's");
 	assert.equal(h.local.getItem("playerName"), null);
-	assert.equal(h.local.getItem("playerPin"), null);
+	assert.equal(h.local.getItem("playerPassword"), null);
 	assert.equal(h.local.getItem("tableName"), null);
 	assert.equal(h.local.getItem("spectator"), null);
-	assert.equal(h.local.getItem("playerId"), "you", "the browser keeps its id");
+	assert.equal(h.local.getItem("playerId"), null, "the id leaves with the pair");
 	assert.equal(h.$("gate").hidden, false, "the gate rises over an empty prompt");
 	assert.equal(h.$("nameInput").value, "");
 
 	// the lobby's sign-out: no table, no leave rides
-	reset(h.S, { playerPin: "4321", tableName: "" });
+	reset(h.S, { tableName: "" });
 	h.local.setItem("playerName", "You");
-	h.local.setItem("playerPin", "4321");
+	h.local.setItem("playerPassword", "pw");
 	fake.sent.length = 0;
 	h.render();
 	assert.equal(h.$("logout").hidden, false, "the lobby carries the button too");
@@ -1608,14 +1605,14 @@ test("lobby: the bank's figure rides the acks — the browse, the join, the leav
 	assert.equal(h.$("lobby").hidden, false);
 	assert.equal(h.$("lobbyBank").hidden, true, "the line steps down without a figure");
 
-	// the browse's ack feeds it: the connect's listTables rides the
-	// playerId, and the figure the read answers rises the line
+	// the browse's ack feeds it: the connect's listTables rides the pair,
+	// and the figure the read answers rises the line
 	h.applyTables([ { name: "House Table", players: 1, status: "waiting", sb: 10, bb: 25 } ]);
 	fake.reply = { ok: true, tables: [ { name: "House Table", players: 1, status: "waiting", sb: 10, bb: 25 } ], players: [], bank: 1250 };
 	fake.handlers.connect();
 	await settle();
 	fake.reply = null;
-	assert.deepEqual(fake.sent[0], { msg: "listTables", payload: { playerId: "you" } }, "the browse names the browser");
+	assert.deepEqual(fake.sent[0], { msg: "listTables", payload: { name: "You", accountPassword: "pw" } }, "the browse rides the pair");
 	h.render();
 	assert.equal(h.S.bank, 1250);
 	assert.equal(h.$("lobbyBank").hidden, false, "the figure rises the line");
@@ -1705,7 +1702,7 @@ test("lobby: the table list drives the pre-join view", async () => {
 	await settle();
 	assert.deepEqual(fake.sent[fake.sent.length - 1], {
 		msg: "join",
-		payload: { playerId: "you", name: "Bob", tableName: "High Table" }
+		payload: { name: "Bob", accountPassword: "pw", tableName: "High Table" }
 	});
 	assert.equal(h.local.getItem("tableName"), "High Table");
 
@@ -1715,7 +1712,7 @@ test("lobby: the table list drives the pre-join view", async () => {
 	await settle();
 	assert.deepEqual(fake.sent[fake.sent.length - 1], {
 		msg: "join",
-		payload: { playerId: "you", name: "Bob", tableName: "House Table", spectator: true }
+		payload: { name: "Bob", accountPassword: "pw", tableName: "House Table", spectator: true }
 	});
 	assert.equal(h.S.spectator, true, "the watch flag rides the state");
 	assert.equal(h.local.getItem("spectator"), "1", "and the stored identity");
@@ -1814,7 +1811,7 @@ test("lobby: a locked table's row carries the padlock, and joining asks for the 
 	assert.deepEqual(prompts, [ "Password for VIP?" ]);
 	assert.deepEqual(fake.sent[fake.sent.length - 1], {
 		msg: "join",
-		payload: { playerId: "you", name: "You", tableName: "VIP", password: "s3cret" }
+		payload: { name: "You", accountPassword: "pw", tableName: "VIP", password: "s3cret" }
 	});
 
 	rows()[1].querySelector("button").click();

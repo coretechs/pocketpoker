@@ -19,7 +19,7 @@ back office. Node >= 26.15.
 ```sh
 npm install
 npm start           # http://localhost:8442 (PORT env to change)
-npm test            # node --test test/ — expect green (287 tests at time of writing)
+npm test            # node --test test/ — expect green (280 tests at time of writing)
 npm run lint        # eslint — must stay clean
 DEBUG=1 npm start   # engine + socket tracing on stdout
 ```
@@ -33,15 +33,14 @@ server/             server.js (bootstrap), lobby.js (rooms, timers, snapshots,
                     hand recording), connection.js (sessions, reconnect
                     grace), handlers.js (protocol v1), ledger.js (admin chip
                     history — the persisted files' first), history.js
-                    (settled hands — the second), pins.js (the name registry
-                    — the third), bank.js (the players' balances — the
-                    fourth), replay.js (a recorded hand re-run on a
-                    fresh table), admin.js (password gate, roster, overrides)
+                    (settled hands — the second), bank.js (the players'
+                    balances — the third), replay.js (a recorded hand re-run
+                    on a fresh table), admin.js (password gate, roster, overrides)
 client/             main.js, state.js, render.js (signature-keyed DOM, no
                     logic), actions.js (intents → emit, offline queue), admin.js
 css/ base.css (tokens, linked first), client.css, admin.css
 html/               index.html, admin.html
-test/               engine units, sims, lobby/ledger/history/pins/bank/replay
+test/               engine units, sims, lobby/ledger/history/bank/replay
                     units, protocol + persistence suites over real sockets,
                     jsdom client/admin
 ```
@@ -54,17 +53,18 @@ asserted after every action in the sims; a room outlives its players — only
 the admin's close and delete take a room down, and an emptied escalating
 table resets to its opening blinds until the first fresh hand. Stacks live
 in the run; the players' off-table money lives in the bank (`bank.json`, one
-balance per `playerId`): a seat buys in at `min(balance, 1000)` debited from
+balance per account id): a seat buys in at `min(balance, 1000)` debited from
 the bank, every seat removal credits the stack back, the admin's delete and
 the server's close cash the seated out before the room (or the server) goes
 away, and a first-time player is granted a fresh 1000 the first the bank is
 read for them — grants in = Σ balances + Σ stacks at rest, the money
-conserved. Identity
-(playerId, name, pin) lives in the browser's `localStorage`; four
-gitignored files persist — the ledger (`ledger.json`, admin chip changes),
-the settled hands' history (`history.json`, one replayable record per
-hand), the name registry (`pins.json`, one entry per claimed name —
-the sha256 of its PIN), and the bank (`bank.json`, one balance per player).
+conserved. The pair
+(name, password) is the login and lives in the browser's `localStorage`; the
+account's id — the sha256 of the NUL-separated pair — is derived server-side
+on every join and browse, stored nowhere, and remembered by the client as
+`playerId`. Three gitignored files persist — the ledger (`ledger.json`, admin
+chip changes), the settled hands' history (`history.json`, one replayable
+record per hand), and the bank (`bank.json`, one balance per player).
 
 ## Conventions
 
@@ -179,13 +179,16 @@ These cost debugging time; don't "simplify" them away.
     `--test-isolation=none` for differential runs.
 17. **express 5's path-to-regexp v8**: `*` routes need a name (e.g.
     `/*splat`) if new catch-all routes are ever added.
-18. **The pin gate is identity-first**: the pin check rides `join` ahead of
-    the locked table's password, the cap, and `name-taken` — "whose name is
-    this" is the more specific news. `name-taken` stays alive beneath it as
-    the same-table guard (the owner's second browser, matching pin, still
-    trips it). The claim rides the join's success — a refused join (wrong
-    password, full table) claims nothing — and the file carries only sha256
-    hex, the digits never reaching the disk.
+18. **The pair *is* the account**: the id is the sha256 hex of the NUL-
+    separated name and password, derived server-side on every `join` and
+    browse (`handlers.js`'s `accountId`) and stored nowhere — nothing about
+    the password reaches the disk, and there is no check to fail. A wrong
+    password isn't wrong, it's another account: a different id under the same
+    name, refused only where the name sits — the per-table `name-taken` guard
+    is what stands between two accounts under one name. The bank's opaque
+    keying means its units and movements ride the new key untouched, and the
+    client's stored `playerId` is the account's id now: the sign-out clears
+    it with the pair.
 
 ## Backlog (open)
 
@@ -199,16 +202,19 @@ These cost debugging time; don't "simplify" them away.
   the settled hands, and a step-through viewer that plays a record's event
   stream street by street.
 - **Ban list**: a persisted list of banned players checked in the `join`
-  handler and managed from `/admin`. The key needs deciding — playerId
-  survives a rename, names are what the engine's eviction paths use, and a
-  determined player controls neither. Persistence belongs beside
-  `ledger.json` (a JSON file, the same shape of store). `adminKick` is
+  handler and managed from `/admin`. The key needs deciding — the account's
+  derived id survives a rename only while the pair does (a new password is a
+  new account, and a ban rides neither), names are what the engine's eviction
+  paths use, and a determined player controls neither. Persistence belongs
+  beside `ledger.json` (a JSON file, the same shape of store). `adminKick` is
   the shipped immediate counterpart (clears the seat now, the rejoin stays
   open); the ban would be the standing refusal.
-- **PIN authentication — the rest of it**: shipped — every name is an
-  account, claimed once with its four-digit PIN at the gate and checked
-  identity-first on `join` (`pins.json`, the registry beside the ledger,
-  the history, and the bank); a wrong or missing pin raises the gate over
-  the known name. What remains open: no lost-pin recovery (a lost pin means
-  a new name; an admin pin-reset would be the remedy), and the ban list
-  keying off the now-authenticated identity.
+- **The password — the rest of it**: shipped — the pair is the login
+  identity and the id: name and password stored in the browser, the account's
+  id the sha256 of the pair derived server-side on every join and browse and
+  stored nowhere, the session, the seat, and the bank keying on it, and the
+  pin system (pins.js, pins.json, the claim-once registry) gone whole. What
+  remains open: no lost-password remedy (a lost password is a new account —
+  the old name's bank orphaned behind the other id; an admin id-handoff or a
+  name migration would be the remedy), and the ban list keying off the
+  now-derived identity.

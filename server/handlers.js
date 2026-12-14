@@ -1,7 +1,7 @@
 // server/handlers.js — protocol v1: validated socket handlers.
 //
-// client → server: joinLobby, listTables, join (the name's pin, optional
-// spectator flag and password), leave, start, action, show, away, chat
+// client → server: joinLobby, listTables, join (the name-and-password pair,
+// optional spectator flag and password), leave, start, action, show, away, chat
 // server → client: hello (this boot's version, and the server's clock),
 // state (sanitized snapshot), tables (lobby registry), players (the lobby's
 // connected players), event (log line), error (the un-acked pushes only)
@@ -14,9 +14,9 @@
 // Spectators join the same rooms through a "spectator" session: they receive
 // snapshots and log lines but hold no seat and act in nothing.
 
-const { HOME_TABLE, MAX_PLAYERS } = require("./lobby.js");
-const { samePassword } = require("./admin.js");
-const { PIN_RE } = require("./pins.js");
+const crypto = require("node:crypto"),
+	{ HOME_TABLE, MAX_PLAYERS } = require("./lobby.js"),
+	{ samePassword } = require("./admin.js");
 
 const ACTIONS = [ "fold", "check", "call", "raise", "allin" ];
 
@@ -39,6 +39,21 @@ function done (ack, data) {
 	if(typeof ack === "function") ack(data);
 }
 
+// the account's id: the sha256 hex of the NUL-separated pair. The pair is the
+// login identity and nothing is stored — the id is derived on every join and
+// every browse, and the session, the seat, and the bank all key on it. The
+// NUL keeps the pair unambiguous; a name or password carrying one is the
+// accepted edge
+function accountId (name, password) {
+	return crypto.createHash("sha256").update(name + "\u0000" + password).digest("hex");
+}
+
+// the password's shape, as the wire hands it: a numeric payload String-coerces
+// (a numeric password rides, never truncated, as the pin's did), then trims
+function wirePassword (payload) {
+	return payload && payload.accountPassword !== undefined && payload.accountPassword !== null ? String(payload.accountPassword).trim() : null;
+}
+
 function wire (io, lobby, sessions, options, version) {
 	io.on("connection", socket => {
 
@@ -56,28 +71,38 @@ function wire (io, lobby, sessions, options, version) {
 
 		// the lobby registry: on demand, and broadcast whenever tables change.
 		// The ack carries the connected players alongside, so a page's first
-		// lobby view has both without waiting for a push — and the bank's
-		// figure when the payload names the browser's playerId (the client's
-		// is born at boot, so a lobby-only browse, bound to no session, can
-		// still ask; the read's lazy grant rides the save, dirty-gated)
+		// lobby view has both without waiting for a push — and the pair's
+		// derived id and the bank's figure when it rides the payload (an
+		// anonymous browse answers nulls; the bank read's lazy grant rides the
+		// save, dirty-gated)
 		const listTables = (payload, ack) => {
 			let bank = lobby.deps.bank,
-				id = payload && str(payload.playerId, 64);
+				name = payload && str(payload.name, 24),
+				password = wirePassword(payload),
+				id = name && password ? accountId(name, password) : null;
 			if(bank && id) bank.balanceOf(id);
 			if(bank) bank.save();
-			done(ack, { ok: true, tables: lobby.list(), players: lobby.connectedPlayers(), bank: bank && id ? bank.balanceOf(id) : null });
+			done(ack, { ok: true, tables: lobby.list(), players: lobby.connectedPlayers(), bank: bank && id ? bank.balanceOf(id) : null, id: id });
 		};
 		socket.on("listTables", listTables);
 		socket.on("joinLobby", listTables);
 
 		socket.on("join", (payload, ack) => {
-			let playerId = payload && str(payload.playerId, 64),
-				name = payload && str(payload.name, 24),
+			let name = payload && str(payload.name, 24),
+				password = wirePassword(payload),
 				tableName = (payload && str(payload.tableName, 32)) || HOME_TABLE,
 				spectator = !!(payload && payload.spectator),
-				password = payload && str(payload.password, 64);
+				tablePassword = payload && str(payload.password, 64);
 
-			if(!playerId || !name) return fail(socket, ack, "bad-payload", "playerId and name are required");
+			if(!name || !password) return fail(socket, ack, "bad-payload", "name and password are required");
+			if(password.length > 64) return fail(socket, ack, "bad-payload", "the password is at most 64 characters");
+
+			// the pair *is* the account: the id is derived here, stored
+			// nowhere, and keys the session, the seat, and the bank. A wrong
+			// password isn't wrong — it's another account; the per-table
+			// name-taken guard below still refuses the second one wherever the
+			// name sits
+			let playerId = accountId(name, password);
 
 			let existing = sessions.get(playerId),
 				// the table must already exist: rooms are born from the admin's
@@ -89,29 +114,6 @@ function wire (io, lobby, sessions, options, version) {
 				room = lobby.get(tableName) || lobby.get(HOME_TABLE);
 			tableName = room.name;
 
-			// the name's proof: a name is an account, claimed once with its
-			// four-digit PIN and usable only with it. The check rides
-			// identity-first — ahead of the table's password and the cap,
-			// whose name this is being the more specific news. A held name
-			// wants the PIN and the proof must answer; a new name chooses it.
-			// The claim itself rides the join's success below — a refused join
-			// (a wrong password, a full table, a name clash) claims nothing.
-			// The store's absence (a lobby built without one) gates nothing,
-			// the ledger's and history's guard shape. Spectators are gated
-			// alike — the name is the account, seated or watching
-			let pin = payload && payload.pin !== undefined && payload.pin !== null ? String(payload.pin) : null,
-				pins = lobby.deps.pins;
-			if(pins) {
-				if(pin !== null && !PIN_RE.test(pin)) return fail(socket, ack, "bad-payload", "the PIN is four digits");
-				if(pins.has(name)) {
-					if(!pin) return fail(socket, ack, "pin-required", "that name is claimed — enter its PIN");
-					if(!pins.check(name, pin)) return fail(socket, ack, "bad-pin", "wrong PIN");
-				}
-				else if(!pin) {
-					return fail(socket, ack, "pin-required", "a new name chooses a PIN");
-				}
-			}
-
 			// the locked table's gate: a fresh joiner — seated or watching —
 			// must carry the password, compared in constant time like the
 			// admin's. A session already bound to this table resumes without
@@ -119,8 +121,8 @@ function wire (io, lobby, sessions, options, version) {
 			// window ride the seat, not the gate. The refusal answers before
 			// the seat checks — a wrong password is the more specific news.
 			if(room.password && !(existing && existing.tableName === tableName)) {
-				if(!password) return fail(socket, ack, "password-required", "this table asks for a password");
-				if(!samePassword(password, room.password)) return fail(socket, ack, "bad-password", "wrong password");
+				if(!tablePassword) return fail(socket, ack, "password-required", "this table asks for a password");
+				if(!samePassword(tablePassword, room.password)) return fail(socket, ack, "bad-password", "wrong password");
 			}
 
 			// a full table refuses a fresh joiner — but a seated player
@@ -203,13 +205,6 @@ function wire (io, lobby, sessions, options, version) {
 					? name + (wasSpectator ? " reconnects" : " joins to watch")
 					: name + (reconnecting ? " reconnects" : " joins") + (wasSeated ? "" : " and takes a seat"),
 				"join");
-			// the claim's settle: the join's word is the claim's — the name
-			// passes every gate above and takes its seat, and only then becomes
-			// the account it will be (a held name needs no claiming)
-			if(pins && !pins.has(name)) {
-				pins.claim(name, pin);
-				pins.save();
-			}
 			room.sync();
 			lobby.broadcastTables();
 			// the bank's figure after the join's movements: a seated fresh
@@ -219,7 +214,7 @@ function wire (io, lobby, sessions, options, version) {
 			let bank = lobby.deps.bank,
 				balance = bank ? bank.balanceOf(playerId, name) : null;
 			if(bank) bank.save();
-			done(ack, { ok: true, bank: balance });
+			done(ack, { ok: true, id: playerId, bank: balance });
 
 			if(room.status === "waiting") room.scheduleStart();
 		});

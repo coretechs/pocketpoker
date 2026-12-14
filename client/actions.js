@@ -3,7 +3,7 @@
 // The client never advances the game directly: every intent goes through an
 // emit, and ack failures surface as log errors.
 
-import { STATE, applyState, applyEvent, applyError, applyConnection, applyHello, applyTables, applyPlayers, applyBank, clearSeat, clearIdentity, notify } from "./state.js";
+import { STATE, applyState, applyEvent, applyError, applyConnection, applyHello, applyTables, applyPlayers, applyBank, clearSeat, clearIdentity } from "./state.js";
 
 const socket = io(window.location.origin, { autoConnect: true });
 
@@ -68,29 +68,54 @@ export function clearPending () {
 	for(let item of queued) item.resolve({ ok: false, code: "cleared", message: "the intent went with the table" });
 }
 
-socket.on("connect", () => {
-	applyConnection(true);
-	// the lobby registry — and the connected players beside it — arrive on
-	// connect and with every table change: the connect's own answer is the
-	// ack, not a broadcast, so a page loaded onto a running server must see
-	// its tables without waiting for the next join, leave, or status change
-	// to push one
-	emit("listTables", { playerId: STATE.playerId }).then(ack => {
+// the ack's id: the pair's derived account id. The server mints it on every
+// join and browse and stores nothing; the client remembers it as its
+// self-lookup key (the snapshot's own seat rows key on it)
+function keepId (ack) {
+	if(ack && ack.id) {
+		STATE.playerId = ack.id;
+		localStorage.setItem("playerId", ack.id);
+	}
+}
+
+// the lobby browse: the pair rides the payload when the page holds it (the
+// anonymous browse answers nulls), and the ack's tables, players, bank, and
+// id land. The connect's own answer and the gate's answer both ride it — the
+// gate's re-browse lands the grant's figure and the id before the first
+// table pick
+export function browse () {
+	let payload = {};
+	if(STATE.playerName) payload.name = STATE.playerName;
+	if(STATE.playerPassword) payload.accountPassword = STATE.playerPassword;
+	return emit("listTables", payload).then(ack => {
 		if(ack && ack.ok) {
 			applyTables(ack.tables);
 			applyPlayers(ack.players);
 			// the bank's figure rides the browse's own ack — the lobby's line
 			// reads its money from here, and from the join's and the leave's
 			applyBank(ack.bank);
+			keepId(ack);
 		}
+		return ack;
 	});
-	// a stored identity mid-table resumes its seat automatically — the name
-	// and the table both stored. The login's name alone waits in the lobby
+}
+
+socket.on("connect", () => {
+	applyConnection(true);
+	// the lobby registry — and the connected players beside it — arrive on
+	// connect and with every table change: the connect's own answer is the
+	// ack, not a broadcast, so a page loaded onto a running server must see
+	// its tables without waiting for the next join, leave, or status change
+	// to push one. A first visit's connect-browse is anonymous (no pair yet):
+	// the gate's answer re-browses with the pair once it lands
+	browse();
+	// a stored pair mid-table resumes its seat automatically — the name
+	// and the table both stored. The login's pair alone waits in the lobby
 	// for the table pick, so a reload after a Leave lands on the lobby
 	// rather than on a rebuy at the home table. The buffered intents ride
 	// along behind the resume — a refused resume would refuse them
 	// not-seated all the same, so they are dropped instead
-	if(STATE.playerId && STATE.playerName && STATE.tableName) join().then(ack => {
+	if(STATE.playerName && STATE.playerPassword && STATE.tableName) join().then(ack => {
 		if(ack && ack.ok) flushPending();
 		else pending = [];
 	});
@@ -161,15 +186,11 @@ async function intent (msg, payload) {
 
 export function join () {
 	let payload = {
-		playerId: STATE.playerId,
 		name: STATE.playerName,
+		accountPassword: STATE.playerPassword,
 		tableName: STATE.tableName || undefined
 	};
 	if(STATE.spectator) payload.spectator = true;
-	// the name's proof rides the payload when the page holds it (the gate
-	// asked it with the name): the server claims a new name with it, or
-	// checks a held one against it
-	if(STATE.playerPin) payload.pin = STATE.playerPin;
 	// the locked table's password rides the payload when this page knows it
 	// (the lobby's join prompt fills the entry); the server gates fresh joins
 	// with it and lets the bound session's resume through without
@@ -183,6 +204,7 @@ export function join () {
 			// the spectator flag rides along so a reload resumes the watch
 			if(STATE.spectator) localStorage.setItem("spectator", "1");
 			else localStorage.removeItem("spectator");
+			keepId(ack);
 			// the bank's figure after the join's movements: the buy-in's
 			// debit (or the grant's) already landed server-side
 			applyBank(ack.bank);
@@ -190,15 +212,6 @@ export function join () {
 		// a refused password forgets the remembered one — the table's word
 		// has changed, and the next lobby click asks for it anew
 		else if(ack && ack.code === "bad-password") delete STATE.tablePasswords[STATE.tableName];
-		// the name's proof refused: the stored pin is missing or wrong — the
-		// pin is forgotten and the gate rises over the known name (the name
-		// stays: it is the login, and the gate pre-fills it for the retake)
-		else if(ack && (ack.code === "pin-required" || ack.code === "bad-pin")) {
-			STATE.playerPin = "";
-			localStorage.removeItem("playerPin");
-			STATE.gateError = ack.code === "bad-pin" ? "Wrong PIN — try again" : "This name needs a four-digit PIN";
-			notify();
-		}
 		return ack;
 	});
 }
@@ -218,7 +231,8 @@ export function leave () {
 // player up now (its server-side session dies with the leave, so the
 // logged-out page leaves no ghost on the players' column); offline, the
 // seat's disconnect grace carries it, as it does any dropped window, and a
-// re-login within the grace resumes it. The playerId stays the browser's.
+// re-login within the grace resumes it. The id leaves with the pair: the
+// account and the browser's key are one now.
 export function logOut () {
 	let atTable = !!STATE.snapshot || !!STATE.tableName,
 		online = STATE.socketConnected;

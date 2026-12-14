@@ -12,12 +12,13 @@ npm start          # serves on http://localhost:8442 (PORT env to change)
 ```
 
 Open the URL in two or more browser windows. The first visit lands on the
-title page — the house chip, the name-and-PIN prompt, and the Play button:
-the login. A name is an account: claimed once with its four-digit PIN and
-usable only with it. The pair is stored in the browser and asked once;
-every visit after opens straight through, to the lobby or onto the seat a
-stored table resumes, and a wrong or missing pin raises the gate again over
-the known name. Behind the gate, a lobby lists every open table with its players and
+title page — the house chip, the name-and-password prompt, and the Play button:
+the login. The pair *is* the account: nothing about the password is stored
+anywhere, and the server derives the account's id from the pair — so a wrong
+password isn't wrong, it's another account. The pair is stored in the browser
+and asked once; every visit after opens straight through, to the lobby or
+onto the seat a stored table resumes, and the gate rises only while the pair
+is incomplete. Behind the gate, a lobby lists every open table with its players and
 blinds — the default "House Table" is among them from the server's first
 moment, and no removal path takes it down — beside a column of the players
 connected right now, by the table each holds, and the player's bank figure
@@ -31,7 +32,8 @@ table resumes without it. Two windows that
 pick the same table sit down together, and "Leave" returns
 to the multi-table view — the login's name stays; leaving a table is not
 signing out. The header's **Log out** is: it stands the seat up, forgets
-the name and its PIN, and raises the gate again over an empty prompt. The
+the name and its password — and the id the pair derived — and raises the
+gate again over an empty prompt. The
 dealer (button holder) starts each hand, or the
 table auto-starts after a grace period. Blinds default to 10/25 and are
 configurable per table, including an escalating schedule — a list of levels
@@ -39,14 +41,18 @@ that climb every N hands or every N minutes; the admin's back office opens
 tables with them. Buy-ins are 1000 chips, drawn from the player's **bank** —
 the persisted per-player balance described below.
 
-The identity (`playerId`, name, PIN, table) lives in the browser's `localStorage`,
-so the player is one player across tabs and restarts — the pin rides the
-join as the name's proof, and the bank's balance rides with them: a seat
+The identity (name, password, table) lives in the browser's `localStorage`,
+so the player is one player across tabs and restarts. The pair is the
+account: the server derives its id — the sha256 of the NUL-separated pair —
+on every join and browse and stores nothing, and the client remembers the
+id as `playerId`, the key the session, the seat, and the bank all ride. The
+same pair on any browser is the same account; a different password under the
+same name is a different one. The bank's balance follows the id: a seat
 costs a buy-in of `min(balance, 1000)` from the bank, a cash-out credits the
 stack back, and a first-time player is granted a fresh 1000 the first the
 bank is read for them. The Log out
-button forgets the login — the name, its PIN, and the table — while the
-playerId, the browser's own session key, stays its own. Two windows of the same browser therefore share one identity —
+button forgets the login — the name, its password, the derived id, and the
+table — the account and the browser's key being one now. Two windows of the same browser therefore share one identity —
 the second connection replaces the first, and the stepped-aside window
 returns to the lobby — so playing several seats on one machine wants separate
 browsers, profiles, or an incognito window.
@@ -90,7 +96,6 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   ├── connection.js      socket ↔ player sessions, reconnect, grace period
 │   ├── ledger.js          the admin's chip ledger (JSON, one entry per admin chip change)
 │   ├── history.js         the settled hand history (JSON, one entry per settled hand)
-│   ├── pins.js            the name registry (JSON, one entry per claimed name — sha256 of its PIN)
 │   ├── bank.js            the players' bank (JSON, one entry per player — the persisted balance)
 │   ├── replay.js          re-run one recorded hand on a fresh table (pure, no I/O)
 │   ├── handlers.js        protocol v1: validated handlers, one per message
@@ -110,10 +115,9 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   ├── lobby.test.js      lobby registry, per-room blinds, snapshots
 │   ├── ledger.test.js     the ledger store's edge cases
 │   ├── history.test.js    the history store's edge cases
-│   ├── pins.test.js       the pin registry store's edge cases
 │   ├── bank.test.js       the bank store's edge cases
 │   ├── replay.test.js     the recorded hand re-run, over real TableRooms
-│   ├── persistence.test.js the ledger, the history, the pin registry, and the bank surviving server restarts, over sockets
+│   ├── persistence.test.js the ledger, the history, and the bank surviving server restarts, over sockets
 │   ├── simulation.test.js 300-round property sims (chip conservation, valid pots)
 │   ├── protocol.test.js   socket-level integration against a booted server
 │   ├── client.test.js     client modules under jsdom
@@ -137,7 +141,7 @@ Design rules:
   the chip-conservation invariant (Σ chips + Σ wagers + Σ pot stays constant
   through every hand — asserted after every action in the simulations).
 - **The bank is the players' off-table money.** Chips are a per-player global
-  balance (`bank.json`, keyed by `playerId`), following the player across
+  balance (`bank.json`, keyed by the account's derived id), following the player across
   tables, sessions, and restarts while the stacks live in the run: a seat
   costs a buy-in of `min(balance, 1000)` debited from the bank (a first-time
   player is granted a fresh 1000 the first the bank is read for them), every
@@ -219,8 +223,8 @@ the socket.io ack.
 | message   | payload                          | notes |
 |-----------|----------------------------------|-------|
 | `joinLobby` | `{}`                           | asks for the table registry; aliased by `listTables` |
-| `listTables` | `{ playerId? }`              | same registry request: `{ ok, tables, players, bank }` — the connected players ride the ack beside the registry, and `bank` the asker's balance in chips when the payload names a `playerId` (the read's lazy grant mints a first-time player's entry; a bankless server answers `null`) |
-| `join`    | `{ playerId, name, pin?, tableName?, spectator?, password? }` | seats (or resumes) the player; the name's `pin` — four digits — is the name's proof: a new name claims with it, a held one is checked against it (`pin-required` for a missing one, `bad-pin` for a wrong one), and the claim lands only with the join's success — a refused join claims nothing; `spectator: true` joins as a watcher with no seat; default table "House Table"; an unknown table name falls back to the home table — a join never opens one; a locked table asks a fresh joiner for its `password` — a session already bound to the table resumes without it. The ack carries `bank`: the balance after the join's movements (the fresh seat's buy-in debited, a spectator's grant granted) |
+| `listTables` | `{ name?, accountPassword? }` | same registry request: `{ ok, tables, players, bank, id }` — the connected players ride the ack beside the registry; the pair's derived `id` rides it too (null when the payload carries no pair), and `bank` the asker's balance in chips derives from the same pair (the read's lazy grant mints a first-time player's entry; a bankless server or an unnamed browse answers `null`) |
+| `join`    | `{ name, accountPassword, tableName?, spectator?, password? }` | seats (or resumes) the player; the pair *is* the account — the id is the sha256 hex of the NUL-separated name and password, derived server-side on every join and stored nowhere, so a wrong password isn't wrong, it's another account (the per-table `name-taken` guard still refuses the second one wherever the name sits); `spectator: true` joins as a watcher with no seat; default table "House Table"; an unknown table name falls back to the home table — a join never opens one; a locked table asks a fresh joiner for its `password` — a session already bound to the table resumes without it. The ack carries `id` — the pair's derived id — and `bank`: the balance after the join's movements (the fresh seat's buy-in debited, a spectator's grant granted) |
 | `leave`   | `{}`                             | stands the player and records their cash-out stack — the stack rides the bank's balance; mid-hand wagers become dead money. The ack carries `bank`: the balance after the cash-out |
 | `start`   | `{}`                             | dealer-only; starts the hand now |
 | `action`  | `{ type, to? }`                  | `type`: fold/check/call/raise/allin; `to`: raise target (total wager) |
@@ -251,9 +255,7 @@ at (rounds tables), `next: null` once the schedule's last level holds.
 | code | meaning |
 |------|---------|
 | `bad-payload` / `bad-action` | validation failures |
-| `name-taken` | another player sits under that name — the per-table guard beneath the pin check |
-| `pin-required` | `join`: no PIN given for the name — new or claimed alike ("a new name chooses a PIN", "that name is claimed — enter its PIN"); the gate rises again for the four digits |
-| `bad-pin` | `join`: the PIN does not answer the claimed name's |
+| `name-taken` | another account sits under that name at the table — the per-table guard: a second password under a seated name is another account, and this is where it is refused |
 | `table-full` | `join`: the table holds nine players and the joiner takes a fresh seat |
 | `not-seated` | the player has no table |
 | `not-dealer` / `too-few` / `in-hand` | `start` refusals |
@@ -312,13 +314,10 @@ rewrites them. The settled hands ride a second file of the same shape:
 newest kept to the 500, the file landing whole by rename as each hand
 settles: the room's seed, the mulberry32 stream state and the deck at the
 hand's start, the roster, the engine-affecting event stream, and the settled
-result — the fuel `adminReplayHand` re-runs a hand from. The names ride a
-third file: `pins.json`, a `{ pins: {…} }` document, one entry per claimed
-name — `{ at, pin }`, the claim's time and the sha256 hex of the name's
-four-digit PIN, the digits never reaching the file. Claim-once and uncapped,
-the registry is a set of owners, not an archive. The players' balances ride a
-fourth: `bank.json`, a `{ bank: {…} }` document, one entry per player —
-`{ at, name, balance }`, keyed by `playerId` (the rename-proof key), the name
+result — the fuel `adminReplayHand` re-runs a hand from. The players' balances ride a
+third file: `bank.json`, a `{ bank: {…} }` document, one entry per player —
+`{ at, name, balance }`, keyed by the account's id (the pair's sha256, the
+rename-proof key), the name
 kept current on every movement. Uncapped, no journal — the file carries
 balances, not history — and landing whole by rename like its siblings. A short stack
 sits out at the next hand start, as always — the seat stays, flagged `away`,

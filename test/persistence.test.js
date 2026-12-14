@@ -9,18 +9,24 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { io: connect } = require("socket.io-client");
 const { start } = require("../server/server.js");
 
+// the account id's formula, implemented here in the test's own crypto: the
+// sha256 hex of the NUL-separated pair (the protocol suite's independent
+// implementation — the id pins here check the server's answers against it)
+const accountId = (name, password) => crypto.createHash("sha256").update(name + "\u0000" + password).digest("hex");
+
 // one directory for the whole suite, each test's files in their own subdir:
 // the cleanup rides a module-level after hook, so it lands after every
 // test's own shutdown hooks — a per-test rmSync would run first (hooks run
 // in registration order) and close()'s bank flush would find the directory
-// gone. The subdirs keep the derived siblings (bank.json, history.json,
-// pins.json) per test, as the old per-test directories did.
+// gone. The subdirs keep the derived siblings (bank.json, history.json)
+// per test, as the old per-test directories did.
 const runDir = fs.mkdtempSync(path.join(os.tmpdir(), "pokerpoker-ledger-"));
 let bootCount = 0;
 test.after(() => fs.rmSync(runDir, { recursive: true, force: true }));
@@ -31,24 +37,25 @@ function tempFile () {
 	return path.join(dir, "ledger.json");
 }
 
-// the harness's constant PIN: every join rides it
-const PIN = "1234";
+// the harness's constant password: every join rides it, so a shared name
+// across the suite's restarts is the same account, not another one — the
+// id test below rides its own
+const PW = "hunter2";
 
 async function boot (ledgerPath, options) {
 	return start({
 		port: 0,
 		ledgerPath: ledgerPath,
 		historyPath: path.join(path.dirname(ledgerPath), "history.json"),
-		pinsPath: path.join(path.dirname(ledgerPath), "pins.json"),
 		bankPath: path.join(path.dirname(ledgerPath), "bank.json"),
 		adminPassword: "s3cret",
 		options: Object.assign({ turnMs: 5000, startMs: 5000, resultMs: 120, graceMs: 30000 }, options)
 	});
 }
 
-function makePlayer (srv, id, name) {
+function makePlayer (srv, name, password = PW) {
 	let socket = connect("http://localhost:" + srv.port, { transports: [ "websocket" ], forceNew: true }),
-		w = { socket: socket, id: id, name: name, states: [], events: [], errors: [], waiters: [] };
+		w = { socket: socket, id: accountId(name, password), name: name, password: password, states: [], events: [], errors: [], waiters: [] };
 
 	socket.on("state", s => {
 		w.states.push(s);
@@ -81,7 +88,7 @@ function makePlayer (srv, id, name) {
 		w.socket.emit(msg, payload, ack => resolve(ack));
 	});
 
-	w.join = () => w.emit("join", { playerId: w.id, name: w.name, pin: PIN });
+	w.join = () => w.emit("join", { name: w.name, accountPassword: w.password });
 	w.seated = () => w.until(s => s.status === "waiting" && s.you && s.you.seat >= 0, name + " seated");
 
 	// the admin page's socket, signed in: it never joins a table
@@ -90,11 +97,12 @@ function makePlayer (srv, id, name) {
 	return w;
 }
 
-// join the given player ids and wait until every one of them has a seated state
-async function joinPlayers (srv, ids) {
+// join count players (Player0, Player1, …, the harness pair) and wait until
+// every one of them has a seated state
+async function joinPlayers (srv, count) {
 	let players = [];
-	for(let [ i, id ] of ids.entries()) {
-		let p = makePlayer(srv, id, "Player" + i);
+	for(let i = 0; i < count; i++) {
+		let p = makePlayer(srv, "Player" + i);
 		let ack = await p.join();
 		assert.equal(ack.ok, true, p.name + " joins: " + JSON.stringify(ack));
 		await p.seated();
@@ -135,38 +143,38 @@ async function shutdown (srv, players) {
 test("persistence: an admin override rides the ledger across a restart", async t => {
 	let ledgerPath = tempFile();
 	let srv1 = await boot(ledgerPath);
-	let [p0, p1] = await joinPlayers(srv1, [ "p0", "p1" ]);
-	let admin = makePlayer(srv1, "adm", "Adm");
+	let [p0, p1] = await joinPlayers(srv1, 2);
+	let admin = makePlayer(srv1, "Adm");
 	t.after(() => admin.socket.disconnect());
 
 	assert.equal(fs.existsSync(ledgerPath), false, "the joins alone write nothing");
 
 	let ack = await admin.signIn();
 	assert.equal(ack.ok, true);
-	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 2500 });
+	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 2500 });
 	assert.equal(ack.ok, true);
 
 	// the change is on disk the moment the admin makes it, named and walked
 	let file = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
-	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [ [ "p0", "House Table", "Player0", 1000, 2500 ] ]);
+	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [ [ p0.id, "House Table", "Player0", 1000, 2500 ] ]);
 
 	await shutdown(srv1, [ p0, p1, admin ]);
 
 	// a fresh server on the same file: the ledger is the history it was
 	let srv2 = await boot(ledgerPath);
-	let admin2 = makePlayer(srv2, "adm", "Adm");
+	let admin2 = makePlayer(srv2, "Adm");
 	t.after(() => shutdown(srv2, [ admin2 ]));
 	ack = await admin2.signIn();
 	assert.equal(ack.ok, true);
 	ack = await admin2.emit("adminLedger", {});
-	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [ [ "p0", "House Table", "Player0", 1000, 2500 ] ],
+	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [ [ p0.id, "House Table", "Player0", 1000, 2500 ] ],
 		"the note survives the restart");
 });
 
 test("persistence: a settled hand's record rides the history across a restart", async t => {
 	let ledgerPath = tempFile();
 	let srv1 = await boot(ledgerPath);
-	let [p0, p1] = await joinPlayers(srv1, [ "p0", "p1" ]);
+	let [p0, p1] = await joinPlayers(srv1, 2);
 
 	let ack = await p0.emit("start", {});
 	assert.equal(ack.ok, true);
@@ -184,7 +192,7 @@ test("persistence: a settled hand's record rides the history across a restart", 
 	// a fresh server on the same files: the record reads back whole, and the
 	// replay runs off the reloaded fuel — deck, stream state, and events
 	let srv2 = await boot(ledgerPath);
-	let admin = makePlayer(srv2, "adm", "Adm");
+	let admin = makePlayer(srv2, "Adm");
 	t.after(() => shutdown(srv2, [ admin ]));
 	ack = await admin.signIn();
 	assert.equal(ack.ok, true);
@@ -202,7 +210,7 @@ test("persistence: the bank rides the stacks across a restart — the close cash
 	let ledgerPath = tempFile();
 	let bankPath = path.join(path.dirname(ledgerPath), "bank.json");
 	let srv1 = await boot(ledgerPath);
-	let [p0, p1] = await joinPlayers(srv1, [ "p0", "p1" ]);
+	let [p0, p1] = await joinPlayers(srv1, 2);
 
 	let ack = await p0.emit("start", {});
 	assert.equal(ack.ok, true);
@@ -210,8 +218,8 @@ test("persistence: the bank rides the stacks across a restart — the close cash
 
 	let s = await driveToHandOver([ p0, p1 ]);
 	assert.equal(s.status, "showdown");
-	let w0 = s.players.find(p => p.id === "p0").chips,
-		w1 = s.players.find(p => p.id === "p1").chips;
+	let w0 = s.players.find(p => p.id === p0.id).chips,
+		w1 = s.players.find(p => p.id === p1.id).chips;
 	assert.equal(w0 + w1, 2000, "chips conserved");
 	assert.equal(fs.existsSync(ledgerPath), false, "the game's own movements note nothing on the ledger");
 
@@ -220,17 +228,17 @@ test("persistence: the bank rides the stacks across a restart — the close cash
 	// the close cashed the seated stacks out on the way down: the bank file
 	// carries each player's settle stack
 	let file = JSON.parse(fs.readFileSync(bankPath, "utf8"));
-	assert.equal(file.bank.p0.balance, w0, "the close cashed p0's stack out to the bank");
-	assert.equal(file.bank.p1.balance, w1, "and p1's too");
+	assert.equal(file.bank[p0.id].balance, w0, "the close cashed p0's stack out to the bank");
+	assert.equal(file.bank[p1.id].balance, w1, "and p1's too");
 
 	// a fresh server on the same files: the players rejoin from their
 	// balances — the seat opens at min(balance, the default buy-in)
 	let srv2 = await boot(ledgerPath);
-	let re = await joinPlayers(srv2, [ "p0", "p1" ]);
+	let re = await joinPlayers(srv2, 2);
 	t.after(() => shutdown(srv2, re));
 	s = re[0].latest();
-	assert.equal(s.players.find(p => p.id === "p0").chips, Math.min(w0, 1000), "p0 reseats from the bank at the buy-in");
-	assert.equal(s.players.find(p => p.id === "p1").chips, Math.min(w1, 1000), "and p1 too");
+	assert.equal(s.players.find(p => p.id === re[0].id).chips, Math.min(w0, 1000), "p0 reseats from the bank at the buy-in");
+	assert.equal(s.players.find(p => p.id === re[1].id).chips, Math.min(w1, 1000), "and p1 too");
 });
 
 test("persistence: a corrupt file boots empty and the next admin change rewrites it", async t => {
@@ -238,8 +246,8 @@ test("persistence: a corrupt file boots empty and the next admin change rewrites
 	fs.writeFileSync(ledgerPath, "{ broken json !!!");
 
 	let srv = await boot(ledgerPath);
-	let [p0, p1] = await joinPlayers(srv, [ "p0", "p1" ]);
-	let admin = makePlayer(srv, "adm", "Adm");
+	let [p0, p1] = await joinPlayers(srv, 2);
+	let admin = makePlayer(srv, "Adm");
 	t.after(() => shutdown(srv, [ p0, p1, admin ]));
 
 	let s = p0.latest();
@@ -247,12 +255,12 @@ test("persistence: a corrupt file boots empty and the next admin change rewrites
 
 	let ack = await admin.signIn();
 	assert.equal(ack.ok, true);
-	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 1200 });
+	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 1200 });
 	assert.equal(ack.ok, true);
 
 	// the history the file lost is gone; the note from here rides a clean file
 	let file = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
-	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.from, e.to ]), [ [ "p0", 1000, 1200 ] ],
+	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.from, e.to ]), [ [ p0.id, 1000, 1200 ] ],
 		"the rewrite carries the new note alone");
 
 	ack = await admin.emit("adminLedger", {});
@@ -262,90 +270,107 @@ test("persistence: a corrupt file boots empty and the next admin change rewrites
 test("persistence: the flush lands by rename, leaving no side file behind", async t => {
 	let ledgerPath = tempFile();
 	let srv = await boot(ledgerPath);
-	let [p0, p1] = await joinPlayers(srv, [ "p0", "p1" ]);
-	let admin = makePlayer(srv, "adm", "Adm");
+	let [p0, p1] = await joinPlayers(srv, 2);
+	let admin = makePlayer(srv, "Adm");
 	t.after(() => shutdown(srv, [ p0, p1, admin ]));
 
 	let ack = await admin.signIn();
 	assert.equal(ack.ok, true);
-	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 2500 });
+	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 2500 });
 	assert.equal(ack.ok, true);
 
 	// the note's flush reaches the path by rename: a crash mid-write costs
 	// the flush, not the file — the content lands whole, and the side file
 	// never lingers
 	let file = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
-	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.to ]), [ [ "p0", 2500 ] ],
+	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.to ]), [ [ p0.id, 2500 ] ],
 		"the note is on disk, whole");
 	assert.equal(fs.existsSync(ledgerPath + ".tmp"), false,
 		"the side file renamed into place, nothing left behind");
 });
 
-test("persistence: a claimed name's pin survives a restart", async t => {
+test("persistence: the pair re-derives the id across a restart — the bank follows it, and another password is another account", async t => {
 	let ledgerPath = tempFile();
+	let bankPath = path.join(path.dirname(ledgerPath), "bank.json");
 	let srv1 = await boot(ledgerPath);
-	let [ p0 ] = await joinPlayers(srv1, [ "p0" ]);   // Player0 claimed with the harness PIN
+	let [ p0 ] = await joinPlayers(srv1, 1);   // Player0 rides the harness pair
+	let admin = makePlayer(srv1, "Adm");
+	t.after(() => shutdown(srv1, [ p0, admin ]));
 
-	await shutdown(srv1, [ p0 ]);
-
-	// a fresh server on the same files: the registry stands
-	let srv2 = await boot(ledgerPath);
-	let admin = makePlayer(srv2, "adm", "Adm"),
-		stranger = makePlayer(srv2, "x1", "Player0"),
-		owner = makePlayer(srv2, "x2", "Player0");
-	t.after(() => shutdown(srv2, [ admin, stranger, owner ]));
-
+	// ground the stack so the bank's figure is legible: the override moves
+	// the seated stack, and the leave banks it
 	let ack = await admin.signIn();
 	assert.equal(ack.ok, true);
+	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 250 });
+	assert.equal(ack.ok, true);
+	ack = await p0.emit("leave", {});
+	assert.equal(ack.bank, 250, "the banked figure rides the leave");
+	assert.equal(JSON.parse(fs.readFileSync(bankPath, "utf8")).bank[p0.id].balance, 250, "and the file");
 
-	// a stranger under the claimed name is refused across the restart —
-	// wrong pin, and pinless alike
-	ack = await stranger.emit("join", { playerId: "x1", name: "Player0", pin: "9999" });
-	assert.equal(ack.ok, false);
-	assert.equal(ack.code, "bad-pin", "the claim stands across the restart");
-	ack = await stranger.emit("join", { playerId: "x1", name: "Player0" });
-	assert.equal(ack.code, "pin-required");
+	await shutdown(srv1, [ p0, admin ]);
 
-	// the owner's proof answers, and the seat re-buys as always
-	ack = await owner.emit("join", { playerId: "x2", name: "Player0", pin: PIN });
-	assert.equal(ack.ok, true, "the owner's proof answers");
+	// a fresh server on the same files: nothing about the pair is stored —
+	// the id re-derives from it on every join and every browse
+	let srv2 = await boot(ledgerPath);
+	let owner = makePlayer(srv2, "Player0"),
+		stranger = makePlayer(srv2, "Player0", "pw2");
+	t.after(() => shutdown(srv2, [ owner, stranger ]));
+
+	// the owner's pair re-derives the same id, and the bank re-seats from it
+	ack = await owner.emit("listTables", { name: "Player0", accountPassword: PW });
+	assert.equal(ack.ok, true);
+	assert.equal(ack.id, p0.id, "the pair re-derives the same id across the restart");
+	assert.equal(ack.bank, 250, "the banked figure follows the id");
+	ack = await owner.join();
+	assert.equal(ack.ok, true);
 	await owner.seated();
-	assert.equal(owner.latest().players.find(p => p.id === "x2").chips, 1000, "the rejoin rebuys at the default");
+	assert.equal(owner.latest().players.find(p => p.id === owner.id).chips, 250, "the seat opened at the cashed-out 250");
+
+	// a different password under the same name is a different account: a
+	// fresh grant, and the name guard — across pairs — still refuses the
+	// second one wherever the name sits
+	ack = await stranger.emit("listTables", { name: "Player0", accountPassword: "pw2" });
+	assert.equal(ack.ok, true);
+	assert.equal(ack.id, accountId("Player0", "pw2"), "the other password derives the other id");
+	assert.equal(ack.bank, 1000, "the other account's grant is fresh");
+	ack = await stranger.join();
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "name-taken", "the seated name refuses the other account");
 });
 
 test("persistence: the bank's balances ride the file across a restart", async t => {
 	let ledgerPath = tempFile(t);
 	let bankPath = path.join(path.dirname(ledgerPath), "bank.json");
 	let srv1 = await boot(ledgerPath);
-	let [ p0 ] = await joinPlayers(srv1, [ "p0" ]);
-	let admin = makePlayer(srv1, "adm", "Adm");
+	let [ p0 ] = await joinPlayers(srv1, 1);
+	let admin = makePlayer(srv1, "Adm");
 	t.after(() => shutdown(srv1, [ p0, admin ]));
 
 	// the join's buy-in emptied the fresh grant, on disk the moment it landed
 	let file = JSON.parse(fs.readFileSync(bankPath, "utf8"));
-	assert.equal(file.bank.p0.balance, 0, "the seat's buy-in rides the file");
+	assert.equal(file.bank[p0.id].balance, 0, "the seat's buy-in rides the file");
 
 	// drift and leave: the ground-down stack cashes out onto the entry
 	let ack = await admin.signIn();
 	assert.equal(ack.ok, true);
-	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 250 });
+	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 250 });
 	assert.equal(ack.ok, true);
 	ack = await p0.emit("leave", {});
 	assert.equal(ack.bank, 250, "the leave's cash-out rides the ack");
-	assert.equal(JSON.parse(fs.readFileSync(bankPath, "utf8")).bank.p0.balance, 250, "and the file");
+	assert.equal(JSON.parse(fs.readFileSync(bankPath, "utf8")).bank[p0.id].balance, 250, "and the file");
 
 	await shutdown(srv1, [ p0, admin ]);
 
 	// a fresh server on the same file: the balance is the money it was, and
 	// the rejoin seats from it — the partial, as the bank's own rule
 	let srv2 = await boot(ledgerPath);
-	let back = makePlayer(srv2, "p0", "Player0");
+	let back = makePlayer(srv2, "Player0");
 	t.after(() => shutdown(srv2, [ back ]));
 	ack = await back.join();
 	assert.equal(ack.ok, true);
 	assert.equal(ack.bank, 0, "the partial buy-in emptied the bank");
 	await back.seated();
-	assert.equal(back.latest().players.find(p => p.id === "p0").chips, 250, "the seat opened at the cashed-out 250");
+	assert.equal(back.latest().players.find(p => p.id === back.id).chips, 250, "the seat opened at the cashed-out 250");
 });
 
 test("persistence: a corrupted bank file starts empty, and the grants re-make it", async t => {
@@ -354,15 +379,15 @@ test("persistence: a corrupted bank file starts empty, and the grants re-make it
 	fs.writeFileSync(bankPath, "{ broken json !!!");
 
 	let srv = await boot(ledgerPath);
-	let p0 = makePlayer(srv, "p0", "Player0");
+	let p0 = makePlayer(srv, "Player0");
 	t.after(() => shutdown(srv, [ p0 ]));
 
 	let ack = await p0.join();
 	assert.equal(ack.ok, true);
 	assert.equal(ack.bank, 0, "the grant opened at the buy-in and the seat took it");
 	await p0.seated();
-	assert.equal(p0.latest().players.find(p => p.id === "p0").chips, 1000, "the seat opened at the full buy-in");
+	assert.equal(p0.latest().players.find(p => p.id === p0.id).chips, 1000, "the seat opened at the full buy-in");
 
 	let file = JSON.parse(fs.readFileSync(bankPath, "utf8"));
-	assert.equal(file.bank.p0.balance, 0, "the join's flush rewrote the file");
+	assert.equal(file.bank[p0.id].balance, 0, "the join's flush rewrote the file");
 });

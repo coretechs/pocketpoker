@@ -8,13 +8,10 @@ import { clearPending } from "./actions.js";
 export const STATE = {
 	playerId: "",
 	playerName: "",
-	// the name's proof: the four-digit PIN the gate takes with it, stored
-	// beside the name — the server claims or checks the pair, and a wrong or
-	// missing one is forgotten by the ack, the gate rising again
-	playerPin: "",
-	// the gate's error line: the message a refused join leaves for the gate
-	// to show over the pre-filled name ("" when none)
-	gateError: "",
+	// the login's other half: the password the gate takes with the name,
+	// stored beside it — the pair *is* the account, nothing about it stored
+	// server-side, and the id the pair derives rides playerId
+	playerPassword: "",
 	tableName: "",
 	// the bank's figure: the player's off-table balance in chips, riding the
 	// acks (the join's, the leave's, the browse's) — null while no figure is
@@ -213,23 +210,25 @@ export function clearTable () {
 }
 
 // the sign-out: the seat clears and the login goes with it — the name, its
-// PIN, the remembered table passwords, and both feeds, the next login a
-// stranger's. The playerId stays the browser's: it is the session key, not
-// the account's, and the gate rises over an empty prompt.
+// password, the id the pair derived, the remembered table passwords, and
+// both feeds, the next login a stranger's. The id is the login's now, not
+// the browser's: the account and the browser's key are one, so it leaves
+// with the pair, and the gate rises over an empty prompt.
 export function clearIdentity () {
 	STATE.snapshot = null;
 	STATE.tableName = "";
 	STATE.peek = false;
 	STATE.spectator = false;
 	STATE.playerName = "";
-	STATE.playerPin = "";
-	STATE.gateError = "";
+	STATE.playerPassword = "";
+	STATE.playerId = "";
 	STATE.log = [];
 	STATE.chat = [];
 	STATE.tablePasswords = {};
 	clearPending();
 	localStorage.removeItem("playerName");
-	localStorage.removeItem("playerPin");
+	localStorage.removeItem("playerPassword");
+	localStorage.removeItem("playerId");
 	localStorage.removeItem("tableName");
 	localStorage.removeItem("spectator");
 	notify();
