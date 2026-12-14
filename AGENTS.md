@@ -183,9 +183,11 @@ These cost debugging time; don't "simplify" them away.
   the player across tables, sessions, and restarts: a seat costs a buy-in
   from the bank, a cash-out credits it back, and a bust carries the
   remainder over. Persistence belongs beside `ledger.json` (another JSON
-  file, the same shape of store as the ban list's). Open questions to
-  settle first: what a first-time player is granted (a fresh 1000 from the
-  bank, or a seeded pool the admin tops up); how the admin's `setChips`
-  override, `adminResetAll`, and the short-stack sit-out rule interact
-  with the balance; whether bank movements ride the ledger as entries; and
-  what the client shows (a bank figure in the lobby beside the buy-in?).
+  file, the same shape of store as the ban list's). **Decided: a
+  first-time player is granted a fresh 1000 from the bank** — no seeded
+  pool the admin tops up; the grant is the bank's first movement, and a
+  player's balance therefore always starts at the buy-in. Open questions
+  to settle first: how the admin's `setChips` override, `adminResetAll`,
+  and the short-stack sit-out rule interact with the balance; whether
+  bank movements ride the ledger as entries; and what the client shows (a
+  bank figure in the lobby beside the buy-in?).
