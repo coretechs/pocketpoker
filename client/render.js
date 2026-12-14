@@ -172,7 +172,10 @@ function renderLobby () {
 
 	DOM.lobbyList.innerHTML = "";
 	if(!STATE.tables.length) {
-		DOM.lobbyList.append(el("span", "hint", "No tables yet — name one and join to open it."));
+		// the registry is never empty — the home table is born with the lobby,
+		// and a join never opens a table — so this is the beat before the
+		// first tables land, not an invitation to name one
+		DOM.lobbyList.append(el("span", "hint", "Waiting for the tables…"));
 		return;
 	}
 

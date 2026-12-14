@@ -68,7 +68,14 @@ function wire (io, lobby, sessions, options, version) {
 			if(!playerId || !name) return fail(socket, ack, "bad-payload", "playerId and name are required");
 
 			let existing = sessions.get(playerId),
-				room = lobby.getOrCreate(tableName);
+				// the table must already exist: rooms are born from the admin's
+				// create line and the lobby's birth of the home table, never from
+				// a join. A name the registry does not know — a page reloaded onto
+				// a table since deleted, its stored name stale — falls back to the
+				// permanent home table, and the snapshot carries the corrected name
+				// to the window from there.
+				room = lobby.get(tableName) || lobby.get(HOME_TABLE);
+			tableName = room.name;
 
 			// the locked table's gate: a fresh joiner — seated or watching —
 			// must carry the password, compared in constant time like the

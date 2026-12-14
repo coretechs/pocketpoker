@@ -1562,14 +1562,14 @@ test("render: the escalating table's header carries its schedule", async () => {
 	assert.equal(h.$("lobbyList").querySelector(".lobbyEsc"), null, "a static table carries no cue");
 });
 
-test("lobby: an empty registry offers the create hint; updates re-render", async () => {
+test("lobby: the beat before the registry waits with a hint; updates re-render", async () => {
 	let h = await harness();
 	reset(h.S);
 	h.initDom();
 
 	h.applyTables([]);
 	h.render();
-	assert.match(h.$("lobbyList").textContent, /No tables yet/);
+	assert.match(h.$("lobbyList").textContent, /Waiting for the tables/);
 
 	h.applyTables([ { name: "New Table", players: 1, status: "waiting", sb: 10, bb: 25 } ]);
 	h.render();

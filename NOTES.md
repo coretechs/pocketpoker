@@ -1,9 +1,35 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the network-race audit backlog's pass — 2026-12-13.)
+the join gap's close — 2026-12-13.)
 
 ## Where things stand
+
+- **The join gap's close (2026-12-13)**: the last birth-from-join went —
+  and with it the case for the backlog's "password for an existing table".
+  The join handler still ran `lobby.getOrCreate(tableName)` on whatever name
+  the payload carried: the UI only ever joins registry names, but the stored
+  `tableName` (localStorage) outlives a page closed onto a table since
+  deleted, and the auto-resume join rebirthed a passwordless zombie table
+  under the stale name — the player landing in an empty fresh room. The
+  join now resolves against the existing registry only —
+  `lobby.get(tableName) || lobby.get(HOME_TABLE)` — and the resolved name
+  rides the bind, so a stale name falls back to the permanent home table
+  and the snapshot carries the corrected name to the window. Tables are
+  born only from the admin's create line (password and all) and the lobby's
+  birth of the home table, which makes `adminSetTablePassword` pointless:
+  the backlog item is struck, the home table's lock riding a boot-time
+  `options.password` should it ever be wanted. Tests: the fallback's own —
+  the stale seat lands home, the session binds home, the registry stays one
+  row — and the six tests that took birth-from-join for granted (the
+  mid-hand move, the name clash, the grace capture, the registry list, the
+  Ghost Table close, the stand sweep's re-grown namesake) grow their tables
+  through `createTable` now, the registry list's wait re-pinned on the
+  seat rather than the row (the create's own broadcast lands first). The
+  lobby's empty-registry hint rides along: the registry is never empty, so
+  the beat before the first tables land reads "Waiting for the tables…"
+  instead of inviting the player to name one and join to open it.
+  224 tests, lint clean.
 
 - **The network-race audit backlog's pass (2026-12-13)**: all six items
   the audit left open shipped, in the order the backlog took them.
@@ -1079,7 +1105,10 @@ These cost debugging time; don't "simplify" them away:
    steps back to the lobby (a frozen ghost view would fail every action
    "not-seated"). Multi-seat testing wants separate browsers, profiles, or
    an incognito window. The admin page's `adminPassword` deliberately stays
-   in `sessionStorage`.
+   in `sessionStorage`. The stored `tableName` can go stale too — a page
+   closed onto a table since deleted resumes onto a name the registry does
+   not know — so the join handler resolves against the registry and falls
+   back to the home table: a join never births a room.
 8. **Standing cashes the player out**: `standUp` persists the leaver's chips
    as they leave — mid-hand, that is the table stack minus the wagers just
    turned into dead money. Without it a rejoin resumed the older settled
@@ -1208,13 +1237,13 @@ These cost debugging time; don't "simplify" them away:
   survives a rename, names are what the engine's eviction paths use, and a
   determined player controls neither. Persistence belongs beside
   stacks.json (a second JSON file, same shape of store).
-- **A password for an existing table**: the join password is set at birth —
-  `adminCreateTable`'s Pw field — and a table born from a join (the
-  permanent home table, above all) carries none and cannot be locked
-  without a delete-and-recreate. An `adminSetTablePassword` (set or clear,
-  the same create-line validation) would close the gap. The client already
-  survives a password changing underneath a remembered one: the
-  bad-password forget re-asks at the next lobby click.
+- ~~**A password for an existing table**~~ — moot (2026-12-13): the join
+  gap closed first. A join never opens a table anymore — an unknown name
+  falls back to the home table — so every table is born from the admin's
+  create line, password and all, and the home table (the one table the
+  delete-and-recreate could never reach) can carry its lock at boot via
+  `start({ options: { password } })` should it ever be wanted. See the
+  entry above.
 - ~~**Connection/session audit backlog**~~ — done (2026-12-13): all seven
   items from the audit of the connect/disconnect/resume paths (section at
   the bottom) shipped — C, F, and G first (the three easiest), then A, B, D,

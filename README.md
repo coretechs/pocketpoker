@@ -117,7 +117,10 @@ Design rules:
   get through). The default table is the **home table**: born with the lobby,
   never removed — the registry is never empty, the last player leaving or
   standing leaves the room in place for the next joiner, and the admin's
-  close and delete refuse it with `home`.
+  close and delete refuse it with `home`. Tables are born only from the
+  admin's create line and the lobby's own birth of the home table: a join
+  naming a table the registry does not know (a page reloaded onto a table
+  since deleted, its stored name stale) falls back to the home table instead.
 - Blinds 10/25 by default; each table takes its blinds from the lobby
   options (`smallBlind`/`bigBlind`), overridable per room. A table may
   instead carry a **levels schedule** — `"10/25, 15/30, 20/40"` — whose
@@ -175,7 +178,7 @@ the socket.io ack.
 |-----------|----------------------------------|-------|
 | `joinLobby` | `{}`                           | asks for the table registry; aliased by `listTables` |
 | `listTables` | `{}`                          | same registry request: `{ ok, tables }` |
-| `join`    | `{ playerId, name, tableName?, spectator?, password? }` | seats (or resumes) the player; `spectator: true` joins as a watcher with no seat; default table "House Table"; joining an unknown table name opens it; a locked table asks a fresh joiner for its `password` — a session already bound to the table resumes without it |
+| `join`    | `{ playerId, name, tableName?, spectator?, password? }` | seats (or resumes) the player; `spectator: true` joins as a watcher with no seat; default table "House Table"; an unknown table name falls back to the home table — a join never opens one; a locked table asks a fresh joiner for its `password` — a session already bound to the table resumes without it |
 | `leave`   | `{}`                             | stands the player and records their cash-out stack; mid-hand wagers become dead money |
 | `start`   | `{}`                             | dealer-only; starts the hand now |
 | `action`  | `{ type, to? }`                  | `type`: fold/check/call/raise/allin; `to`: raise target (total wager) |

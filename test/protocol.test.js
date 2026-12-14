@@ -480,7 +480,11 @@ test("move: a mid-hand table move carries the cash-out stack", async t => {
 	assert.equal(ack.ok, true);
 	await p0.until(x => x.status === "inhand", "hand starts");
 
-	// p1 moves to a fresh table mid-hand: the old seat frees (the wagers go to
+	// the fresh table for the move: born from the lobby's create — a join
+	// never opens a table, it lands on one that exists
+	srv.lobby.createTable("High Table");
+
+	// p1 moves to it mid-hand: the old seat frees (the wagers go to
 	// the pot as dead money) and the new one picks the cash-out stack up
 	ack = await p1.joinTable("High Table");
 	assert.equal(ack.ok, true);
@@ -511,6 +515,8 @@ test("join: a name clash at the new table keeps the old seat", async t => {
 	ack = await p1.join();
 	assert.equal(ack.ok, true);
 	await p1.seated();
+	// the second table is born from the lobby's create — a join never opens one
+	srv.lobby.createTable("High Table");
 	// the same name is fine across tables
 	ack = await p2.joinTable("High Table");
 	assert.equal(ack.ok, true);
@@ -530,6 +536,28 @@ test("join: a name clash at the new table keeps the old seat", async t => {
 	assert.equal(ack.ok, true);
 	s = await p1.until(x => x.table === "High Table" && x.you && x.you.seat >= 0, "the move lands");
 	assert.equal(s.players.length, 2, "the High Table holds p2 and the renamed p1");
+});
+
+test("join: an unknown table name falls back to the home table", async t => {
+	let srv = await boot({ startMs: 60000 });
+	let p0 = await makePlayer(srv, "p0", "Player0");
+	t.after(() => shutdown(srv, [ p0 ]));
+
+	// a join never opens a table: the stale name — a page reloaded onto a
+	// table since deleted, its stored identity remembering it — lands on the
+	// permanent home table instead of birthing a room of its own
+	let ack = await p0.joinTable("Nowhere");
+	assert.equal(ack.ok, true);
+	let s = await p0.until(x => x.table === "House Table" && x.you && x.you.seat >= 0, "the fallback seat");
+	assert.equal(s.players.find(p => p.id === "p0").name, "Player0", "the seat is the joiner's");
+	assert.equal(srv.sessions.get("p0").tableName, "House Table", "the session binds to the home table");
+
+	// no zombie room: the registry is the home table alone
+	ack = await p0.emit("listTables", {});
+	assert.deepEqual(ack.tables.map(x => x.name), [ "House Table" ]);
+
+	// the landing is an ordinary join: logged, seated, and playing on offer
+	assert.ok(p0.events.some(e => /Player0 joins and takes a seat/.test(e.text)), "the join is logged");
 });
 
 test("join: a seating failure after the bind cleans the session up", async t => {
@@ -676,6 +704,8 @@ test("grace: the lapsed timer stands the seat up in the room it captured", async
 	let p0 = await makePlayer(srv, "p0", "Player0");
 	t.after(() => shutdown(srv, [ p0 ]));
 
+	// the table is born from the lobby's create — a join never opens one
+	srv.lobby.createTable("Temp Table");
 	let ack = await p0.joinTable("Temp Table");
 	assert.equal(ack.ok, true);
 	await p0.until(s => s.table === "Temp Table" && s.you && s.you.seat >= 0, "seated at Temp");
@@ -1023,14 +1053,18 @@ test("lobby: listTables answers the registry, broadcasts track join and leave", 
 	await p1.seated();
 	list = await p0.tablesUntil(l => l.length === 1 && l[0].players === 2, "the seat fills");
 
-	// a new named table is created by joining it
+	// a new named table: born from the lobby's create line — a join never
+	// opens one — and joining it puts it on offer
 	let p2 = await makePlayer(srv, "p2", "Player2");
 	t.after(() => p2.socket.disconnect());
+	srv.lobby.createTable("High Table");
 	ack = await p2.joinTable("High Table");
 	assert.equal(ack.ok, true);
 	await p2.seated();
 
-	list = await p0.tablesUntil(l => l.length === 2, "the new table shows up");
+	// the create's own broadcast lands before the join's: wait for the seat,
+	// not just the row
+	list = await p0.tablesUntil(l => l.length === 2 && l.find(x => x.name === "High Table").players === 1, "the new table shows up seated");
 	let names = list.map(x => x.name).sort();
 	assert.deepEqual(names, [ "High Table", "House Table" ]);
 	assert.deepEqual(list.find(x => x.name === "High Table"),
@@ -1372,10 +1406,13 @@ test("admin: stands, tables, broadcasts, sessions, and sign-out", async t => {
 	ack = await admin.emit("adminDeleteTable", { name: "House Table" });
 	assert.equal(ack.code, "home");
 
-	// a spectator opens a room of their own; closing the empty table drops
+	// a spectator watches a room of their own — opened by the admin's create
+	// line, for a join never opens one; closing the empty table drops
 	// the room and the sessions bound to it
 	let cat = await makePlayer(srv, "cat", "Cat");
 	t.after(() => cat.socket.disconnect());
+	ack = await admin.emit("adminCreateTable", { name: "Ghost Table" });
+	assert.equal(ack.ok, true);
 	ack = await cat.emit("join", { playerId: "cat", name: "Cat", tableName: "Ghost Table", spectator: true });
 	assert.equal(ack.ok, true);
 	await cat.until(x => x.table === "Ghost Table", "the watcher settles");
@@ -1581,6 +1618,8 @@ test("stand: a non-home room emptied by its last stand sweeps its sessions to th
 		admin = await makePlayer(srv, "adm", "Adm");
 	t.after(() => shutdown(srv, [ p0, spec, admin ]));
 
+	// the table is born from the lobby's create — a join never opens one
+	srv.lobby.createTable("High Table");
 	let ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "High Table" });
 	assert.equal(ack.ok, true);
 	await p0.until(x => x.table === "High Table" && x.you && x.you.seat >= 0, "p0 seated");
@@ -1608,8 +1647,10 @@ test("stand: a non-home room emptied by its last stand sweeps its sessions to th
 	while(!pushed() && Date.now() < waited) await sleep(20);
 	assert.ok(pushed(), "both sockets are pushed table-gone");
 
-	// the cash-out stack rides the store: rejoining the table's name re-seats
-	// on it — the stood entry the orphaned room would have kept is not missed
+	// the cash-out stack rides the store: the table's name grown again — the
+	// lobby's create line, as ever — and rejoining it re-seats on it: the
+	// stood entry the orphaned room would have kept is not missed
+	srv.lobby.createTable("High Table");
 	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "High Table" });
 	assert.equal(ack.ok, true);
 	await p0.until(x => x.table === "High Table" && x.you && x.you.seat >= 0, "the re-seat");
