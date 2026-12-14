@@ -543,6 +543,7 @@ function renderLedger (entries) {
 		let tr = document.createElement("tr"),
 			when = document.createElement("td"),
 			who = document.createElement("td"),
+			where = document.createElement("td"),
 			change = document.createElement("td"),
 			deltaCell = document.createElement("td");
 
@@ -553,13 +554,17 @@ function renderLedger (entries) {
 		who.textContent = e.name || e.playerId;
 		who.title = e.playerId;
 
+		// the table the seat was held at — an entry from before the field
+		// simply reads without one
+		where.textContent = e.table || "—";
+
 		// an entry with no walk to show reads "—"; the delta colours the rest
 		let delta = e.from === null ? null : e.to - e.from;
 		change.textContent = (e.from === null ? "—" : String(e.from)) + " → " + e.to;
 		deltaCell.textContent = delta === null ? "new" : delta > 0 ? "+" + delta : String(delta);
 		if(delta !== null && delta !== 0) deltaCell.className = delta > 0 ? "ledgerUp" : "ledgerDown";
 
-		tr.append(when, who, change, deltaCell);
+		tr.append(when, who, where, change, deltaCell);
 		DOM.ledgerBody.append(tr);
 	}
 }

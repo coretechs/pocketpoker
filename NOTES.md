@@ -1,9 +1,28 @@
 # Notes — pocketpoker
 
-Progress snapshot and gotchas for the next session. (Last updated after
-the hole cards were pinned on the phone — 2026-12-14.)
+Progress snapshot and gotchas for the next session. (Last updated after the
+ledger entries learned the table — 2026-12-14.)
 
 ## Where things stand
+
+- **The ledger entries learn the table (2026-12-14)**: a ledger entry now
+  carries the table the player held their seat at when the admin changed
+  their chips. `noteChange` grows its fifth argument (`noteChange(id, from,
+  to, name, table)`) and the entry's shape becomes `{ at, playerId, table,
+  name, from, to }` — `table` reads under the name's own rule (a trimmed
+  string, null when blank or missing), so the older shapes' entries and any
+  nameless note still load, simply without one. The lobby's two note sites
+  (the override's setChips, the reset-all's walk) hand their room's name;
+  the reset's walk carries each stack's own table, one entry per room. The
+  admin page's ledger grows a Table column between Player and Change
+  (an entry without one reads "—"), and the wire carries the field through
+  `adminLedger`'s pushes and polls. Tests: the ledger unit (the note's
+  table, the blank-table rule, the flush-and-readback pin), the lobby unit
+  (the override's and the reset's notes with their tables — the reset's
+  spanning two rooms proves each entry carries its own), the protocol and
+  persistence pins extended to the field over the wire and across a
+  restart, and the admin page's render. README carries the entry shape on
+  the protocol table and the ledger paragraph. Lint clean.
 
 - **The hole cards stop moving on the phone (2026-12-14)**: the cards used
   to ride up and down as the action buttons came and go — the turn passing

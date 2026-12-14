@@ -799,7 +799,7 @@ test("lobby: setChips overrides the stack, notes the ledger, and logs the table"
 		io: fakeIo(),
 		sessions: new Sessions(),
 		ledger: {
-			noteChange: ( id, from, to, name ) => noted.push([ id, from, to, name ]),
+			noteChange: ( id, from, to, name, table ) => noted.push([ id, from, to, name, table ]),
 			save: () => saves++
 		},
 		options: Object.assign({}, DEFAULTS)
@@ -811,13 +811,13 @@ test("lobby: setChips overrides the stack, notes the ledger, and logs the table"
 	assert.deepEqual(lobby.setChips("a", 2500), { ok: true, chips: 2500 });
 	assert.equal(room.table.getPlayer("a").chips, 2500, "the seat carries the new stack");
 	assert.equal(saves, 1, "the note is flushed");
-	assert.deepEqual(noted, [ [ "a", 1000, 2500, "Ann" ] ], "the override rides the ledger, before, after, and name");
+	assert.deepEqual(noted, [ [ "a", 1000, 2500, "Ann", "House Table" ] ], "the override rides the ledger, before, after, name, and table");
 	assert.ok(room.log.some(l => /The admin sets Ann to 2500 chips/.test(l.text)), "the table logs the override");
 
 	// the same value again costs the ledger nothing
 	lobby.setChips("a", 2500);
 	assert.equal(saves, 1);
-	assert.deepEqual(noted, [ [ "a", 1000, 2500, "Ann" ] ], "an unchanged stack is no change");
+	assert.deepEqual(noted, [ [ "a", 1000, 2500, "Ann", "House Table" ] ], "an unchanged stack is no change");
 
 	// refusals
 	assert.equal(lobby.setChips("nobody", 10).code, "not-found");
@@ -833,7 +833,7 @@ test("lobby: resetAll walks every live stack to the default, one ledger entry ea
 		io: fakeIo(),
 		sessions: new Sessions(),
 		ledger: {
-			noteChange: ( id, from, to, name ) => noted.push([ id, from, to, name ]),
+			noteChange: ( id, from, to, name, table ) => noted.push([ id, from, to, name, table ]),
 			save: () => saves++
 		},
 		options: Object.assign({}, DEFAULTS)
@@ -850,8 +850,8 @@ test("lobby: resetAll walks every live stack to the default, one ledger entry ea
 
 	let result = lobby.resetAll();
 	assert.deepEqual(result, { ok: true, chips: 1000, players: 3 }, "the count covers the seated, the sitter included");
-	assert.deepEqual(noted, [ [ "a", 900, 1000, "Ann" ], [ "b", 1500, 1000, "Bob" ], [ "c", 300, 1000, "Cy" ] ],
-		"each reset stack rides the ledger, before, after, and name");
+	assert.deepEqual(noted, [ [ "a", 900, 1000, "Ann", "House Table" ], [ "b", 1500, 1000, "Bob", "House Table" ], [ "c", 300, 1000, "Cy", "High" ] ],
+		"each reset stack rides the ledger, before, after, name, and its own table");
 	assert.equal(house.table.getPlayer("a").chips, 1000);
 	assert.equal(house.table.getPlayer("b").chips, 1000, "the sitter's stack is reset too");
 	assert.equal(high.table.getPlayer("c").chips, 1000);
@@ -882,7 +882,7 @@ test("lobby: the roster flags sitting-out players, and the toggle brings them ba
 		io: fakeIo(),
 		sessions: new Sessions(),
 		ledger: {
-			noteChange: ( id, from, to ) => noted.push([ id, from, to ]),
+			noteChange: ( id, from, to, name, table ) => noted.push([ id, from, to, name, table ]),
 			save: () => {}
 		},
 		options: Object.assign({}, DEFAULTS)
@@ -908,7 +908,7 @@ test("lobby: the roster flags sitting-out players, and the toggle brings them ba
 	// the admin tops Ann's stack up: the seat carries it, still sitting out —
 	// the player's own toggle is the way back in
 	assert.deepEqual(lobby.setChips("a", 500), { ok: true, chips: 500 });
-	assert.deepEqual(noted, [ [ "a", 5, 500 ] ], "the top-up rides the ledger");
+	assert.deepEqual(noted, [ [ "a", 5, 500, "Ann", "House Table" ] ], "the top-up rides the ledger, table and all");
 	let topped = lobby.roster().find(p => p.id === "a");
 	assert.equal(topped.chips, 500);
 	assert.equal(topped.away, true, "the top-up does not un-sit the seat");

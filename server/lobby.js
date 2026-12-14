@@ -911,7 +911,7 @@ class Lobby {
 			let prev = p.chips;
 			p.chips = chips;
 			if(this.deps.ledger && prev !== chips) {
-				this.deps.ledger.noteChange(p.id, prev, chips, p.name);
+				this.deps.ledger.noteChange(p.id, prev, chips, p.name, room.name);
 				this.deps.ledger.save();
 			}
 			room.logLine("The admin sets " + p.name + " to " + chips + " chips", "info");
@@ -937,7 +937,7 @@ class Lobby {
 				let prev = p.chips;
 				p.chips = poker.DEFAULT_CHIPS;
 				if(store && prev !== p.chips) {
-					store.noteChange(p.id, prev, p.chips, p.name);
+					store.noteChange(p.id, prev, p.chips, p.name, room.name);
 					noted = true;
 				}
 			}

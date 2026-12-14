@@ -42,23 +42,24 @@ test("ledger: a corrupted file loads empty and the next note's save rewrites it"
 		"the rewrite is readable");
 });
 
-test("ledger: noteChange keeps the walk, the name, and the time — and dirties", t => {
+test("ledger: noteChange keeps the walk, the name, the table, and the time — and dirties", t => {
 	let file = tempFile(t);
 	let store = new LedgerStore(file);
 
-	assert.equal(store.noteChange("p0", 1000, 2500, "Ada"), true);
+	assert.equal(store.noteChange("p0", 1000, 2500, "Ada", "House Table"), true);
 	assert.equal(store.noteChange("p1", undefined, 90), true, "a from with no stack reads as none");
-	assert.equal(store.noteChange("p0", 2500, 2500), true, "a same-value note is still a note");
+	assert.equal(store.noteChange("p0", 2500, 2500, null, "High Table"), true, "a same-value note is still a note");
 
 	// the entry keeps what the note carried: the time, the id, the name
-	// (trimmed), the before and the after — and the list reads newest first
+	// (trimmed), the table, the before and the after — and the list reads
+	// newest first
 	let [ first, second, third ] = store.ledgerList();
-	assert.deepEqual({ playerId: first.playerId, name: first.name, from: first.from, to: first.to },
-		{ playerId: "p0", name: null, from: 2500, to: 2500 });
-	assert.deepEqual({ playerId: second.playerId, name: second.name, from: second.from, to: second.to },
-		{ playerId: "p1", name: null, from: null, to: 90 }, "the plant reads from nothing");
-	assert.deepEqual({ playerId: third.playerId, name: third.name, from: third.from, to: third.to },
-		{ playerId: "p0", name: "Ada", from: 1000, to: 2500 }, "the override, oldest of the three");
+	assert.deepEqual({ playerId: first.playerId, table: first.table, name: first.name, from: first.from, to: first.to },
+		{ playerId: "p0", table: "High Table", name: null, from: 2500, to: 2500 });
+	assert.deepEqual({ playerId: second.playerId, table: second.table, name: second.name, from: second.from, to: second.to },
+		{ playerId: "p1", table: null, name: null, from: null, to: 90 }, "the plant reads from nothing");
+	assert.deepEqual({ playerId: third.playerId, table: third.table, name: third.name, from: third.from, to: third.to },
+		{ playerId: "p0", table: "House Table", name: "Ada", from: 1000, to: 2500 }, "the override, oldest of the three");
 	assert.ok(first.at > 0 && second.at >= first.at, "every note carries its time");
 
 	// junk notes are no notes, and never dirty
@@ -67,27 +68,30 @@ test("ledger: noteChange keeps the walk, the name, and the time — and dirties"
 	assert.equal(store.noteChange(null, 0, 5), false);
 	assert.equal(store.save(), true, "the three real notes flush");
 
-	// a nameless note carries no name; a blank one is no name either
-	store.noteChange("p2", 100, 200, "  Bob  ");
-	store.noteChange("p3", 100, 200, "   ");
+	// a nameless note carries no name; a blank one is no name either — and a
+	// table rides the same rule
+	store.noteChange("p2", 100, 200, "  Bob  ", "  High Table  ");
+	store.noteChange("p3", 100, 200, "   ", "   ");
 	let [ blanked, named ] = store.ledgerList();   // newest first: p3, then p2
 	assert.equal(named.name, "Bob", "the name travels trimmed");
+	assert.equal(named.table, "High Table", "the table travels trimmed");
 	assert.equal(blanked.name, null, "a blank name is no name");
+	assert.equal(blanked.table, null, "a blank table is no table");
 });
 
 test("ledger: the notes reach the file and read back, junk entries filtered", t => {
 	let file = tempFile(t);
 	let store = new LedgerStore(file);
 
-	store.noteChange("p0", 1000, 2500, "Ada");
-	store.noteChange("p1", 1000, 700, "Bob");
+	store.noteChange("p0", 1000, 2500, "Ada", "House Table");
+	store.noteChange("p1", 1000, 700, "Bob", "High Table");
 	store.save();
 
 	let reloaded = new LedgerStore(file);
 	assert.equal(reloaded.ledger.length, 2, "the notes survive the flush");
-	assert.deepEqual(reloaded.ledgerList().map(e => [ e.playerId, e.name, e.from, e.to ]), [
-		[ "p1", "Bob", 1000, 700 ],
-		[ "p0", "Ada", 1000, 2500 ]
+	assert.deepEqual(reloaded.ledgerList().map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [
+		[ "p1", "High Table", "Bob", 1000, 700 ],
+		[ "p0", "House Table", "Ada", 1000, 2500 ]
 	]);
 
 	// a junk entry does not poison the rest

@@ -252,11 +252,12 @@ protocol over the same socket bus, gated by the admin password
 | `adminDeleteTable`| `{ name }`           | removes the table seated or not: the sweep drops the sessions and steps every bound window back to the lobby (`table-gone`); the home table refuses `home` |
 | `adminBroadcast`| `{ text }`             | announces a line into every table's log ("The admin announces: …"), to seated and spectating sockets alike |
 | `adminSessions` | `{}`                   | `{ ok, sessions }` — the session registry: `{ id, name, type, table, connected, graceLeftMs }`, the held column counting a disconnected seat's grace down |
-| `adminLedger`  | `{}`                   | `{ ok, ledger }` — the ledger file's history of admin chip changes, newest first: `{ at, playerId, name, from, to }`, `from` null when the change had no start worth carrying. The page renders it as its own section |
+| `adminLedger`  | `{}`                   | `{ ok, ledger }` — the ledger file's history of admin chip changes, newest first: `{ at, playerId, table, name, from, to }`, `from` null when the change had no start worth carrying and `table` the table the player held their seat at. The page renders it as its own section |
 | `adminResetAll`| `{}`                   | `{ ok, chips, players }` — resets every seated player's stack to the default buy-in (1000), logged and synced, the walk riding the ledger one entry per reset stack. The tables, the sessions, and any hand in flight live on |
 
 The override is the new settled truth: it rides the ledger (the time, the
-chips before and after, the name the entry carries), logs to the table ("The
+chips before and after, the name the entry carries, the table the seat was
+held at), logs to the table ("The
 admin sets X to N chips"), and syncs every snapshot, so the felt shows it
 immediately. The stacks themselves live in the run and nowhere else — every
 join, rejoin, and move is a fresh buy-in. The ledger file is a

@@ -129,7 +129,7 @@ test("persistence: an admin override rides the ledger across a restart", async t
 
 	// the change is on disk the moment the admin makes it, named and walked
 	let file = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
-	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.name, e.from, e.to ]), [ [ "p0", "Player0", 1000, 2500 ] ]);
+	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [ [ "p0", "House Table", "Player0", 1000, 2500 ] ]);
 
 	await shutdown(srv1, [ p0, p1, admin ]);
 
@@ -140,7 +140,7 @@ test("persistence: an admin override rides the ledger across a restart", async t
 	ack = await admin2.signIn();
 	assert.equal(ack.ok, true);
 	ack = await admin2.emit("adminLedger", {});
-	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.name, e.from, e.to ]), [ [ "p0", "Player0", 1000, 2500 ] ],
+	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [ [ "p0", "House Table", "Player0", 1000, 2500 ] ],
 		"the note survives the restart");
 });
 

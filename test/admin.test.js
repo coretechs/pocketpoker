@@ -501,9 +501,9 @@ test("admin: the ledger lists the admin's chip changes, newest first", async () 
 
 	fake.acks.adminLogin = { ok: true, players: players };
 	fake.acks.adminLedger = { ok: true, ledger: [
-		{ at: 2000, playerId: "p1", name: "Bob", from: 1000, to: 700 },
-		{ at: 1000, playerId: "p0", name: "Ann", from: 1000, to: 2500 },
-		{ at: 500, playerId: "ghost", name: null, from: null, to: 40 }
+		{ at: 2000, playerId: "p1", table: "House Table", name: "Bob", from: 1000, to: 700 },
+		{ at: 1000, playerId: "p0", table: "High Table", name: "Ann", from: 1000, to: 2500 },
+		{ at: 500, playerId: "ghost", table: null, name: null, from: null, to: 40 }
 	] };
 
 	// signing in refreshes every view — the ledger renders with the panel
@@ -513,24 +513,24 @@ test("admin: the ledger lists the admin's chip changes, newest first", async () 
 
 	let rows = h.ledgerRows();
 	assert.equal(rows.length, 3);
-	assert.deepEqual(cells(rows[0]).slice(1), [ "Bob", "1000 → 700", "-300" ]);
-	assert.deepEqual(cells(rows[1]).slice(1), [ "Ann", "1000 → 2500", "+1500" ]);
-	assert.deepEqual(cells(rows[2]).slice(1), [ "ghost", "— → 40", "new" ], "a plant's from is no stack at all");
+	assert.deepEqual(cells(rows[0]).slice(1), [ "Bob", "House Table", "1000 → 700", "-300" ]);
+	assert.deepEqual(cells(rows[1]).slice(1), [ "Ann", "High Table", "1000 → 2500", "+1500" ]);
+	assert.deepEqual(cells(rows[2]).slice(1), [ "ghost", "—", "— → 40", "new" ], "a plant's from is no stack at all");
 
 	// the when cell reads as a local time and carries the raw stamp, and the
 	// id rides the name's title — the delta colours the walk
 	assert.equal(cells(rows[0])[0], new Date(2000).toLocaleString());
 	assert.equal(rows[0].querySelectorAll("td")[0].title, new Date(2000).toISOString());
 	assert.equal(rows[0].querySelectorAll("td")[1].title, "p1");
-	assert.equal(rows[0].querySelectorAll("td")[3].className, "ledgerDown");
-	assert.equal(rows[1].querySelectorAll("td")[3].className, "ledgerUp");
-	assert.equal(rows[2].querySelectorAll("td")[3].className, "", "the plant's delta carries no colour");
+	assert.equal(rows[0].querySelectorAll("td")[4].className, "ledgerDown");
+	assert.equal(rows[1].querySelectorAll("td")[4].className, "ledgerUp");
+	assert.equal(rows[2].querySelectorAll("td")[4].className, "", "the plant's delta carries no colour");
 
 	// a server push replaces the view wholesale
 	fake.handlers.adminLedger([
-		{ at: 3000, playerId: "p0", name: "Ann", from: 2500, to: 2500 }
+		{ at: 3000, playerId: "p0", table: "House Table", name: "Ann", from: 2500, to: 2500 }
 	]);
 	assert.equal(h.ledgerRows().length, 1);
-	assert.deepEqual(cells(h.ledgerRows()[0]).slice(1), [ "Ann", "2500 → 2500", "0" ]);
-	assert.equal(h.ledgerRows()[0].querySelectorAll("td")[3].className, "", "no walk, no colour");
+	assert.deepEqual(cells(h.ledgerRows()[0]).slice(1), [ "Ann", "House Table", "2500 → 2500", "0" ]);
+	assert.equal(h.ledgerRows()[0].querySelectorAll("td")[4].className, "", "no walk, no colour");
 });

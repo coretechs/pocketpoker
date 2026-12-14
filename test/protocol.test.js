@@ -1323,8 +1323,8 @@ test("admin: the gate, the live roster, and chip overrides", async t => {
 	let roster = await pushed;
 	assert.equal(roster.find(p => p.id === "p0").chips, 2500);
 	ack = await admin.emit("adminLedger", {});
-	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.name, e.from, e.to ]), [ [ "p0", "Player0", 1000, 2500 ] ],
-		"the override rides the ledger, named, before and after");
+	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [ [ "p0", "House Table", "Player0", 1000, 2500 ] ],
+		"the override rides the ledger, named, tabled, before and after");
 	await p0.until(s => s.players.find(p => p.id === "p0").chips === 2500, "the snapshot syncs");
 	assert.ok(p0.events.some(e => /The admin sets Player0 to 2500 chips/.test(e.text)), "the override is logged");
 
@@ -1388,11 +1388,11 @@ test("admin: reset all returns every stack to the default buy-in", async t => {
 	// reset's own walks, one entry per change, newest first — and the file
 	// holds the same history, oldest first
 	ack = await admin.emit("adminLedger", {});
-	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.name, e.from, e.to ]), [
-		[ "p1", "Player1", 400, 1000 ],
-		[ "p0", "Player0", 2500, 1000 ],
-		[ "p1", "Player1", 1000, 400 ],
-		[ "p0", "Player0", 1000, 2500 ]
+	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [
+		[ "p1", "House Table", "Player1", 400, 1000 ],
+		[ "p0", "House Table", "Player0", 2500, 1000 ],
+		[ "p1", "House Table", "Player1", 1000, 400 ],
+		[ "p0", "House Table", "Player0", 1000, 2500 ]
 	], "the reset's own walks ride the ledger");
 	let file = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
 	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.from, e.to ]), [
@@ -1947,10 +1947,10 @@ test("admin: the ledger view lists every admin chip change, newest first", async
 
 	ack = await admin.emit("adminLedger", {});
 	assert.equal(ack.ok, true);
-	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.name, e.from, e.to ]), [
-		[ "p1", "Player1", 400, 700 ],
-		[ "p1", "Player1", 1000, 400 ],
-		[ "p0", "Player0", 1000, 2500 ]
+	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [
+		[ "p1", "House Table", "Player1", 400, 700 ],
+		[ "p1", "House Table", "Player1", 1000, 400 ],
+		[ "p0", "House Table", "Player0", 1000, 2500 ]
 	]);
 	assert.ok(ack.ledger.every(e => isFinite(e.at) && e.at > 0), "every note carries its time");
 
