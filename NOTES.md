@@ -5,6 +5,21 @@ the join gap's close — 2026-12-13.)
 
 ## Where things stand
 
+- **The feeds brighten, and the chat goes per-user (2026-12-13)**: the game
+  log's kind colours step up a band for readability on the dark windows —
+  the join/leave/hand grey `#888` → `#aaa`, the action/street grey `#bb` →
+  `#cc`, the error red `#ff6666` → `#ff8080`, the chat green `#ccffcc` →
+  `#ddffdd` — and the result's gold stays, already the brightest colour the
+  panes wear. The chat pane goes per-user: `renderChat` reads each line's
+  speaker off the text (everything before the ": " the server's chat lines
+  carry) and hashes the name to a hue (`chatColor` — `hsl(h, 65%, 72%)`,
+  bright and distinct on `#333`), so every player at the table keeps one
+  colour of their own across the feed; a line without a speaker keeps the
+  plain chat green. The colours ride inline off the render — no wire change,
+  the entry's text is all there is. The chat test grows the second speaker
+  and pins the scheme: colours set and different between users, one colour
+  for a user's lines, none for a speakerless line. 224 tests, lint clean.
+
 - **The join gap's close (2026-12-13)**: the last birth-from-join went —
   and with it the case for the backlog's "password for an existing table".
   The join handler still ran `lobby.getOrCreate(tableName)` on whatever name

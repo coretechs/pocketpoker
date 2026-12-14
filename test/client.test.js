@@ -1278,24 +1278,40 @@ test("log: newest first, kind classes, plain text (no XSS)", async () => {
 	assert.equal(h.$("messages").children[0].textContent, "mystery");
 });
 
-test("chat: its own pane beside the game log, newest first, plain text", async () => {
+test("chat: its own pane beside the game log, newest first, per-user colours, plain text", async () => {
 	let h = await harness();
 	reset(h.S);
 
 	h.S.log = [ { at: 1, text: "Ada wins 175", kind: "result" } ];
 	h.S.chat = [
 		{ at: 2, text: "Ada: gl hf", kind: "chat" },
-		{ at: 3, text: "<img src=x onerror=alert(1)>", kind: "chat" }
+		{ at: 3, text: "Bob: nice hand", kind: "chat" },
+		{ at: 4, text: "<img src=x onerror=alert(1)>", kind: "chat" }
 	];
 	h.render();
 
-	// the chat rides its own pane, newest first, in the chat colour — and
-	// never bleeds into the game log's pane
+	// the chat rides its own pane, newest first — and never bleeds into
+	// the game log's pane
 	let lines = [ ...h.$("chatLog").children ];
-	assert.equal(lines.length, 2);
+	assert.equal(lines.length, 3);
 	assert.equal(lines[0].textContent, "<img src=x onerror=alert(1)>");
 	assert.ok(lines[0].className.includes("logChat"));
-	assert.equal(lines[1].textContent, "Ada: gl hf");
+	assert.equal(lines[0].style.color, "", "a line without a speaker keeps the plain chat colour");
+	assert.equal(lines[1].textContent, "Bob: nice hand");
+	assert.equal(lines[2].textContent, "Ada: gl hf");
+
+	// each speaker's line wears the colour their name hashes to: set, and
+	// different between the two users here
+	assert.ok(lines[1].style.color, "a spoken line carries its speaker's colour");
+	assert.ok(lines[2].style.color, "each speaker's line carries its own colour");
+	assert.notEqual(lines[1].style.color, lines[2].style.color, "different users, different colours");
+
+	// the same speaker again keeps the same colour — the colour is the
+	// user's, not the line's
+	h.applyEvent({ at: 5, text: "Ada: again", kind: "chat" });
+	assert.equal(h.$("chatLog").children[0].style.color, lines[2].style.color,
+		"the same user's lines share one colour");
+
 	assert.equal(h.$("chatLog").querySelector("img"), null, "no injected elements");
 	assert.equal(h.$("messages").children.length, 1, "the game log keeps its own history");
 	assert.equal(h.$("messages").children[0].textContent, "Ada wins 175");

@@ -755,7 +755,17 @@ function renderLog () {
 }
 
 // the chat pane: the table's talk, newest first — its own feed, so the
-// game log's cap never evicts it
+// game log's cap never evicts it. Each line wears its speaker's own
+// colour — the name (the text up to the ": " the server's chat lines
+// carry) hashes to a hue, so every user at the table keeps one bright,
+// distinct colour across the feed; a line without a speaker (a system
+// oddity) keeps the plain chat green.
+function chatColor (name) {
+	let h = 0;
+	for(let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360;
+	return "hsl(" + h + ", 65%, 72%)";
+}
+
 function renderChat () {
 	let first = STATE.chat[0],
 		last = STATE.chat[STATE.chat.length - 1],
@@ -765,6 +775,8 @@ function renderChat () {
 
 	DOM.chatLog.innerHTML = "";
 	for(let e of [ ...STATE.chat ].reverse()) {
-		DOM.chatLog.appendChild(el("p", KIND_CLASS[e.kind] || "logChat", e.text));
+		let line = DOM.chatLog.appendChild(el("p", KIND_CLASS[e.kind] || "logChat", e.text)),
+			sep = e.text.indexOf(": ");
+		if(sep > 0) line.style.color = chatColor(e.text.slice(0, sep));
 	}
 }

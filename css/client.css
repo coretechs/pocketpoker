@@ -938,11 +938,16 @@ p {
   border-radius: 4px;
 }
 
-.logError { color: #ff6666; }
+/* the feeds' kind colours, brightened across the board for readability on
+   the dark windows: the greys step up a band each (#888 → #aa, #bb → #cc),
+   the error red and chat green lighten a step, and the result's gold stays
+   — already the brightest colour the panes wear. The chat lines' own per-
+   speaker colours ride inline off render.js (see chatColor there). */
+.logError { color: #ff8080; }
 .logResult { color: gold; }
-.logChat { color: #ccffcc; }
-.logAction, .logStreet { color: #bbbbbb; }
-.logHand, .logJoin, .logLeave { color: #888888; }
+.logChat { color: #ddffdd; }
+.logAction, .logStreet { color: #cccccc; }
+.logHand, .logJoin, .logLeave { color: #aaaaaa; }
 
 /* the page's foot: the Admin and GitHub links, centred under the feeds
    with a separator between them */
