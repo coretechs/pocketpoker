@@ -184,6 +184,75 @@ test("lobby: the minutes trigger escalates on the wall clock", async () => {
 	assert.equal(room.table.bb, 40);
 });
 
+test("lobby: an emptied escalating table resets to the opening blinds", async () => {
+	let lobby = fakeLobby();
+	lobby.createTable("Esc", { levels: "10/25, 20/40, 30/60", escalation: { unit: "rounds", every: 1 } });
+	let room = lobby.get("Esc");
+	seat(lobby, room, "a", "Ann");
+	seat(lobby, room, "b", "Bo");
+
+	// two hands in, the level has climbed with them
+	room.beginHand();
+	assert.equal(room.table.level, 0);
+	room.status = "showdown";
+	room.nextHand();
+	room.beginHand();
+	assert.equal(room.table.level, 1, "the second hand climbed");
+
+	// the last seat stands, between hands: the room stays on offer, and the
+	// blinds fall back to the opening pair — the hand count zeroes with them
+	room.status = "showdown";
+	room.nextHand();
+	room.standUp("a");
+	room.standUp("b");
+	assert.equal(lobby.get("Esc"), room, "the emptied room stays on offer");
+	assert.equal(room.status, "waiting");
+	assert.equal(room.table.level, 0);
+	assert.equal(room.table.sb, 10);
+	assert.equal(room.table.bb, 25);
+	assert.equal(room.table.round, 0, "the hand count zeroes with the schedule");
+	assert.equal(room.escalationView().next.hand, 2, "the schedule's next hand counts from the reset");
+
+	// the fresh joiners deal at the opening level again
+	seat(lobby, room, "c", "Cy");
+	seat(lobby, room, "d", "Dee");
+	room.beginHand();
+	assert.equal(room.status, "inhand");
+	assert.equal(room.table.level, 0, "the first fresh hand deals at the opening blinds");
+
+	// a static table's emptying resets nothing — there is no schedule to climb
+	lobby.createTable("Plain", { smallBlind: 5, bigBlind: 10 });
+	let plain = lobby.get("Plain");
+	seat(lobby, plain, "e", "Ed");
+	seat(lobby, plain, "f", "Fay");
+	plain.standUp("e");
+	plain.standUp("f");
+	assert.equal(lobby.get("Plain"), plain, "the emptied static room stays too");
+	assert.equal(plain.table.sb, 5);
+	assert.equal(plain.table.bb, 10);
+
+	// the minutes table's wall clock re-zeros with the emptying: a level's
+	// worth of wall clock passed before the room emptied, and without the
+	// re-zero the next deal would jump the clock's level — with it, the
+	// first fresh hand deals at the opening level
+	lobby.createTable("Clock", { levels: "10/25, 20/40", escalation: { unit: "minutes", every: 0.002 } });
+	let clock = lobby.get("Clock");
+	seat(lobby, clock, "g", "Gus");
+	seat(lobby, clock, "h", "Hal");
+	clock.beginHand();
+	await new Promise(r => setTimeout(r, 130));
+	clock.status = "showdown";
+	clock.nextHand();
+	let born = clock.createdAt;
+	clock.standUp("g");
+	clock.standUp("h");
+	assert.ok(clock.createdAt > born, "the clock re-zeros with the emptying");
+	seat(lobby, clock, "i", "Ivy");
+	seat(lobby, clock, "j", "Jim");
+	clock.beginHand();
+	assert.equal(clock.table.level, 0, "the re-zeroed clock deals the opening level");
+});
+
 test("lobby: the snapshot carries the escalation view", () => {
 	let lobby = fakeLobby();
 	lobby.createTable("Esc", { levels: "10/25, 20/40", escalation: { unit: "minutes", every: 1 } });
@@ -281,15 +350,17 @@ test("lobby: broadcastTables pushes the registry to every socket", () => {
 	assert.deepEqual(emitted[0][1], [ { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true } ]);
 	assert.deepEqual(emitted[1], [ "players", [] ], "no session bound, nobody connected");
 
-	// emptying and removing a room reaches the watchers too — a non-home one;
-	// the home room's own removal is pinned by the busted-rejoiner's spare
+	// emptying and removing a room reaches the watchers too: a non-home one
+	// goes with its sweep, and the home room's own removal is spared — the
+	// room and its sessions stay, the registry rebroadcasts without a sweep
 	room.table.stand("a");
 	let other = lobby.getOrCreate("High Table");
 	lobby.remove(other);
-	assert.equal(emitted.length, 4);
-	assert.equal(lobby.get(HOME_TABLE), room, "the emptied home room stays");
-	assert.deepEqual(emitted[2][1], [ { name: "House Table", players: 0, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true } ]);
-	assert.deepEqual(emitted[3], [ "players", [] ]);
+	lobby.remove(room);
+	assert.equal(emitted.length, 6);
+	assert.equal(lobby.get(HOME_TABLE), room, "the home room's removal is spared");
+	assert.deepEqual(emitted[4][1], [ { name: "House Table", players: 0, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true } ]);
+	assert.deepEqual(emitted[5], [ "players", [] ]);
 });
 
 test("lobby: connectedPlayers lists the live sockets by their table", () => {
@@ -537,16 +608,18 @@ test("lobby: a busted rejoiner sits out instead of dealing a one-player hand", (
 		options: Object.assign({}, DEFAULTS)
 	});
 
-	// the leave → rejoin scenario: the stands empty the home room, and the
-	// guarded remove spares it — the rejoin resumes the same room at a fresh
-	// buy-in, the stacks living in the run and not in a file; there is no
-	// rebuild beat, the room was never gone
+	// the leave → rejoin scenario: the stands empty the home room, which
+	// stays put — a room outlives its players, and only the admin's close
+	// and delete take a room down — so the rejoin resumes the same room at
+	// a fresh buy-in, the stacks living in the run and not in a file; there
+	// is no rebuild beat, the room was never gone
 	let room = lobby.get(HOME_TABLE);
 	room.joinPlayer("a", "Ann");
 	room.joinPlayer("b", "Bob");
 	room.standUp("a");
 	room.standUp("b");
-	assert.equal(lobby.get(HOME_TABLE), room, "the emptied room stays — the home table is never gone");
+	assert.equal(lobby.get(HOME_TABLE), room, "the emptied room stays");
+	assert.equal(room.status, "waiting", "the emptied room waits");
 
 	room.joinPlayer("a", "Ann");
 	room.joinPlayer("b", "Bob");

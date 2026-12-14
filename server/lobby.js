@@ -328,6 +328,18 @@ class TableRoom {
 		this.startsAt = null;
 	}
 
+	// the empty table's reset: an escalating table's blinds fall back to the
+	// schedule's opening pair, the hand count zeroes with them (the rounds
+	// trigger counts from it), and a minutes table's wall clock re-zeros —
+	// the emptied room waits on the opening blinds until the first hand
+	// deals. A static table holds its blinds: there is no schedule to climb.
+	resetEmpty () {
+		if(!this.table.levels) return;
+		this.table.setLevel(0);
+		this.table.round = 0;
+		if(this.table.escalation.unit === "minutes") this.createdAt = Date.now();
+	}
+
 	// dealer "start" intent and the auto-start timer both funnel here
 	beginHand () {
 		if(this.status !== "waiting") return false;
@@ -338,7 +350,7 @@ class TableRoom {
 
 		if(!this.table.players.length) {
 			this.clearTimers();
-			if(this.lobby) this.lobby.remove(this);
+			this.sync();
 			return false;
 		}
 
@@ -497,8 +509,15 @@ class TableRoom {
 		this.status = "waiting";
 
 		if(!this.table.players.length) {
+			// the empty table stays: a room outlives its players, and only the
+			// admin's close and delete take it down. An escalating table's
+			// blinds fall back to the opening level here — the hand count
+			// zeroes with them and the minutes clock re-zeros — and hold
+			// until the first fresh hand deals
 			this.clearTimers();
-			if(this.lobby) this.lobby.remove(this);
+			this.resetEmpty();
+			this.sync();
+			if(this.lobby) this.lobby.broadcastTables();
 			return;
 		}
 
@@ -719,11 +738,13 @@ class TableRoom {
 
 		this.logLine(name + " leaves the table" + (inHand ? " mid-hand" : ""), "leave");
 
-		if(!this.table.players.length && this.status !== "showdown") {
-			this.clearTimers();
-			if(this.lobby) this.lobby.remove(this);
-			return true;
-		}
+		// the last seat's stand leaves the room in place — a table outlives
+		// its players, and only the admin's close and delete take a room down.
+		// An emptying mid-hand rides the hand's own resolve below (no seats
+		// left, the street's live count is at most one, so the hand ends
+		// uncontested with nothing to contest); the escalation reset rides
+		// nextHand, where the room settles back to waiting — or the waiting
+		// branch below, when the stand landed between hands
 
 		if(inHand && !this.table.handOver) {
 			this.table.evaluateStreet();
@@ -740,7 +761,11 @@ class TableRoom {
 			// keep the table advertising "auto-starts in Xs" until it finally
 			// fired and beginHand cleared it. The gate counts live seats, so
 			// the count that matters is the live one — a leaver who was sitting
-			// out can empty it while seats remain
+			// out can empty it while seats remain. An emptied waiting table
+			// also drops its escalation back to the opening level, the room
+			// staying on offer all the while; the mid-hand and showdown
+			// empties reach the reset through nextHand's own check
+			if(!this.table.players.length && this.status === "waiting") this.resetEmpty();
 			let live = this.table.players.filter(p => !p.away).length;
 			if(live < 2) this.cancelStart();
 			if(live >= 2 && this.status === "waiting") this.scheduleStart();
@@ -860,14 +885,13 @@ class Lobby {
 	}
 
 	// a room's exit, one way or another: its timers die, and so do the
-	// sessions bound to it. The leave and grace paths delete the leaver's
-	// session before standUp, but the removal inside standUp (the last
-	// player leaving, the admin's end-session of the last seated player)
-	// leaves the rest behind — the spectators watching — and a session bound
-	// to a vanished room is a dangling binding whose window freezes on the
-	// dead table's last snapshot. The sweep deletes them and pushes the
-	// connected sockets "table-gone", so their windows step back to the lobby
-	// instead. The swept socket leaves the dead table's room with its session,
+	// sessions bound to it. Rooms go away on the admin's word alone now —
+	// the close and the delete; a table outlives its players, the last one's
+	// stand leaving the room in place — but a session bound to a vanished
+	// room is a dangling binding whose window freezes on the dead table's
+	// last snapshot. The sweep deletes them and pushes the connected sockets
+	// "table-gone", so their windows step back to the lobby instead. The
+	// swept socket leaves the dead table's room with its session,
 	// though: a stay-subscribed ghost would collect a re-created table's log
 	// lines under the same name — the moved-socket fix's own residue, for the
 	// room that goes away entirely. (That is also what closeTable's own sweep
@@ -881,14 +905,12 @@ class Lobby {
 	// would stand the seat in the captured room, never a re-created
 	// namesake; the capture is the belt, the sweep the braces.
 	//
-	// The home table is the one room that never goes: its timers die as
-	// everywhere and the registry rebroadcasts, but the room and the
-	// sessions bound to it stay — no sweep, no table-gone. An emptied home
-	// room is still on offer for the next joiner, so nothing dangles. The
-	// spared room syncs on its way out of the empty checks: the seatless
-	// windows bound to it (the watchers) would otherwise freeze on the last
-	// snapshot, the callers returning without one — a removed room's sweep
-	// used to push them table-gone instead.
+	// The home table is the one room that never goes: the admin's close and
+	// delete refuse it, so the guarded branch below is the belt to those
+	// refusals — should a room ever reach here, its timers die as everywhere
+	// and the registry rebroadcasts, but the room and the sessions bound to
+	// it stay: no sweep, no table-gone, and the watchers' seatless windows
+	// sync rather than freeze on the last snapshot.
 	remove (room) {
 		room.clearTimers();
 		if(room.name === HOME_TABLE) {
@@ -1075,14 +1097,13 @@ class Lobby {
 	// admin end-session: a held session's grace ends now. A seated player
 	// stands up — standUp cashes them out and repairs the seats, mid-hand or
 	// not — and the seat's graceless session drops; a seatless session (a
-	// lapsed spectator) is simply dropped. The end can also take the room with
-	// it — the last player leaving outside showdown empties the table — and
-	// Lobby.remove's sweep has already carried the session out to the lobby
-	// (the player's window steps back with it, cash-out stack and all). The
-	// registry re-broadcasts on the way out, the disconnect path's own lesson:
-	// the stand moved the table's count and the session's column entry moved
-	// with it (a kept seatless session flips to the watch, the dropped one
-	// leaves), and the column would otherwise stay stale until the next join.
+	// lapsed spectator) is simply dropped. The end that empties the room
+	// leaves the room standing: a table outlives its players, and only the
+	// admin's close and delete take a room down. The registry re-broadcasts
+	// on the way out, the disconnect path's own lesson: the stand moved the
+	// table's count and the session's column entry moved with it (a kept
+	// seatless session flips to the watch, the dropped one leaves), and the
+	// column would otherwise stay stale until the next join.
 	endSession (playerId) {
 		if(typeof playerId !== "string" || !playerId.trim()) return err("bad-payload", "playerId is required");
 
@@ -1114,18 +1135,15 @@ class Lobby {
 	// just turned into dead money, the street repairing around the gone
 	// seat) — and the session ends with its grace. The socket is detached
 	// with both: out of the table's room and pushed "kicked", which steps
-	// the window back to the lobby. The session goes before the stand, so
-	// the room's exit sweep — the last kick empties a non-home room — never
-	// pushes the kicked window "table-gone" on top of the kick. A seatless
-	// session (a spectator) is simply detached the same way. The rejoin
-	// stays open: the kick clears the seat, not the door. The registry
+	// the window back to the lobby. The session goes before the stand — the
+	// order the room's exit sweep once demanded, kept as the kick's own
+	// shape. A seatless session (a spectator) is simply detached the same
+	// way. The rejoin stays open, and so does the room: the kick clears the
+	// seat, not the door — a table outlives its players. The registry
 	// re-broadcasts on the way out too, the leave path's own rule: the stand
 	// moved the table's count and the session left the connected players'
 	// column, and a window's departure leaves the column at once — the
-	// disconnect path's lesson, which the kick owes as well. (A kick that
-	// empties a non-home room has already pushed through the room's sweep;
-	// the second identical push is the wire's own redundancy rule, as on the
-	// leave path.)
+	// disconnect path's lesson, which the kick owes as well.
 	kick (playerId) {
 		if(typeof playerId !== "string" || !playerId.trim()) return err("bad-payload", "playerId is required");
 

@@ -49,8 +49,11 @@ Design rules: the engine owns all state (clients render snapshots, emit
 intents, never advance the game); one sanitized full-state `state` snapshot
 per table after every transition (hole cards to their owner only); chip
 conservation — Σ chips + Σ wagers + Σ pot is constant through a hand,
-asserted after every action in the sims. Stacks live in the run, not in a
-file: every join, rejoin, and move re-buys at the default (1000). Identity
+asserted after every action in the sims; a room outlives its players — only
+the admin's close and delete take a room down, and an emptied escalating
+table resets to its opening blinds until the first fresh hand. Stacks live
+in the run, not in a file: every join, rejoin, and move re-buys at the
+default (1000). Identity
 (playerId, name, pin) lives in the browser's `localStorage`; three
 gitignored files persist — the ledger (`ledger.json`, admin chip changes),
 the settled hands' history (`history.json`, one replayable record per

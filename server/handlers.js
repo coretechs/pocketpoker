@@ -135,12 +135,10 @@ function wire (io, lobby, sessions, options, version) {
 				wasSpectator = existing && existing.type === "spectator",
 				oldSocket = existing && existing.socketId && existing.socketId !== socket.id ? existing.socketId : null;
 
-			// the session re-binds to the new table up front. The move below can
-			// take the old room with it — the last player leaving empties the
-			// table — and Lobby.remove sweeps the sessions bound to a vanished
-			// room out to the lobby; the mover's session must already point at
-			// the new table, or it would ride the old room out and be pushed
-			// "table-gone" mid-move
+			// the session re-binds to the new table up front, before the move
+			// below frees the old seat: the binding is the table the join lands
+			// on, whatever the old room does with the freed seat — a moved
+			// window's session never points back at a table it has left
 			sessions.bind(playerId, name, socket.id, tableName, spectator ? "spectator" : "player");
 			socket.join(room.roomName());
 
@@ -299,9 +297,9 @@ function wire (io, lobby, sessions, options, version) {
 			let room = lobby.get(s.tableName);
 			if(!room) {
 				// a dangling table name — the room went away under the socket
-				// (the last player leaving or ended out, or any future path):
-				// there is no seat to grace, and the session would sit in the
-				// registry forever, so it goes now
+				// (the admin's close or delete, or any future path): there is
+				// no seat to grace, and the session would sit in the registry
+				// forever, so it goes now
 				sessions.delete(s.id);
 				lobby.broadcastTables();
 				return;

@@ -135,10 +135,11 @@ Design rules:
 - Texas Hold'em, 2–9 players per named table (default "House Table"): the
   seat ring holds nine, and a full table refuses fresh joiners with
   `table-full` (a seated player resuming their seat, and spectators, always
-  get through). The default table is the **home table**: born with the lobby,
-  never removed — the registry is never empty, the last player leaving or
-  standing leaves the room in place for the next joiner, and the admin's
-  close and delete refuse it with `home`. Tables are born only from the
+  get through). **A table outlives its players**: the last one leaving or
+  standing leaves the room in place for the next joiner, and only the admin's
+  close and delete take a room down. The default table is the **home table**:
+  born with the lobby, and the one the admin's close and delete refuse with
+  `home` — the registry is never empty. Tables are born only from the
   admin's create line and the lobby's own birth of the home table: a join
   naming a table the registry does not know (a page reloaded onto a table
   since deleted, its stored name stale) falls back to the home table instead.
@@ -148,9 +149,11 @@ Design rules:
   first pair opens it, climbing on a trigger: every N hands
   (`{ unit: "rounds", every }`) or every N minutes of wall clock since the
   room was born (`{ unit: "minutes", every }`, whole minutes by default).
-  The rise lands with the next hand and is logged; the last level holds.
-  Heads-up: the button posts the small blind and acts first preflop; the
-  other player acts first postflop.
+  The rise lands with the next hand and is logged; the last level holds. An
+  emptied table resets to the opening pair — the hand count zeroes with it,
+  and a minutes table's wall clock re-zeros — and holds there until the
+  first fresh hand deals. Heads-up: the button posts the small blind and
+  acts first preflop; the other player acts first postflop.
 - A table may carry a **join password**, set when the admin opens it. The
   lobby's row shows a padlock, and a fresh join — seat or watch — is asked
   for the password: `password-required` for a missing one, `bad-password`
@@ -240,7 +243,7 @@ at (rounds tables), `next: null` once the schedule's last level holds.
 | `disconnected` | `start` refusal: a seat is held by the disconnect grace; the hand waits for the reconnect (the message names the seat) |
 | `not-your-turn` / `no-hand` / `rejected` | `action` refusals (engine rejected the wager) |
 | `replaced` | *(error event)* the same playerId connected from another socket; the stepped-aside window returns to the lobby |
-| `table-gone` | *(error event)* the room the session was bound to went away (the admin ended the last seated player's session, the table closed); the window steps back to the lobby and the socket leaves the dead table's room with its session |
+| `table-gone` | *(error event)* the room the session was bound to went away (the admin's close or delete — a room outlives its players); the window steps back to the lobby and the socket leaves the dead table's room with its session |
 | `kicked` | *(error event)* `adminKick` took the player off the table: the seat stands, the session ends, and the socket leaves the table's room; the window steps back to the lobby, and the rejoin stays open |
 | `password-required` | `join` at a locked table: no password given |
 | `bad-password` | wrong password — `join` at a locked table, or the admin protocol |

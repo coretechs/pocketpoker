@@ -265,8 +265,8 @@ test("state: a vanished table steps the window back to the lobby", async () => {
 	h.local.setItem("tableName", "House Table");
 	h.applyState(snap({ players: [ seat("you", "You"), seat("ada", "Ada") ] }));
 
-	// the table-gone push — the admin ended the last seated player's
-	// session, the table closed: the frozen view clears and the window steps back the
+	// the table-gone push — the admin's close or delete took the room
+	// down: the frozen view clears and the window steps back the
 	// way clearTable does, the name kept and the dead table's name not
 	h.applyError({ code: "table-gone", message: "the table closed" });
 	assert.equal(h.S.snapshot, null, "the dead table's view clears");

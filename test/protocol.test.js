@@ -398,6 +398,31 @@ test("blinds: the schedule escalates hand by hand over the wire", async t => {
 	assert.equal(s.players.find(p => p.id === "p0").wager, 40);
 	assert.ok(p0.events.some(e => e.text === "The blinds rise to 20/40"), "the rise is logged");
 	assert.ok(p0.events.some(e => /Hand #2 — blinds 20\/40/.test(e.text)), "hand two announces the risen blinds");
+
+	// the table empties mid-hand: both players leave, the hand resolves
+	// around the gone seats, and the emptied escalating room stays on offer
+	// at its opening blinds — the hand count zeroes with them
+	ack = await p0.emit("leave", {});
+	assert.equal(ack.ok, true);
+	ack = await p1.emit("leave", {});
+	assert.equal(ack.ok, true);
+	await p0.tablesUntil(l => {
+		let esc = l.find(x => x.name === "Esc");
+		return esc && esc.players === 0 && esc.sb === 10 && esc.bb === 25 && esc.escalation.level === 0;
+	}, "the emptied table resets to the opening blinds");
+
+	// fresh joiners deal at the opening level again — hand one, not hand three
+	ack = await p0.joinTable("Esc");
+	assert.equal(ack.ok, true);
+	await p0.seated();
+	ack = await p1.joinTable("Esc");
+	assert.equal(ack.ok, true);
+	await p1.seated();
+	ack = await p0.emit("start", {});
+	assert.equal(ack.ok, true);
+	s = await p0.until(x => x.status === "inhand" && x.round === 1, "hand one deals again");
+	assert.equal(s.sb, 10, "the schedule starts over");
+	assert.ok(p0.events.some(e => /Hand #1 — blinds 10\/25/.test(e.text)), "the fresh hand announces the opening blinds");
 });
 
 test("action: authorization and payload validation", async t => {
@@ -766,13 +791,14 @@ test("grace: the lapsed timer stands the seat up in the room it captured", async
 	assert.ok(reborn, "the namesake is born");
 
 	// the lapse stands the seat up in the captured room, never the reborn
-	// namesake: the stand empties the captured room, whose empty-check
-	// removal takes the registry's Temp entry — the namesake's, by name.
-	// (A timer resolving the room by name at fire time would instead stand
-	// the seat up in the namesake — where the seat is not — and leave it.)
+	// namesake: the stand empties the captured room, and a room outlives
+	// its players — the emptying takes nothing down, so the namesake holds
+	// the registry's Temp entry untouched. (A timer resolving the room by
+	// name at fire time would instead stand the seat up in the namesake —
+	// where the seat is not — and leave it.)
 	await sleep(600);
 	assert.equal(srv.sessions.get("p0"), undefined, "the session went with the lapse");
-	assert.equal(srv.lobby.get("Temp Table"), undefined, "the captured room's stand took the entry, not the other way round");
+	assert.equal(srv.lobby.get("Temp Table"), reborn, "the lapse stood the captured room's seat; the namesake holds the entry");
 });
 
 test("stand: the auto-start countdown dies with the second player", async t => {
@@ -1118,13 +1144,17 @@ test("lobby: listTables answers the registry, broadcasts track join and leave", 
 	assert.equal(ack.ok, true);
 	assert.deepEqual(ack.tables.map(x => x.name).sort(), [ "High Table", "House Table" ]);
 
-	// p2 leaves: the emptied table drops out of the registry — the home one
-	// stays, permanent
+	// p2 leaves: the emptied table stays on offer at zero seats — a room
+	// outlives its players — while the home table keeps its two
 	ack = await p2.emit("leave", {});
 	assert.equal(ack.ok, true);
-	list = await p0.tablesUntil(l => l.length === 1, "the empty table is gone");
-	assert.equal(list[0].name, "House Table");
-	assert.equal(list[0].players, 2, "the other table kept its players");
+	list = await p0.tablesUntil(l => {
+		let high = l.find(x => x.name === "High Table");
+		return high && high.players === 0;
+	}, "the emptied table stays");
+	assert.equal(list.length, 2);
+	assert.equal(list.find(x => x.name === "High Table").players, 0);
+	assert.equal(list.find(x => x.name === "House Table").players, 2, "the other table kept its players");
 });
 
 test("lobby: a running hand is reflected in the registry", async t => {
@@ -1197,7 +1227,7 @@ test("bust: a zeroed seat cannot start a hand with one player", async t => {
 	await p1.seated();
 
 	// the reported scenario: both players leave, then rejoin — the emptied
-	// room stays put (the home table is never gone), fresh buy-ins and all
+	// room stays put (a room outlives its players), fresh buy-ins and all
 	await p0.emit("leave", {});
 	await p1.emit("leave", {});
 	ack = await p0.join();
@@ -1658,9 +1688,9 @@ test("admin: kick takes a player off the table and steps the window back to the 
 
 	// the hand resolves and the room waits again — the pot rides the lone
 	// seat's stack, on the felt and nowhere else — and then the last seat's
-	// kick empties it: the home table is never gone, it survives the stand,
-	// seatless, on offer. The kicks and the pot ride no ledger: only the
-	// admin's own chip changes do
+	// kick empties it: the room survives the stand, seatless, on offer — a
+	// room outlives its players. The kicks and the pot ride no ledger: only
+	// the admin's own chip changes do
 	await p0.until(s => s.status === "waiting" && s.players.find(p => p.id === "p0").chips === 1025, "the hand resolves");
 	ack = await admin.emit("adminLedger", {});
 	assert.deepEqual(ack.ledger, [], "the game's own chip movements note nothing");
@@ -1824,7 +1854,7 @@ test("end-session: the last seated player's end leaves the home room intact", as
 	assert.ok(heard(), "the watcher hears the re-seat in the room that never went");
 });
 
-test("end-session: a non-home room emptied by its last end sweeps its sessions to the lobby", async t => {
+test("end-session: a non-home room emptied by its last end stays, sessions and all", async t => {
 	let srv = await boot({ startMs: 60000 }, undefined, "s3cret");
 	let p0 = await makePlayer(srv, "p0", "Player0"),
 		spec = await makePlayer(srv, "sp", "Watcher"),
@@ -1843,41 +1873,38 @@ test("end-session: a non-home room emptied by its last end sweeps its sessions t
 	await admin.emit("adminLogin", { password: "s3cret" });
 
 	// the admin ends the last seated player's session: the standUp empties
-	// the non-home room, and the sweep carries the room's sessions out with
-	// it — no dangling session bound to a vanished table, no frozen window
+	// the non-home room, and the room stays — a room outlives its players,
+	// and only the admin's close and delete take a room down. The sessions
+	// stay bound: the ender's window takes the spectator's view, the watcher
+	// keeps watching, and no table-gone is owed
 	ack = await admin.emit("adminEndSession", { playerId: "p0" });
 	assert.equal(ack.ok, true);
-	assert.equal(srv.sessions.get("p0"), undefined, "the ended player's session went with the room");
-	assert.equal(srv.sessions.get("sp"), undefined, "the spectator's session went with the room");
+	assert.ok(srv.sessions.get("p0"), "the ender keeps their session");
+	assert.ok(srv.sessions.get("sp"), "the spectator's session stays");
 	ack = await admin.emit("adminTables", {});
-	assert.deepEqual(ack.tables.map(x => x.name), [ "House Table" ], "only the home table is left");
+	let high = ack.tables.find(x => x.name === "High Table");
+	assert.ok(high, "the emptied table stays on offer");
+	assert.equal(high.players, 0);
 
-	// both windows are pushed "table-gone" — the signal that steps them
-	// back to the lobby instead of freezing on the dead table's last state
-	let waited = Date.now() + 3000;
-	let pushed = () => p0.errors.some(e => e.code === "table-gone") && spec.errors.some(e => e.code === "table-gone");
-	while(!pushed() && Date.now() < waited) await sleep(20);
-	assert.ok(pushed(), "both sockets are pushed table-gone");
+	await sleep(60);
+	assert.ok(!p0.errors.some(e => e.code === "table-gone"), "no window is pushed table-gone");
+	assert.ok(!spec.errors.some(e => e.code === "table-gone"));
 
-	// the cash-out stack rides the store: the table's name grown again — the
-	// lobby's create line, as ever — and rejoining it re-seats on it
-	srv.lobby.createTable("High Table");
-	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "High Table", pin: PIN });
+	// the ender's seat is gone but the socket stays bound to the room, and
+	// the rejoin — the client's own resume, carrying the table it holds —
+	// re-seats in the same room: no rebuild, no step back to the lobby, the
+	// watcher hearing the re-seat in the room that never went
+	await p0.until(x => x.you === null, "the ender's seatless view");
+	ack = await p0.joinTable("High Table");
 	assert.equal(ack.ok, true);
-	let s = await p0.until(x => x.table === "High Table" && x.you && x.you.seat >= 0, "the re-seat");
-	assert.ok(p0.events.some(e => /Player0 joins and takes a seat/.test(e.text)), "the rejoin re-seats from the lobby");
+	let s = await p0.until(x => x.you && x.you.seat >= 0, "the re-seat");
+	assert.ok(p0.events.some(e => /Player0 joins and takes a seat/.test(e.text)), "the rejoin re-seats");
 	assert.equal(s.players.find(p => p.id === "p0").chips, 1000, "the rejoin re-buys at the default");
 
-	// the swept sockets left the dead table's room with their sessions: the
-	// re-created table's join line stays out of the ghost's log — a room of
-	// the same name grown later must not push to a window that already
-	// stepped back to the lobby. (A beat for the room's log lines to land
-	// on the ghost's socket if it were still subscribed.)
-	await sleep(150);
-	let sock = srv.io.sockets.sockets.get(spec.socket.id);
-	assert.ok(sock && !sock.rooms.has("table:High Table"), "the socket is out of the dead room");
-	assert.ok(spec.events.every(e => !/Player0 joins and takes a seat/.test(e.text)),
-		"the re-created table's log stays out of the ghost's");
+	let heard = () => spec.events.some(e => /Player0 joins and takes a seat/.test(e.text)),
+		waited = Date.now() + 1000;
+	while(!heard() && Date.now() < waited) await sleep(20);
+	assert.ok(heard(), "the watcher hears the re-seat in the room that never went");
 });
 
 test("disconnect: a session bound to a vanished room leaves no ghost in the registry", async t => {
