@@ -239,10 +239,26 @@ p {
 
 /* --- lobby --- */
 
+/* the lobby's own column: the bank's figure on top, the two panels beneath.
+   The panels' row keeps the .row's shape (and the phone's wrap); the bank
+   line centers over them */
 #lobby {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.1rem;
+}
+
+/* the bank's figure: the player's off-table balance, riding the acks (the
+   join's, the leave's, the browse's). The hint's quiet voice, the number
+   the lobby reads its money by */
+#lobbyBank {
+  text-align: center;
+}
+
+#lobbyRow {
   justify-content: center;
   gap: 0.5rem;
-  margin-top: 0.1rem;
 }
 
 #lobbyList {
@@ -1258,7 +1274,7 @@ p {
   /* the lobby's two columns no longer stand side by side: the connected
      players' panel falls beneath the table list, full width, the pair
      stacking as the phone's own column */
-  #lobby {
+  #lobbyRow {
     flex-wrap: wrap;
   }
 

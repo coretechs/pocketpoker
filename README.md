@@ -20,7 +20,8 @@ stored table resumes, and a wrong or missing pin raises the gate again over
 the known name. Behind the gate, a lobby lists every open table with its players and
 blinds — the default "House Table" is among them from the server's first
 moment, and no removal path takes it down — beside a column of the players
-connected right now, by the table each holds.
+connected right now, by the table each holds, and the player's bank figure
+above them ("Your bank: N chips").
 An escalating table's row cues
 its schedule beside the blinds ("↑2 rounds", "↑5 minutes"). Pick one, or
 watch one from the sidelines with Spec. A
@@ -35,11 +36,15 @@ dealer (button holder) starts each hand, or the
 table auto-starts after a grace period. Blinds default to 10/25 and are
 configurable per table, including an escalating schedule — a list of levels
 that climb every N hands or every N minutes; the admin's back office opens
-tables with them. Buy-ins are 1000 chips.
+tables with them. Buy-ins are 1000 chips, drawn from the player's **bank** —
+the persisted per-player balance described below.
 
 The identity (`playerId`, name, PIN, table) lives in the browser's `localStorage`,
-so the player is one player across tabs and restarts — the stacks re-buy at
-every join, and the pin rides the join as the name's proof. The Log out
+so the player is one player across tabs and restarts — the pin rides the
+join as the name's proof, and the bank's balance rides with them: a seat
+costs a buy-in of `min(balance, 1000)` from the bank, a cash-out credits the
+stack back, and a first-time player is granted a fresh 1000 the first the
+bank is read for them. The Log out
 button forgets the login — the name, its PIN, and the table — while the
 playerId, the browser's own session key, stays its own. Two windows of the same browser therefore share one identity —
 the second connection replaces the first, and the stepped-aside window
@@ -86,6 +91,7 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   ├── ledger.js          the admin's chip ledger (JSON, one entry per admin chip change)
 │   ├── history.js         the settled hand history (JSON, one entry per settled hand)
 │   ├── pins.js            the name registry (JSON, one entry per claimed name — sha256 of its PIN)
+│   ├── bank.js            the players' bank (JSON, one entry per player — the persisted balance)
 │   ├── replay.js          re-run one recorded hand on a fresh table (pure, no I/O)
 │   ├── handlers.js        protocol v1: validated handlers, one per message
 │   └── admin.js           admin back office: throttled password gate, roster, overrides
@@ -105,8 +111,9 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   ├── ledger.test.js     the ledger store's edge cases
 │   ├── history.test.js    the history store's edge cases
 │   ├── pins.test.js       the pin registry store's edge cases
+│   ├── bank.test.js       the bank store's edge cases
 │   ├── replay.test.js     the recorded hand re-run, over real TableRooms
-│   ├── persistence.test.js the ledger, the history, and the pin registry surviving server restarts, over sockets
+│   ├── persistence.test.js the ledger, the history, the pin registry, and the bank surviving server restarts, over sockets
 │   ├── simulation.test.js 300-round property sims (chip conservation, valid pots)
 │   ├── protocol.test.js   socket-level integration against a booted server
 │   ├── client.test.js     client modules under jsdom
@@ -129,6 +136,16 @@ Design rules:
 - **The engine is pure JS.** `engine/` has no I/O; `poker.js` owns chips and
   the chip-conservation invariant (Σ chips + Σ wagers + Σ pot stays constant
   through every hand — asserted after every action in the simulations).
+- **The bank is the players' off-table money.** Chips are a per-player global
+  balance (`bank.json`, keyed by `playerId`), following the player across
+  tables, sessions, and restarts while the stacks live in the run: a seat
+  costs a buy-in of `min(balance, 1000)` debited from the bank (a first-time
+  player is granted a fresh 1000 the first the bank is read for them), every
+  seat removal credits the stack back, the admin's delete cashes its seated
+  players out before the sweep, and a server close cashes every seated stack
+  out on the way down — the system's whole money is then conserved: grants in
+  = Σ bank balances + Σ seated stacks. The bank is optional as the ledger's:
+  a lobby without one buys in at the default, as ever.
 
 ## Game rules
 
@@ -202,9 +219,9 @@ the socket.io ack.
 | message   | payload                          | notes |
 |-----------|----------------------------------|-------|
 | `joinLobby` | `{}`                           | asks for the table registry; aliased by `listTables` |
-| `listTables` | `{}`                          | same registry request: `{ ok, tables, players }` — the connected players ride the ack beside the registry |
-| `join`    | `{ playerId, name, pin?, tableName?, spectator?, password? }` | seats (or resumes) the player; the name's `pin` — four digits — is the name's proof: a new name claims with it, a held one is checked against it (`pin-required` for a missing one, `bad-pin` for a wrong one), and the claim lands only with the join's success — a refused join claims nothing; `spectator: true` joins as a watcher with no seat; default table "House Table"; an unknown table name falls back to the home table — a join never opens one; a locked table asks a fresh joiner for its `password` — a session already bound to the table resumes without it |
-| `leave`   | `{}`                             | stands the player and records their cash-out stack; mid-hand wagers become dead money |
+| `listTables` | `{ playerId? }`              | same registry request: `{ ok, tables, players, bank }` — the connected players ride the ack beside the registry, and `bank` the asker's balance in chips when the payload names a `playerId` (the read's lazy grant mints a first-time player's entry; a bankless server answers `null`) |
+| `join`    | `{ playerId, name, pin?, tableName?, spectator?, password? }` | seats (or resumes) the player; the name's `pin` — four digits — is the name's proof: a new name claims with it, a held one is checked against it (`pin-required` for a missing one, `bad-pin` for a wrong one), and the claim lands only with the join's success — a refused join claims nothing; `spectator: true` joins as a watcher with no seat; default table "House Table"; an unknown table name falls back to the home table — a join never opens one; a locked table asks a fresh joiner for its `password` — a session already bound to the table resumes without it. The ack carries `bank`: the balance after the join's movements (the fresh seat's buy-in debited, a spectator's grant granted) |
+| `leave`   | `{}`                             | stands the player and records their cash-out stack — the stack rides the bank's balance; mid-hand wagers become dead money. The ack carries `bank`: the balance after the cash-out |
 | `start`   | `{}`                             | dealer-only; starts the hand now |
 | `action`  | `{ type, to? }`                  | `type`: fold/check/call/raise/allin; `to`: raise target (total wager) |
 | `show`    | `{}`                             | the uncontested win's reveal: the winner puts their hand up for the table, once; the winner of an uncontested hand only |
@@ -263,7 +280,7 @@ protocol over the same socket bus, gated by the admin password
 | `adminLogin`    | `{ password }`         | marks the socket as admin; the ack carries the roster. Wrong passwords count per address: `maxFails` (default 5) lock the address out for `lockMs` (default 30s, doubling with every failed round); the `locked` ack spells out the seconds left |
 | `adminLogout`   | `{}`                   | signs the socket out; the page returns to the gate |
 | `adminRoster`   | `{}`                   | `{ ok, players }` — every seated player across the tables; a busted player keeps the seat, flagged `away`: `{ id, name, table, status, chips, wager, total, away, connected }` |
-| `adminSetChips` | `{ playerId, chips }`  | overrides a player's stack (whole chips ≥ 0): seated, mid-hand or between — a top-up on a sitting-out seat lands on the seated stack; the player's own toggle is the way back in. The change rides the file's ledger (below) |
+| `adminSetChips` | `{ playerId, chips }`  | overrides a player's stack (whole chips ≥ 0): seated, mid-hand or between — a top-up on a sitting-out seat lands on the seated stack; the player's own toggle is the way back in. The bank is untouched — off-table money is the bank's alone — and the overridden number reaches the bank at the next cash-out. The change rides the file's ledger (below) |
 | `adminSitOut`   | `{ playerId }`         | sits a seated player out on the admin's word — the seat, the chips, and the session stay, and the rounds skip them; mid-hand the sit-out folds the live hand at once, the toggle's own path. A seatless session is not found: the button rides a seated row alone |
 | `adminEndSession`| `{ playerId }`        | ends a session's grace now: a seated player stands up (mid-hand wagers become dead money; a disconnected seat's grace lapses at once), a seatless session (a lapsed spectator) is simply dropped; a connected player's end keeps the session with its socket — the window takes the spectator's view, the lobby's column reading the seatless session as `watching` |
 | `adminKick` | `{ playerId }`        | kicks a player off the table now, seated or watching: the seat stands (mid-hand wagers become dead money), the session ends with its grace, and the socket leaves the table's room and is pushed `kicked` — the window steps back to the lobby. The rejoin stays open; the buttons ride a roster row's Kick and a live session's row's Kick alike |
@@ -277,14 +294,16 @@ protocol over the same socket bus, gated by the admin password
 | `adminLedger`  | `{}`                   | `{ ok, ledger }` — the ledger file's history of admin chip changes, newest first: `{ at, playerId, table, name, from, to }`, `from` null when the change had no start worth carrying and `table` the table the player held their seat at. The page renders it as its own section |
 | `adminHistory` | `{ table?, limit? }`   | `{ ok, hands }` — the settled hands, newest first (limit defaults to 50; `table` filters, an unknown one answers `not-found`), trimmed for the wire: `{ at, table, round, seed, players (names), board, winners, rank, pots (amounts) }`. The deck, the stream state, and the event stream are the replay's fuel and never ride it |
 | `adminReplayHand`| `{ table, round }`   | the verify-replay: the recorded hand re-run on a fresh table off its record's fuel, answering `{ ok, match, board, winners, pots }` — `match` whether board, hands, winners, and pots reproduce the way the record settled. `table` and `round` both required (`bad-payload`); a missing table or a hand that never settled answers `not-found` |
-| `adminResetAll`| `{}`                   | `{ ok, chips, players }` — resets every seated player's stack to the default buy-in (1000), logged and synced, the walk riding the ledger one entry per reset stack. The tables, the sessions, and any hand in flight live on |
+| `adminResetAll`| `{}`                   | `{ ok, chips, players, bank }` — returns every player's wealth to the default buy-in: each seated stack to 1000, logged and synced, the walk riding the ledger one entry per reset stack, and the bank normalizing beside them — a seated player's entry zeroes (the stack rides back beside it), an unseated one returns to the grant — `bank` the number of entries moved. The tables, the sessions, and any hand in flight live on |
 
 The override is the new settled truth: it rides the ledger (the time, the
 chips before and after, the name the entry carries, the table the seat was
 held at), logs to the table ("The
 admin sets X to N chips"), and syncs every snapshot, so the felt shows it
-immediately. The stacks themselves live in the run and nowhere else — every
-join, rejoin, and move is a fresh buy-in. The ledger file is a
+immediately. The stacks themselves live in the run; the players' off-table
+money lives in the bank — a seat's buy-in debits the balance, a cash-out
+credits it back, and the balance follows the player across tables, sessions,
+and restarts. The ledger file is a
 `{ ledger: […] }` JSON document: every admin chip change, newest kept to the
 500; the older shapes (the `{ stacks, ledger }` documents, the flat
 `{ id: chips }` v1 maps) still read, carrying no ledger until the next note
@@ -297,7 +316,11 @@ result — the fuel `adminReplayHand` re-runs a hand from. The names ride a
 third file: `pins.json`, a `{ pins: {…} }` document, one entry per claimed
 name — `{ at, pin }`, the claim's time and the sha256 hex of the name's
 four-digit PIN, the digits never reaching the file. Claim-once and uncapped,
-the registry is a set of owners, not an archive. A short stack
+the registry is a set of owners, not an archive. The players' balances ride a
+fourth: `bank.json`, a `{ bank: {…} }` document, one entry per player —
+`{ at, name, balance }`, keyed by `playerId` (the rename-proof key), the name
+kept current on every movement. Uncapped, no journal — the file carries
+balances, not history — and landing whole by rename like its siblings. A short stack
 sits out at the next hand start, as always — the seat stays, flagged `away`,
 until the stack covers the big blind again and the player toggles back in. The
 server pushes the roster, the table registry, and the ledger
@@ -307,9 +330,12 @@ but they do hold sessions — the sessions view lists them with their grace
 countdowns, its Kick (shown on a live session's row, the roster's own kick)
 steps one out now, and closing their table drops them.
 
-`adminResetAll` is the wholesale counterpart: every seated stack returns to
-the default buy-in (the engine's `DEFAULT_CHIPS`, the newcomers' number) —
-the walk riding the ledger as one entry per reset stack — while the tables,
+`adminResetAll` is the wholesale counterpart: every player's wealth returns to
+the default buy-in — each seated stack to the default (the engine's
+`DEFAULT_CHIPS`, the newcomers' number), the walk riding the ledger as one
+entry per reset stack, and the bank normalizing beside them (a seated
+player's entry zeroes, an unseated one returns to the grant, so the system's
+whole money is players × the default again) — while the tables,
 the sessions, and any hand in flight carry on.
 
 ## Room options

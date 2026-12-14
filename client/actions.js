@@ -3,7 +3,7 @@
 // The client never advances the game directly: every intent goes through an
 // emit, and ack failures surface as log errors.
 
-import { STATE, applyState, applyEvent, applyError, applyConnection, applyHello, applyTables, applyPlayers, clearSeat, clearIdentity, notify } from "./state.js";
+import { STATE, applyState, applyEvent, applyError, applyConnection, applyHello, applyTables, applyPlayers, applyBank, clearSeat, clearIdentity, notify } from "./state.js";
 
 const socket = io(window.location.origin, { autoConnect: true });
 
@@ -75,10 +75,13 @@ socket.on("connect", () => {
 	// ack, not a broadcast, so a page loaded onto a running server must see
 	// its tables without waiting for the next join, leave, or status change
 	// to push one
-	emit("listTables", {}).then(ack => {
+	emit("listTables", { playerId: STATE.playerId }).then(ack => {
 		if(ack && ack.ok) {
 			applyTables(ack.tables);
 			applyPlayers(ack.players);
+			// the bank's figure rides the browse's own ack — the lobby's line
+			// reads its money from here, and from the join's and the leave's
+			applyBank(ack.bank);
 		}
 	});
 	// a stored identity mid-table resumes its seat automatically — the name
@@ -180,6 +183,9 @@ export function join () {
 			// the spectator flag rides along so a reload resumes the watch
 			if(STATE.spectator) localStorage.setItem("spectator", "1");
 			else localStorage.removeItem("spectator");
+			// the bank's figure after the join's movements: the buy-in's
+			// debit (or the grant's) already landed server-side
+			applyBank(ack.bank);
 		}
 		// a refused password forgets the remembered one — the table's word
 		// has changed, and the next lobby click asks for it anew
@@ -199,7 +205,10 @@ export function join () {
 
 export function leave () {
 	return intent("leave", {}).then(ack => {
-		if(!ack || ack.ok !== false) clearSeat();
+		if(!ack || ack.ok !== false) {
+			applyBank(ack && ack.bank);
+			clearSeat();
+		}
 		return ack;
 	});
 }

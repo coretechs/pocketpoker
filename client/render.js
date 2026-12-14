@@ -22,6 +22,7 @@ const DOM = {
 	away: document.getElementById("away"),
 	logout: document.getElementById("logout"),
 	lobby: document.getElementById("lobby"),
+	lobbyBank: document.getElementById("lobbyBank"),
 	lobbyList: document.getElementById("lobbyList"),
 	lobbyPlayers: document.getElementById("lobbyPlayers"),
 	main: document.getElementById("main"),
@@ -230,12 +231,24 @@ function renderConn () {
 	DOM.connLabel.textContent = STATE.socketConnected ? "Connected" : "Disconnected";
 }
 
-// the multi-table lobby: the tables on offer on the left, the connected
-// players' column on the right
+// the multi-table lobby: the bank's figure on top, the tables on offer on
+// the left, the connected players' column on the right
 function renderLobby () {
 	if(DOM.lobby.hidden) return;
+	renderLobbyBank();
 	renderLobbyTables();
 	renderLobbyPlayers();
+}
+
+// the bank's figure above the lobby's columns: the player's off-table
+// balance, fed by the acks (the connect's browse, the join's, the leave's).
+// The line stands while the figure is known and steps down while it is not
+// — a bankless server carries no figure, and the lobby simply reads without
+function renderLobbyBank () {
+	let bank = STATE.bank,
+		text = typeof bank === "number" ? "Your bank: " + bank + " chips" : "";
+	DOM.lobbyBank.hidden = !text;
+	if(DOM.lobbyBank.textContent !== text) DOM.lobbyBank.textContent = text;
 }
 
 // name, seats, and blinds of every table on offer

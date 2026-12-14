@@ -6,8 +6,12 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { Lobby, DEFAULTS, HOME_TABLE } = require("../server/lobby.js");
 const { Sessions } = require("../server/connection.js");
+const { BankStore, GRANT } = require("../server/bank.js");
 
 function fakeIo () {
 	return { to: () => ({ emit: () => {} }), emit: () => {} };
@@ -922,7 +926,7 @@ test("lobby: resetAll walks every live stack to the default, one ledger entry ea
 	high.table.getPlayer("c").chips = 300;
 
 	let result = lobby.resetAll();
-	assert.deepEqual(result, { ok: true, chips: 1000, players: 3 }, "the count covers the seated, the sitter included");
+	assert.deepEqual(result, { ok: true, chips: 1000, players: 3, bank: 0 }, "the count covers the seated, the sitter included");
 	assert.deepEqual(noted, [ [ "a", 900, 1000, "Ann", "House Table" ], [ "b", 1500, 1000, "Bob", "House Table" ], [ "c", 300, 1000, "Cy", "High" ] ],
 		"each reset stack rides the ledger, before, after, name, and its own table");
 	assert.equal(house.table.getPlayer("a").chips, 1000);
@@ -935,7 +939,7 @@ test("lobby: resetAll walks every live stack to the default, one ledger entry ea
 	// an empty room logs nothing of its own, and the count stays the players
 	lobby.getOrCreate("Empty");
 	let empty = lobby.get("Empty");
-	assert.deepEqual(lobby.resetAll(), { ok: true, chips: 1000, players: 3 });
+	assert.deepEqual(lobby.resetAll(), { ok: true, chips: 1000, players: 3, bank: 0 });
 	assert.equal(empty.log.length, 0, "the empty room logs nothing");
 	assert.equal(noted.length, 3, "stacks already at the default are no change");
 	assert.equal(saves, 1, "and nothing new is dirty");
@@ -945,7 +949,7 @@ test("lobby: resetAll walks every live stack to the default, one ledger entry ea
 	let room = bare.getOrCreate("Bare");
 	room.joinPlayer("x", "Xed");
 	room.table.getPlayer("x").chips = 70;
-	assert.deepEqual(bare.resetAll(), { ok: true, chips: 1000, players: 1 });
+	assert.deepEqual(bare.resetAll(), { ok: true, chips: 1000, players: 1, bank: 0 });
 	assert.equal(room.table.getPlayer("x").chips, 1000);
 });
 
@@ -1060,4 +1064,149 @@ test("lobby: a sitting-out player's snapshot keeps the seat, flagged away", () =
 	assert.equal(sitterSnap.spectator, false);
 	assert.equal(sitterSnap.you.seat, 0, "the same seat");
 	assert.equal(sitterSnap.stood, undefined);
+});
+
+// ---- the bank: the players' off-table money beside the run-only stacks ----
+
+function bankedLobby (t) {
+	let dir = fs.mkdtempSync(path.join(os.tmpdir(), "pokerpoker-lobby-bank-"));
+	t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+	return new Lobby({
+		io: fakeIo(),
+		sessions: new Sessions(),
+		bank: new BankStore(path.join(dir, "bank.json")),
+		options: Object.assign({}, DEFAULTS)
+	});
+}
+
+test("lobby: the bank funds the buy-in — grant, partial seat, and the resume's stillness", t => {
+	let lobby = bankedLobby(t),
+		bank = lobby.deps.bank,
+		room = lobby.get(HOME_TABLE);
+
+	// the fresh seat's buy-in: the lazy grant opens at the default, and the
+	// seat takes min(balance, default) — the full buy-in on a first seat
+	let a = room.joinPlayer("a", "Ann");
+	assert.equal(a.chips, GRANT, "the fresh grant seats the full buy-in");
+	assert.equal(bank.balanceOf("a"), 0, "the bank emptied into the seat");
+
+	// the resume's stillness: a re-join onto the same seat within the run
+	// moves nothing — the grace and the reconnect ride the seat, not the bank
+	let again = room.joinPlayer("a", "Ann");
+	assert.equal(again, a, "the resume hands back the same seat");
+	assert.equal(bank.balanceOf("a"), 0, "and the bank did not move");
+
+	// the partial seat: a balance below the default seats short, and the
+	// short-stack rule owns a seat below the blind from here
+	room.joinPlayer("b", "Bob");            // the full buy-in first…
+	room.table.getPlayer("b").chips = 250; // …a stack ground down, as a bust would leave it
+	room.standUp("b");
+	assert.equal(bank.balanceOf("b"), 250, "the leaver's 250-stack cashed out onto the emptied entry");
+	let b = room.joinPlayer("b", "Bob");
+	assert.equal(b.chips, 250, "the short balance seats the partial 250");
+	assert.equal(bank.balanceOf("b"), 0, "and the bank empties behind the seat");
+
+	// the fatter balance still seats the buy-in, not the fortune
+	bank.credit("b", 5000, "Bob");
+	room.standUp("b");                     // the 250 rides back: 5250 in the bank
+	let b2 = room.joinPlayer("b", "Bob");
+	assert.equal(b2.chips, GRANT, "the seat takes the buy-in, not the fortune");
+	assert.equal(bank.balanceOf("b"), 4250, "the remainder stays in the bank");
+});
+
+test("lobby: the leave's cash-out rides the bank — between hands and mid-hand alike", t => {
+	let lobby = bankedLobby(t),
+		bank = lobby.deps.bank,
+		room = lobby.get(HOME_TABLE);
+
+	// the between-hands leave: the whole stack rides back
+	room.joinPlayer("a", "Ann");
+	room.joinPlayer("b", "Bob");
+	room.standUp("a");
+	assert.equal(bank.balanceOf("a"), GRANT, "the untouched buy-in cashed out whole");
+	room.standUp("b");
+	assert.equal(bank.balanceOf("b"), GRANT, "and the second seat too");
+
+	// the mid-hand leave: the street wagers turn into dead money, and what
+	// leaves is the chips — the same number the replay records carry
+	room.joinPlayer("p", "P");
+	room.joinPlayer("q", "Q");
+	lobby.deps.sessions.bind("p", "P", "sock-p", room.name);
+	lobby.deps.sessions.bind("q", "Q", "sock-q", room.name);
+	room.beginHand();                 // heads-up: p (the button) posts the SB, q the BB
+	room.applyAction("p", "raise", 50);
+	room.applyAction("q", "call");    // both at 50 committed; the street moves on
+	room.standUp("p");                // p leaves: the wagers are dead money, the hand ends
+	assert.equal(room.table.getPlayer("q").chips, 1050, "q takes the pot — the dead money included");
+	assert.equal(bank.balanceOf("p"), 950, "p's stand cashed the stack beside the posted blinds");
+});
+
+test("lobby: the delete cashes its seated players out", t => {
+	let lobby = bankedLobby(t),
+		bank = lobby.deps.bank;
+
+	lobby.createTable("Gone", {});
+	let room = lobby.get("Gone");
+	room.joinPlayer("a", "Ann");     // the fresh grant seats the buy-in
+	room.joinPlayer("b", "Bob");
+	bank.credit("b", 500, "Bob");    // off-table money beside the seat
+	room.table.getPlayer("a").chips = 300;
+
+	assert.equal(lobby.deleteTable("Gone").ok, true);
+	assert.equal(bank.balanceOf("a"), 300, "the deleted room's seated stack cashed out");
+	assert.equal(bank.balanceOf("b"), GRANT + 500, "and the seat's stack beside the entry's money");
+
+	// the close's walk is the no-op it reads as: an empty room credits nothing
+	lobby.createTable("Empty", {});
+	lobby.deleteTable("Empty");
+	assert.equal(bank.balanceOf("nobody"), GRANT, "the empty room's walk granted nothing — no players, no entries");
+});
+
+test("lobby: the halt cashes the seated out — wealth rides across the restart", t => {
+	let lobby = bankedLobby(t),
+		bank = lobby.deps.bank;
+
+	lobby.createTable("High", {});
+	lobby.get("High").joinPlayer("a", "Ann");
+	let house = lobby.get(HOME_TABLE);
+	house.joinPlayer("b", "Bob");
+	house.joinPlayer("c", "Cy");
+	house.table.getPlayer("b").chips = 425;   // a ground-down stack, as a hand would leave it
+	bank.credit("out", 700, "Dee");           // off-table money the halt leaves alone
+
+	lobby.halt();
+	assert.equal(bank.balanceOf("a"), GRANT, "the home seat's untouched buy-in cashed out");
+	assert.equal(bank.balanceOf("b"), 425, "the ground-down stack cashed out as it stood");
+	assert.equal(bank.balanceOf("out"), GRANT + 700, "the off-table money sits where it was — the halt credits seats only");
+	assert.equal(bank.bank.size, 4, "the halt walked the seats and made no entries of its own");
+	assert.equal(fs.existsSync(bank.filePath), true, "and the walk's flush lands the file");
+});
+
+test("lobby: resetAll normalizes the bank beside the stacks", t => {
+	let lobby = bankedLobby(t),
+		bank = lobby.deps.bank;
+
+	lobby.createTable("High", {});
+	let high = lobby.get("High");
+	high.joinPlayer("a", "Ann");     // seated: the stack rides back to the default…
+	bank.credit("a", 3000, "Ann");   // …with off-table money beside it
+	bank.credit("gone", 700, "Cy");  // unseated: the entry returns to the grant whole
+
+	let ack = lobby.resetAll();
+	assert.equal(ack.ok, true);
+	assert.equal(ack.bank, 2, "the two entries moved — Ann's zeroed, Cy's returned");
+	assert.equal(high.table.getPlayer("a").chips, GRANT, "the seated stack rides back to the default");
+	assert.equal(bank.balanceOf("a"), 0, "the seated player's bank zeroes: the stack carries the wealth");
+	assert.equal(bank.balanceOf("gone"), GRANT, "the unseated entry returns to the grant");
+});
+
+test("lobby: a bankless lobby behaves exactly as ever", () => {
+	let lobby = fakeLobby(),
+		room = lobby.get(HOME_TABLE);
+	let a = room.joinPlayer("a", "Ann");
+	assert.equal(a.chips, GRANT, "the default buy-in, as the engine's own");
+	room.standUp("a");
+	let b = room.joinPlayer("b", "Bob");
+	assert.equal(b.chips, GRANT, "the rejoin rebuys at the default — no bank, no memory");
+	assert.deepEqual(lobby.resetAll(), { ok: true, chips: GRANT, players: 1, bank: 0 }, "the reset's bank half reads zero");
 });

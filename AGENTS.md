@@ -19,7 +19,7 @@ back office. Node >= 26.15.
 ```sh
 npm install
 npm start           # http://localhost:8442 (PORT env to change)
-npm test            # node --test test/ — expect green (264 tests at time of writing)
+npm test            # node --test test/ — expect green (287 tests at time of writing)
 npm run lint        # eslint — must stay clean
 DEBUG=1 npm start   # engine + socket tracing on stdout
 ```
@@ -32,15 +32,16 @@ engine/             pure, zero I/O, zero deps: deck, evaluator, pots, betting, r
 server/             server.js (bootstrap), lobby.js (rooms, timers, snapshots,
                     hand recording), connection.js (sessions, reconnect
                     grace), handlers.js (protocol v1), ledger.js (admin chip
-                    history — one of the three persisted files), history.js
+                    history — the persisted files' first), history.js
                     (settled hands — the second), pins.js (the name registry
-                    — the third), replay.js (a recorded hand re-run on a
+                    — the third), bank.js (the players' balances — the
+                    fourth), replay.js (a recorded hand re-run on a
                     fresh table), admin.js (password gate, roster, overrides)
 client/             main.js, state.js, render.js (signature-keyed DOM, no
                     logic), actions.js (intents → emit, offline queue), admin.js
 css/ base.css (tokens, linked first), client.css, admin.css
 html/               index.html, admin.html
-test/               engine units, sims, lobby/ledger/history/pins/replay
+test/               engine units, sims, lobby/ledger/history/pins/bank/replay
                     units, protocol + persistence suites over real sockets,
                     jsdom client/admin
 ```
@@ -52,13 +53,18 @@ conservation — Σ chips + Σ wagers + Σ pot is constant through a hand,
 asserted after every action in the sims; a room outlives its players — only
 the admin's close and delete take a room down, and an emptied escalating
 table resets to its opening blinds until the first fresh hand. Stacks live
-in the run, not in a file: every join, rejoin, and move re-buys at the
-default (1000). Identity
-(playerId, name, pin) lives in the browser's `localStorage`; three
+in the run; the players' off-table money lives in the bank (`bank.json`, one
+balance per `playerId`): a seat buys in at `min(balance, 1000)` debited from
+the bank, every seat removal credits the stack back, the admin's delete and
+the server's close cash the seated out before the room (or the server) goes
+away, and a first-time player is granted a fresh 1000 the first the bank is
+read for them — grants in = Σ balances + Σ stacks at rest, the money
+conserved. Identity
+(playerId, name, pin) lives in the browser's `localStorage`; four
 gitignored files persist — the ledger (`ledger.json`, admin chip changes),
 the settled hands' history (`history.json`, one replayable record per
-hand), and the name registry (`pins.json`, one entry per claimed name —
-the sha256 of its PIN).
+hand), the name registry (`pins.json`, one entry per claimed name —
+the sha256 of its PIN), and the bank (`bank.json`, one balance per player).
 
 ## Conventions
 
@@ -126,8 +132,10 @@ These cost debugging time; don't "simplify" them away.
    would evict the wrong seat.
 9. **`close()` halts the lobby**: `srv.close()` runs `Lobby.halt()` (every
    room's start/turn/result timers) and `Sessions.clearGrace()` (every grace
-   timer). Left running, a shut-down room keeps cycling hands behind the
-   closed door. Don't move the halt out of `close()`.
+   timer) — and `halt()` first cashes every seated stack out to the bank,
+   the wealth riding across the restart (mid-hand wagers ride the dying hand
+   as dead money ever did). Left running, a shut-down room keeps cycling
+   hands behind the closed door. Don't move the halt out of `close()`.
 10. **The seat quadrant is a body-level section**, a three-column grid
     between `#player` and `#footer` — one home on every layout. Don't
     reintroduce `matchMedia` reparenting or nest it under `#main`. `renderSeats`
@@ -194,29 +202,13 @@ These cost debugging time; don't "simplify" them away.
   handler and managed from `/admin`. The key needs deciding — playerId
   survives a rename, names are what the engine's eviction paths use, and a
   determined player controls neither. Persistence belongs beside
-  `ledger.json` (a second JSON file, same shape of store). `adminKick` is
+  `ledger.json` (a JSON file, the same shape of store). `adminKick` is
   the shipped immediate counterpart (clears the seat now, the rejoin stays
   open); the ban would be the standing refusal.
-- **Bank (global chips)**: chips become a per-player global balance instead
-  of per-table, run-only stacks. Today every join, rejoin, and move
-  re-buys at the default 1000 and the stack dies with the room; the bank
-  would hold one persisted balance per player — keyed by `playerId` (it
-  survives a rename, the same key the ban list will want) — that follows
-  the player across tables, sessions, and restarts: a seat costs a buy-in
-  from the bank, a cash-out credits it back, and a bust carries the
-  remainder over. Persistence belongs beside `ledger.json` (another JSON
-  file, the same shape of store as the ban list's). **Decided: a
-  first-time player is granted a fresh 1000 from the bank** — no seeded
-  pool the admin tops up; the grant is the bank's first movement, and a
-  player's balance therefore always starts at the buy-in. Open questions
-  to settle first: how the admin's `setChips` override, `adminResetAll`,
-  and the short-stack sit-out rule interact with the balance; whether
-  bank movements ride the ledger as entries; and what the client shows (a
-  bank figure in the lobby beside the buy-in?).
 - **PIN authentication — the rest of it**: shipped — every name is an
   account, claimed once with its four-digit PIN at the gate and checked
-  identity-first on `join` (`pins.json`, the registry beside the ledger and
-  the history); a wrong or missing pin raises the gate over the known name.
-  What remains open: no lost-pin recovery (a lost pin means a new name; an
-  admin pin-reset would be the remedy), and the bank and the ban list
+  identity-first on `join` (`pins.json`, the registry beside the ledger,
+  the history, and the bank); a wrong or missing pin raises the gate over
+  the known name. What remains open: no lost-pin recovery (a lost pin means
+  a new name; an admin pin-reset would be the remedy), and the ban list
   keying off the now-authenticated identity.

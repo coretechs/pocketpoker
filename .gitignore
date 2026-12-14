@@ -13,6 +13,9 @@ history.json
 # the name registry (server/pins.js)
 pins.json
 
+# the players' bank (server/bank.js)
+bank.json
+
 # Logs #
 ########
 *.log

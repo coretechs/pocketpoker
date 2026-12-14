@@ -63,6 +63,7 @@ function reset (S, patch) {
 	S.playerPin = "";
 	S.gateError = "";
 	S.tableName = "House Table";
+	S.bank = null;
 	S.socketConnected = true;
 	Object.assign(S, patch);
 }
@@ -1591,6 +1592,59 @@ test("lobby: the registry arrives on connect, not only on broadcasts", async () 
 	await settle();
 	assert.deepEqual(h.S.tables, []);
 	assert.deepEqual(h.S.players, [], "the players list empties with the registry");
+});
+
+test("lobby: the bank's figure rides the acks — the browse, the join, the leave", async () => {
+	let h = await harness();
+	let actions = await import("../client/actions.js");
+	reset(h.S);
+	h.initDom();
+	let rows = () => [ ...h.$("lobbyList").children ];
+
+	// no figure yet: the line steps down under the lobby — a bankless server
+	// carries no bank, and the lobby simply reads without
+	h.applyTables([ { name: "House Table", players: 1, status: "waiting", sb: 10, bb: 25 } ]);
+	h.render();
+	assert.equal(h.$("lobby").hidden, false);
+	assert.equal(h.$("lobbyBank").hidden, true, "the line steps down without a figure");
+
+	// the browse's ack feeds it: the connect's listTables rides the
+	// playerId, and the figure the read answers rises the line
+	h.applyTables([ { name: "House Table", players: 1, status: "waiting", sb: 10, bb: 25 } ]);
+	fake.reply = { ok: true, tables: [ { name: "House Table", players: 1, status: "waiting", sb: 10, bb: 25 } ], players: [], bank: 1250 };
+	fake.handlers.connect();
+	await settle();
+	fake.reply = null;
+	assert.deepEqual(fake.sent[0], { msg: "listTables", payload: { playerId: "you" } }, "the browse names the browser");
+	h.render();
+	assert.equal(h.S.bank, 1250);
+	assert.equal(h.$("lobbyBank").hidden, false, "the figure rises the line");
+	assert.equal(h.$("lobbyBank").textContent, "Your bank: 1250 chips");
+
+	// the join's ack keeps it current after the seat's movements — the
+	// buy-in's debit already landed server-side
+	h.applyTables([ { name: "House Table", players: 1, status: "waiting", sb: 10, bb: 25 } ]);
+	h.render();
+	fake.reply = { ok: true, bank: 250 };
+	rows()[0].querySelector("button").click();
+	await settle();
+	fake.reply = null;
+	h.render();
+	assert.equal(h.$("lobbyBank").textContent, "Your bank: 250 chips", "the join's figure replaces the browse's");
+
+	// the leave's ack after the cash-out
+	fake.reply = { ok: true, bank: 300 };
+	await actions.leave();
+	fake.reply = null;
+	h.render();
+	assert.equal(h.$("lobbyBank").textContent, "Your bank: 300 chips", "the leave's figure replaces the join's");
+
+	// a figure that is not a number leaves the last one standing rather than
+	// blanking the line
+	h.applyBank(null);
+	h.applyBank("9");
+	h.render();
+	assert.equal(h.$("lobbyBank").textContent, "Your bank: 300 chips", "the junk never blanks the line");
 });
 
 test("resume: the stored name alone waits in the lobby — the table rides the resume", async () => {

@@ -16,6 +16,11 @@ export const STATE = {
 	// to show over the pre-filled name ("" when none)
 	gateError: "",
 	tableName: "",
+	// the bank's figure: the player's off-table balance in chips, riding the
+	// acks (the join's, the leave's, the browse's) — null while no figure is
+	// known (a first render, or a bankless server), and the lobby's line
+	// steps down with it
+	bank: null,
 	// the locked tables' passwords, keyed by table name and kept in memory
 	// only: the lobby's join prompt fills an entry, actions.js's join rides
 	// it, and a wrong one is forgotten by the ack — never localStorage
@@ -156,6 +161,16 @@ export function applyHello (version, now) {
 export function applyTables (tables) {
 	STATE.tables = tables || [];
 	notify();
+}
+
+// the bank's figure from an ack: the player's off-table balance. A figure
+// that is not a number leaves the last one standing rather than blanking
+// the lobby's line — the bankless server's nulls simply never rise above it
+export function applyBank (n) {
+	if(typeof n === "number" && isFinite(n)) {
+		STATE.bank = n;
+		notify();
+	}
 }
 
 // the lobby's connected players from the server: every session holding a

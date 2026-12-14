@@ -462,10 +462,13 @@ class Table {
 }
 
 class Player {
-	constructor (id, name) {
+	// the seat's opening stack: the default buy-in, or the amount the room's
+	// buy-in handed it (the bank seats min(balance, DEFAULT_CHIPS), so a seat
+	// can open short)
+	constructor (id, name, chips = DEFAULT_CHIPS) {
 		this.id = id;
 		this.name = name;
-		this.chips = DEFAULT_CHIPS;
+		this.chips = chips;
 		this.hand = [];
 		this.wager = 0;		// chips committed this street
 		this.total = 0;		// chips committed this hand (all streets)

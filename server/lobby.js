@@ -70,7 +70,7 @@ function resultText (result) {
 class TableRoom {
 	constructor (name, deps) {
 		this.name = name;
-		this.deps = deps;           // { io, sessions, options, ledger?, history? }
+		this.deps = deps;           // { io, sessions, options, ledger?, history?, pins?, bank? }
 		this.lobby = null;          // set by the Lobby
 		// every room is born seeded: the admin's seed at the create line when
 		// one arrived, else a random uint32. The seed rides the admin's table
@@ -148,10 +148,12 @@ class TableRoom {
 		return !!s && !!s.socketId;
 	}
 
-	// seat a player: resume the existing seat by id, or take a new one at the
-	// default buy-in — the stacks live in the run, not in a file, so a rejoin
-	// after a leave or a restart re-buys. returns the player, or null when
-	// another seated player owns the name.
+	// seat a player: resume the existing seat by id — the stacks live in the
+	// run, and a resume within the run moves nothing the bank carries — or
+	// take a new one with the bank's buy-in when a bank is wired (the seat
+	// opens at min(balance, default), debited), else at the default buy-in
+	// as ever. returns the player, or null when another seated player owns
+	// the name.
 	joinPlayer (playerId, name) {
 		let existing = this.table.getPlayer(playerId);
 		if(existing) {
@@ -164,6 +166,14 @@ class TableRoom {
 		}
 		let p = new poker.Player(playerId, name);
 		if(!this.table.join(p)) return null;
+		// the buy-in rides the seat's birth, after the join has proven the
+		// seat: a refused join (a name clash, a full table) leaves the
+		// balance untouched
+		let bank = this.deps.bank;
+		if(bank) {
+			p.chips = bank.buyIn(playerId, name);
+			bank.save();
+		}
 		return p;
 	}
 
@@ -726,10 +736,24 @@ class TableRoom {
 		let seat = this.seatOf(playerId),
 			leaver = seat >= 0 ? this.table.players[seat] : null,
 			name = leaver ? leaver.name : null,
+			// the cash-out: the leaver's stack, captured before stand()
+			// splices the seat away — the same number the replay records
+			// carry for the mid-hand stands' dead money. Mid-hand the street
+			// wagers ride the pot, not the stack, so what leaves is the chips
+			cashed = leaver ? leaver.chips : 0,
 			inHand = this.status === "inhand",
 			stageBefore = this.table.stage;
 
 		if(!this.table.stand(playerId)) return false;
+
+		// the bank's half of the leave: the stack rides back into the
+		// player's balance (every removal path funnels through here — leave,
+		// kick, end-session, the grace's lapse, a table move's freeing)
+		let bank = this.deps.bank;
+		if(bank) {
+			bank.credit(playerId, cashed, name);
+			bank.save();
+		}
 
 		// the record's stand event: mid-hand stands are dead money and a
 		// street repair, so the replay owes them the same. A stand outside a
@@ -779,7 +803,7 @@ class TableRoom {
 class Lobby {
 	constructor (deps) {
 		this.rooms = new Map();
-		this.deps = deps; // { io, sessions, options, ledger?, history? }
+		this.deps = deps; // { io, sessions, options, ledger?, history?, pins?, bank? }
 		this.getOrCreate(HOME_TABLE);   // the home table is born with the lobby
 	}
 
@@ -913,6 +937,16 @@ class Lobby {
 	// sync rather than freeze on the last snapshot.
 	remove (room) {
 		room.clearTimers();
+		// the room's exit cashes its seated players out: the delete's whole
+		// point is a room going away with players, and their stacks would
+		// otherwise vanish uncredited (the close only deletes the empty, and
+		// the home guard never reaches a deletion — the walk is a no-op on
+		// both, and on a room that holds nobody)
+		let bank = this.deps.bank;
+		if(bank) {
+			for(let p of room.table.players) bank.credit(p.id, p.chips, p.name);
+			bank.save();
+		}
 		if(room.name === HOME_TABLE) {
 			room.sync();
 			this.broadcastTables();
@@ -932,8 +966,19 @@ class Lobby {
 	}
 
 	// stop the world: every room's timers die with the server, so a closed
-	// lobby never cycles a hand on its own
+	// lobby never cycles a hand on its own. The walk cashes the seated out
+	// first — a shutdown with players at the felt is the delete's shape all
+	// over again, the room going away with stacks aboard, and the bank is
+	// where the wealth rides across the restart (mid-hand wagers ride the
+	// dying hand as dead money ever did; what leaves is the chips)
 	halt () {
+		let bank = this.deps.bank;
+		if(bank) {
+			for(let room of this.rooms.values()) {
+				for(let p of room.table.players) bank.credit(p.id, p.chips, p.name);
+			}
+			bank.save();
+		}
 		for(let room of this.rooms.values()) room.clearTimers();
 	}
 
@@ -1043,19 +1088,26 @@ class Lobby {
 		return err("not-found", "no such player at any table");
 	}
 
-	// admin reset-all: every player's balance goes back to the default
-	// buy-in. Each seated player takes the default chips, the walk riding the
-	// ledger file as one entry per reset stack. Every room that holds players
-	// logs it and syncs, so the felt shows the fresh stacks. The tables, the
-	// sessions, and any hand in flight live on: this resets chips, not play.
+	// admin reset-all: every player's wealth returns to the default buy-in.
+	// Each seated player takes the default chips, the walk riding the ledger
+	// file as one entry per reset stack, and the bank normalizes beside them
+	// — a seated player's entry zeroes (the stack rides back beside it), an
+	// unseated one returns to the grant — so the system's whole money is
+	// players × the default again. Bank movements ride no ledger, the grant's
+	// own rule. Every room that holds players logs it and syncs, so the felt
+	// shows the fresh stacks. The tables, the sessions, and any hand in
+	// flight live on: this resets money, not play.
 	resetAll () {
 		let store = this.deps.ledger,
+			bank = this.deps.bank,
 			count = 0,
-			noted = false;
+			noted = false,
+			seated = new Set();
 
 		for(let room of this.rooms.values()) {
 			let held = room.table.players.length;
 			for(let p of room.table.players) {
+				seated.add(p.id);
 				let prev = p.chips;
 				p.chips = poker.DEFAULT_CHIPS;
 				if(store && prev !== p.chips) {
@@ -1069,8 +1121,10 @@ class Lobby {
 			room.sync();
 		}
 
+		let reset = bank ? bank.resetAll(seated) : 0;
+		if(bank) bank.save();
 		if(store && noted) store.save();
-		return { ok: true, chips: poker.DEFAULT_CHIPS, players: count };
+		return { ok: true, chips: poker.DEFAULT_CHIPS, players: count, bank: reset };
 	}
 
 	// admin sit-out: a seated player sits out on the admin's word — the

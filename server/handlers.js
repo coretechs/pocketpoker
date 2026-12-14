@@ -56,8 +56,17 @@ function wire (io, lobby, sessions, options, version) {
 
 		// the lobby registry: on demand, and broadcast whenever tables change.
 		// The ack carries the connected players alongside, so a page's first
-		// lobby view has both without waiting for a push
-		const listTables = (payload, ack) => done(ack, { ok: true, tables: lobby.list(), players: lobby.connectedPlayers() });
+		// lobby view has both without waiting for a push — and the bank's
+		// figure when the payload names the browser's playerId (the client's
+		// is born at boot, so a lobby-only browse, bound to no session, can
+		// still ask; the read's lazy grant rides the save, dirty-gated)
+		const listTables = (payload, ack) => {
+			let bank = lobby.deps.bank,
+				id = payload && str(payload.playerId, 64);
+			if(bank && id) bank.balanceOf(id);
+			if(bank) bank.save();
+			done(ack, { ok: true, tables: lobby.list(), players: lobby.connectedPlayers(), bank: bank && id ? bank.balanceOf(id) : null });
+		};
 		socket.on("listTables", listTables);
 		socket.on("joinLobby", listTables);
 
@@ -143,8 +152,9 @@ function wire (io, lobby, sessions, options, version) {
 			socket.join(room.roomName());
 
 			// moving tables: free the old seat first (a no-op for spectators).
-			// The new table's seat is a fresh buy-in — the stacks live in the
-			// run, not in a file, and the move re-buys like any rejoin
+			// The move's stand cashes the old seat out to the bank and the new
+			// table's seat buys in from the balance — the move re-buys like any
+			// leave and join
 			if(oldTable && oldTable !== tableName) {
 				let old = lobby.get(oldTable);
 				if(old) old.standUp(playerId);
@@ -202,7 +212,14 @@ function wire (io, lobby, sessions, options, version) {
 			}
 			room.sync();
 			lobby.broadcastTables();
-			done(ack, { ok: true });
+			// the bank's figure after the join's movements: a seated fresh
+			// joiner's buy-in already rode the seat's birth, a spectator's
+			// first visit's grant rides this read (which also keeps the
+			// entry's name current — a rename lands here)
+			let bank = lobby.deps.bank,
+				balance = bank ? bank.balanceOf(playerId, name) : null;
+			if(bank) bank.save();
+			done(ack, { ok: true, bank: balance });
 
 			if(room.status === "waiting") room.scheduleStart();
 		});
@@ -217,7 +234,10 @@ function wire (io, lobby, sessions, options, version) {
 
 			if(room) room.standUp(s.id);
 			lobby.broadcastTables();
-			done(ack, { ok: true });
+			// the bank's figure after the leave's credit: the cash-out rode
+			// the stand, and the read keeps the entry's name current
+			let bank = lobby.deps.bank;
+			done(ack, { ok: true, bank: bank ? bank.balanceOf(s.id, s.name) : null });
 		});
 
 		socket.on("start", (payload, ack) => {
