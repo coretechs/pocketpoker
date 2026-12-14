@@ -800,24 +800,19 @@ p {
   }
 }
 
-/* your own box stands out from the rest: a bolder accent edge ringed one
-   pixel out, with a whisper of the accent wash over the dark card face.
-   (The name and the stack step up for everyone — the base seat rules own
-   that now — so the edge and the wash are the box's alone.) The name still
-   stays white like every other's, at all times */
+/* your own box stands out from the rest: a white edge ringed one pixel out,
+   the face left the default dark card — no wash. (The name and the stack step
+   up for everyone — the base seat rules own that now — so the edge is the
+   box's alone.) The name still stays white like every other's, at all times */
 .seat.you {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent), var(--card-shadow);
-  background-image: linear-gradient(var(--you-wash), var(--you-wash));
-}
-
-/* your own seat holding the button: the edge goes white — the ring out with
-   it, so the two read as one — over a dim gray face. The shorthand resets the
-   accent wash, so the gray is the whole face */
-.seat.you.dealer {
   border-color: white;
   box-shadow: 0 0 0 1px white, var(--card-shadow);
-  background: dimgray;
+}
+
+/* your own seat holding the button: the one thing the dealer adds over the
+   plain .seat.you — a dim gray face under the same white edge */
+.seat.you.dealer {
+  background-color: dimgray;
 }
 
 .seat.folded {

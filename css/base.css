@@ -7,7 +7,7 @@
 :root {
   --chip-green: #99ff99;    /* stacks, seat counts — money that is yours */
   --wager-gold: #ffdd44;    /* street wagers, blinds, grace countdowns */
-  --accent: skyblue;        /* your seat, the acting seat, the clocks */
+  --accent: skyblue;        /* the acting seat, the clocks */
   --status-grey: #aaaaaa;   /* de-emphasised status text */
   --felt: radial-gradient(ellipse at 50% 40%, #3a8f3f 0%, #256d2b 60%, #1a5320 100%);
   --gold-plate: linear-gradient(180deg, #ffe28a 0%, #f2b632 55%, #cf8f1e 100%);
@@ -18,8 +18,6 @@
   --card-face: rgba(12, 18, 14, 0.78);
   --card-edge: rgba(255, 255, 255, 0.28);
   --card-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
-  /* the wash laid over the boxes that are yours (the accent, barely there) */
-  --you-wash: rgba(135, 206, 235, 0.12);
 }
 
 body {
