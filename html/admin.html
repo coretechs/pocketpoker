@@ -2,7 +2,7 @@
 <html>
 <head>
 <title>Pocket Poker — Admin</title>
-<meta name="description" content="Admin back office for Pocket Poker: the live player roster, chip overrides, table and session management, and the stacks file.">
+<meta name="description" content="Admin back office for Pocket Poker: the live player roster, chip overrides, table and session management, and the admin ledger.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="content-type" content="text/html; charset=UTF-8">
 <link href="/css/base.css" rel="stylesheet">
@@ -28,7 +28,7 @@
 	<div id="toolbar">
 		<input type="text" id="broadcastInput" maxlength="200" placeholder="Announce to every table…" />
 		<button id="broadcastSend">Announce</button>
-		<button id="resetAll" title="Reset every player's history and balance: the stacks file is wiped and every seated stack goes back to the default buy-in">Reset all</button>
+		<button id="resetAll" title="Reset every player's balance: every seated stack goes back to the default buy-in, the walk riding the ledger">Reset all</button>
 		<button id="signOut">Sign out</button>
 	</div>
 	<p id="adminMsg" class="msg">&nbsp;</p>
@@ -84,24 +84,7 @@
 		</table>
 	</section>
 
-	<section id="stacks">
-		<h2>Stacks file</h2>
-		<div class="stackAdd">
-			<label for="stackAddId">Player id:</label>
-			<input type="text" id="stackAddId" autocomplete="off" spellcheck="false" />
-			<label for="stackAddName">Name:</label>
-			<input type="text" id="stackAddName" maxlength="32" autocomplete="off" spellcheck="false" placeholder="optional" title="The username the file carries for this id" />
-			<label for="stackAddChips">Chips:</label>
-			<input type="number" id="stackAddChips" min="0" step="1" />
-			<button id="stackAddSet">Set</button>
-			<span class="msg">Any id — a new stack, or a replacement for one below.</span>
-		</div>
-		<table>
-			<thead>
-				<tr><th>Player</th><th>Status</th><th>Chips</th><th>New chips</th><th></th></tr>
-			</thead>
-			<tbody id="stacksBody"></tbody>
-		</table>
+	<section id="ledger">
 		<h2>Admin ledger</h2>
 		<p class="msg">Every time the admin changes a player's chips — the newest first.</p>
 		<table>

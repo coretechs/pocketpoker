@@ -29,11 +29,11 @@ that climb every N hands or every N minutes; the admin's back office opens
 tables with them. Buy-ins are 1000 chips.
 
 The identity (`playerId`, name, table) lives in the browser's `localStorage`,
-so settled stacks survive restarts and follow the player across tabs. Two
-windows of the same browser therefore share one identity — the second
-connection replaces the first, and the stepped-aside window returns to the
-lobby — so playing several seats on one machine wants separate browsers,
-profiles, or an incognito window.
+so the player is one player across tabs and restarts — the stacks re-buy at
+every join. Two windows of the same browser therefore share one identity —
+the second connection replaces the first, and the stepped-aside window
+returns to the lobby — so playing several seats on one machine wants separate
+browsers, profiles, or an incognito window.
 
 `/admin` (linked in the header) is the password-protected back office: the
 live roster of every seated player — a busted one keeps its seat, flagged as
@@ -45,10 +45,9 @@ home table refuses both), an
 announcement line
 that reaches every table's log, the session view with each disconnected
 seat's grace countdown and its End now button (a live session's row carries
-the Kick instead), the stacks file — every settled stack, ghosts and their
-stored usernames included, beside the ledger of every admin chip change — and
-a Reset all button that
-wipes the stacks file and returns every live stack to the 1000-chip buy-in. The password comes from `ADMIN_PASSWORD` (default `admin`):
+the Kick instead), the ledger of every admin chip change — and a Reset all
+button that returns every live stack to the 1000-chip buy-in, the walk
+riding the ledger. The password comes from `ADMIN_PASSWORD` (default `admin`):
 `ADMIN_PASSWORD=s3cret npm start`.
 
 ## Test & lint
@@ -73,7 +72,7 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   ├── server.js          express + socket.io bootstrap, static serving
 │   ├── lobby.js           table registry, room lifecycle, timers, snapshots
 │   ├── connection.js      socket ↔ player sessions, reconnect, grace period
-│   ├── stacks.js          chip-stack persistence (JSON of settled stacks with names, plus the admin's chip ledger)
+│   ├── ledger.js          the admin's chip ledger (JSON, one entry per admin chip change)
 │   ├── handlers.js        protocol v1: validated handlers, one per message
 │   └── admin.js           admin back office: throttled password gate, roster, overrides
 ├── client/
@@ -89,8 +88,8 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   ├── rng.test.js        seeded RNG determinism, deck shuffle
 │   ├── table.test.js      table flow, payouts, stands
 │   ├── lobby.test.js      lobby registry, per-room blinds, snapshots
-│   ├── stacks.test.js     chip-stack store edge cases
-│   ├── persistence.test.js stacks surviving server restarts, over sockets
+│   ├── ledger.test.js     the ledger store's edge cases
+│   ├── persistence.test.js the ledger surviving server restarts, over sockets
 │   ├── simulation.test.js 300-round property sims (chip conservation, valid pots)
 │   ├── protocol.test.js   socket-level integration against a booted server
 │   ├── client.test.js     client modules under jsdom
@@ -244,44 +243,40 @@ protocol over the same socket bus, gated by the admin password
 | `adminRoster`   | `{}`                   | `{ ok, players }` — every seated player across the tables; a busted player keeps the seat, flagged `away`: `{ id, name, table, status, chips, wager, total, away, connected }` |
 | `adminSetChips` | `{ playerId, chips }`  | overrides a player's stack (whole chips ≥ 0): seated, mid-hand or between — a top-up on a sitting-out seat lands on the seated stack; the player's own toggle is the way back in. The change rides the file's ledger (below) |
 | `adminSitOut`   | `{ playerId }`         | sits a seated player out on the admin's word — the seat, the chips, and the session stay, and the rounds skip them; mid-hand the sit-out folds the live hand at once, the toggle's own path. A seatless session is not found: the button rides a seated row alone |
-| `adminEndSession`| `{ playerId }`        | ends a session's grace now: a seated player stands up (the stack cashes out, mid-hand wagers become dead money; a disconnected seat's grace lapses at once), a seatless session (a lapsed spectator) is simply dropped; a connected player's end keeps the session with its socket — the window takes the spectator's view, the lobby's column reading the seatless session as `watching` |
-| `adminKick` | `{ playerId }`        | kicks a player off the table now, seated or watching: the seat stands (the stack cashes out, mid-hand wagers become dead money), the session ends with its grace, and the socket leaves the table's room and is pushed `kicked` — the window steps back to the lobby. The rejoin stays open; the buttons ride a roster row's Kick and a live session's row's Kick alike |
+| `adminEndSession`| `{ playerId }`        | ends a session's grace now: a seated player stands up (mid-hand wagers become dead money; a disconnected seat's grace lapses at once), a seatless session (a lapsed spectator) is simply dropped; a connected player's end keeps the session with its socket — the window takes the spectator's view, the lobby's column reading the seatless session as `watching` |
+| `adminKick` | `{ playerId }`        | kicks a player off the table now, seated or watching: the seat stands (mid-hand wagers become dead money), the session ends with its grace, and the socket leaves the table's room and is pushed `kicked` — the window steps back to the lobby. The rejoin stays open; the buttons ride a roster row's Kick and a live session's row's Kick alike |
 | `adminTables`   | `{}`                   | `{ ok, tables }` — the registry: `{ name, players, max, status, sb, bb, escalation, locked, home }` |
 | `adminCreateTable`| `{ name, smallBlind?, bigBlind?, levels?, escalation?, password? }` | opens a named table (up to 32 characters) with its own config: bare blinds, a `levels` schedule (`"10/25, 15/30"` or `[[sb, bb], …]`), an `escalation` trigger (`{ unit: "rounds"|"minutes", every }` — the schedule is required with it, whole rounds only, minutes may be fractional), and a `password` (1–64 characters, trimmed) that locks the table — fresh joins, seated or watching, must give it. A refused payload leaves no table behind; a taken name answers `exists` |
 | `adminStartTable`| `{ name }`            | starts a hand without the dealer gate; the room's own checks (waiting, two players, short stacks) still apply |
 | `adminCloseTable`| `{ name }`            | removes an empty table — its timers die with it, and the sessions bound to it are dropped; a table holding players refuses `not-empty`, and the home table refuses `home`, seated or not |
-| `adminDeleteTable`| `{ name }`           | removes the table seated or not: the stacks settle to the file first, and the sweep drops the sessions and steps every bound window back to the lobby (`table-gone`); the home table refuses `home` |
+| `adminDeleteTable`| `{ name }`           | removes the table seated or not: the sweep drops the sessions and steps every bound window back to the lobby (`table-gone`); the home table refuses `home` |
 | `adminBroadcast`| `{ text }`             | announces a line into every table's log ("The admin announces: …"), to seated and spectating sockets alike |
 | `adminSessions` | `{}`                   | `{ ok, sessions }` — the session registry: `{ id, name, type, table, connected, graceLeftMs }`, the held column counting a disconnected seat's grace down |
-| `adminStacks`  | `{}`                   | `{ ok, stacks }` — the stacks file: `{ id, chips, live, name, table }` per entry, sorted by id. A live entry is seated somewhere (its name and table ride the roster); a ghost is the file's leftover, wearing the username the file itself holds for it, if any |
-| `adminSetStack`| `{ playerId, chips, name? }` | writes the file's entry for an id — the same call plants an id with no entry yet, and the optional `name` is the username the file carries for it (trimmed). A live id rides `adminSetChips`, so the felt follows; a ghost's is a plain store write. Every change of the chips rides the ledger |
-| `adminDeleteStack`| `{ playerId }`      | removes an entry from memory and the file — `not-found` when the id holds none; a live player's stack returns at the next settle. The ledger keeps its history of the gone entry |
-| `adminLedger`  | `{}`                   | `{ ok, ledger }` — the file's ledger of admin chip changes, newest first: `{ at, playerId, name, from, to }`, `from` null when the id held no stack yet. The page renders it under the stacks browser |
-| `adminResetAll`| `{}`                   | `{ ok, chips, players }` — resets every player's history and balance: the stacks file loses every entry (ghosts and all), and every seated player's stack goes back to the default buy-in (1000), persisted, logged, and synced. The ledger outlives the wipe, one entry per reset stack. The tables, the sessions, and any hand in flight live on |
+| `adminLedger`  | `{}`                   | `{ ok, ledger }` — the ledger file's history of admin chip changes, newest first: `{ at, playerId, name, from, to }`, `from` null when the change had no start worth carrying. The page renders it as its own section |
+| `adminResetAll`| `{}`                   | `{ ok, chips, players }` — resets every seated player's stack to the default buy-in (1000), logged and synced, the walk riding the ledger one entry per reset stack. The tables, the sessions, and any hand in flight live on |
 
-The override is the new settled truth: it persists to the stacks file, rides
-the file's ledger (the time, the chips before and after, the name the entry
-carries), logs to the table ("The admin sets X to N chips"), and syncs every
-snapshot, so the felt shows it immediately. The stacks file itself is a
-`{ stacks: { id: { name, chips } }, ledger: […] }` JSON document — the
-settled stacks each carrying their username, the ledger every admin chip
-change (the newest 500); the old flat `{ id: chips }` shape still reads, its
-entries loading nameless until the next save rewrites them. A short stack
+The override is the new settled truth: it rides the ledger (the time, the
+chips before and after, the name the entry carries), logs to the table ("The
+admin sets X to N chips"), and syncs every snapshot, so the felt shows it
+immediately. The stacks themselves live in the run and nowhere else — every
+join, rejoin, and move is a fresh buy-in. The ledger file is a
+`{ ledger: […] }` JSON document: every admin chip change, newest kept to the
+500; the older shapes (the `{ stacks, ledger }` documents, the flat
+`{ id: chips }` v1 maps) still read, carrying no ledger until the next note
+rewrites them. A short stack
 sits out at the next hand start, as always — the seat stays, flagged `away`,
 until the stack covers the big blind again and the player toggles back in. The
-server pushes the roster, the table registry, the stacks file, and the ledger
+server pushes the roster, the table registry, and the ledger
 to admin sockets after mutations and whenever the registry changes; the page
 also polls every view every two seconds. Spectators hold no chips and stay off the roster,
 but they do hold sessions — the sessions view lists them with their grace
 countdowns, its Kick (shown on a live session's row, the roster's own kick)
 steps one out now, and closing their table drops them.
 
-`adminResetAll` is the wholesale counterpart: the stacks file is wiped and
-every seated stack returns to the default buy-in (the engine's
-`DEFAULT_CHIPS`, the newcomers' number), so the next settle and
-a restart both agree with the reset — while the ledger keeps the history
-(each reset rides it as one entry), and the tables, the sessions, and any
-hand in flight carry on.
+`adminResetAll` is the wholesale counterpart: every seated stack returns to
+the default buy-in (the engine's `DEFAULT_CHIPS`, the newcomers' number) —
+the walk riding the ledger as one entry per reset stack — while the tables,
+the sessions, and any hand in flight carry on.
 
 ## Room options
 

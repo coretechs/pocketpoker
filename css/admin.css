@@ -73,7 +73,7 @@ td.on { color: #66dd66; }
 td.off { color: #777777; }
 
 /* the money columns, by class not position */
-.rosterChips, .stackChips {
+.rosterChips {
   color: var(--chip-green);
   font-weight: bold;
 }
@@ -86,7 +86,7 @@ td.off { color: #777777; }
 .ledgerUp { color: #66dd66; }
 .ledgerDown { color: #ff8080; }
 
-/* the signed-in panel: toolbar, message line, and the three sections */
+/* the signed-in panel: toolbar, message line, and the sections */
 #toolbar {
   display: flex;
   align-items: center;
@@ -111,16 +111,9 @@ td.off { color: #777777; }
   margin: 1.1rem 0 0.3rem;
 }
 
-/* the stacks section's add line: id, chips, Set, and the hint — one row on
-   the desktop, wrapping on the phone (the query below) */
-.stackAdd {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-/* the tables section's create line: same shape as the stacks add line, but
-   longer — name, blinds, schedule, trigger, Create, and the hint */
+/* the tables section's create line: name, blinds, schedule, trigger,
+   Create, and the hint — one row on the desktop, wrapping on the phone
+   (the query below) */
 .tableAdd {
   display: flex;
   align-items: center;
@@ -188,17 +181,6 @@ button:disabled {
 
   #broadcastInput {
     flex: 1 1 100%;
-  }
-
-  /* the add line wraps too: two labels, two fields, and the button
-     measure past every phone as one row */
-  .stackAdd {
-    flex-wrap: wrap;
-  }
-
-  .stackAdd input[type="text"] {
-    flex: 1 1 8rem;
-    min-width: 0;
   }
 
   /* and the tables scroll inside their sections instead of widening the

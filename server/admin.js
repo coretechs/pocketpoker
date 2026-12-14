@@ -3,8 +3,8 @@
 //
 // The /admin page speaks a small sibling protocol over the same socket bus:
 // adminLogin marks the socket, adminRoster answers with every seated player,
-// and adminSetChips overrides a stack — persisted, logged, and synced to the
-// table in real time. The rest of the toolkit: adminSitOut sits a seated
+// and adminSetChips overrides a stack — logged on the ledger, and synced to
+// the table in real time. The rest of the toolkit: adminSitOut sits a seated
 // player out (the seat, the chips, and the session stay), adminEndSession
 // ends a held session's grace now (a held seat frees, a seatless session
 // drops), adminKick takes a player off the table and the registry now (the
@@ -12,15 +12,11 @@
 // adminTables/adminStartTable/adminCloseTable manage the rooms,
 // adminCreateTable opens a named table with its own blinds config,
 // adminDeleteTable removes one seated or not, adminBroadcast announces into
-// every table's log, adminResetAll wipes the stacks file and returns every
-// live stack to the default buy-in, adminSessions lists the
-// session registry with its grace countdowns, adminStacks/adminSetStack/
-// adminDeleteStack browse and edit the raw stacks file (a live id's write
-// rides lobby.setChips so the felt follows; a ghost's is a plain store
-// write, and the add line may carry the id's name), adminLedger reads the
-// file's ledger — every admin chip change, newest first — and adminLogout
-// signs out. Every admin chip change the lobby or the store takes notes on
-// rides the ledger either way.
+// every table's log, adminResetAll returns every live stack to the default
+// buy-in, adminSessions lists the session registry with its grace
+// countdowns, adminLedger reads the ledger file — every admin chip change,
+// newest first — and adminLogout signs out. Every admin chip change the
+// lobby takes notes on rides the ledger either way.
 // The password comes from ADMIN_PASSWORD (default "admin"); the roster and
 // the table registry are pushed after mutations and polled by the page.
 // Wrong passwords are throttled per address: maxFails (default 5) lock the
@@ -77,37 +73,20 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 		lockouts.set(address, info);
 	};
 
-	// the stacks view: every persisted stack, annotated with who holds it —
-	// a live entry (seated somewhere, carrying its name and table) or a
-	// ghost (nobody holds it: the file's leftover, the browser's quarry),
-	// which reads with the name the file itself carries, if any
-	let stackList = () => {
-		let store = lobby.deps.stacks;
-		if(!store) return [];
-		let known = new Map(lobby.roster().map(p => [ p.id, p ]));
-		return store.list().map(e => {
-			let p = known.get(e.id);
-			return p ?
-				{ id: e.id, chips: e.chips, live: true, name: p.name, table: p.table } :
-				{ id: e.id, chips: e.chips, live: false, name: e.name, table: null };
-		});
-	};
-
 	// the ledger view: every admin chip change the file holds, newest first
 	let ledgerList = () => {
-		let store = lobby.deps.stacks;
+		let store = lobby.deps.ledger;
 		return store ? store.ledgerList() : [];
 	};
 
-	// push the roster, the table registry, the stacks view, and the ledger to
-	// every signed-in admin socket
+	// push the roster, the table registry, and the ledger to every signed-in
+	// admin socket
 	let push = () => {
 		for(let id of admins) {
 			let s = io.sockets.sockets.get(id);
 			if(s) {
 				s.emit("adminRoster", lobby.roster());
 				s.emit("adminTables", lobby.list());
-				s.emit("adminStacks", stackList());
 				s.emit("adminLedger", ledgerList());
 			}
 		}
@@ -215,9 +194,8 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 			done(ack, result);
 		}));
 
-		// the admin's delete: the table goes with its players seated — their
-		// stacks settle to the file, and the sweep steps their windows back
-		// to the lobby
+		// the admin's delete: the table goes with its players seated — the
+		// sweep steps their windows back to the lobby
 		socket.on("adminDeleteTable", gated((payload, ack) => {
 			let result = lobby.deleteTable(payload && payload.name);
 			if(result.ok) push();
@@ -232,61 +210,12 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 			done(ack, { ok: true, sessions: sessionList() });
 		}));
 
-		socket.on("adminStacks", gated((payload, ack) => {
-			done(ack, { ok: true, stacks: stackList() });
-		}));
-
 		socket.on("adminLedger", gated((payload, ack) => {
 			done(ack, { ok: true, ledger: ledgerList() });
 		}));
 
-		// the stacks file's set: an id the lobby knows (seated somewhere) rides
-		// setChips, so the live stack, the log, and the snapshots follow the
-		// file; an id nobody holds is a plain store write. The same call also
-		// adds an id with no entry yet, and the add line's name — when given —
-		// is the username the file carries for it. Every write rides the
-		// ledger as one of the admin's chip changes.
-		socket.on("adminSetStack", gated((payload, ack) => {
-			let id = payload && typeof payload.playerId === "string" ? payload.playerId.trim() : "",
-				chips = payload && payload.chips,
-				name = payload && typeof payload.name === "string" ? payload.name.trim() : "";
-			if(!id) return fail(socket, ack, "bad-payload", "playerId is required");
-			if(!Number.isInteger(chips) || chips < 0) return fail(socket, ack, "bad-payload", "chips must be a whole number of at least 0");
-
-			let known = lobby.roster().find(p => p.id === id);
-			if(known) {
-				let result = lobby.setChips(id, chips);
-				if(result.ok) push();
-				else return fail(socket, ack, result.code, result.message);
-				return done(ack, { ok: true, chips: chips, live: true, name: known.name });
-			}
-
-			let store = lobby.deps.stacks;
-			if(!store) return fail(socket, ack, "no-store", "the stacks store is not wired");
-			let prev = store.get(id);
-			store.set(id, chips, name);
-			if(prev !== chips) store.noteChange(id, prev, chips);
-			store.save();
-			push();
-			done(ack, { ok: true, chips: chips, live: false, name: store.nameOf(id) });
-		}));
-
-		// the stacks file's delete: the entry goes from memory and from disk.
-		// A live id's entry returns at the next settle (persistStacks rewrites
-		// it); the browser is the file's window, the roster the table's.
-		socket.on("adminDeleteStack", gated((payload, ack) => {
-			let store = lobby.deps.stacks;
-			if(!store) return fail(socket, ack, "no-store", "the stacks store is not wired");
-			let id = payload && typeof payload.playerId === "string" ? payload.playerId.trim() : "";
-			if(!id) return fail(socket, ack, "bad-payload", "playerId is required");
-			if(!store.del(id)) return fail(socket, ack, "not-found", "no such stack in the file");
-			store.save();
-			push();
-			done(ack, { ok: true });
-		}));
-
-		// the admin's reset-all: the stacks file and every live stack go back
-		// to the default buy-in — ghosts cleared, seated players reset — while
+		// the admin's reset-all: every live stack goes back to the default
+		// buy-in — seated players reset, the walk riding the ledger — while
 		// the tables, the sessions, and the play in them live on
 		socket.on("adminResetAll", gated((payload, ack) => {
 			let result = lobby.resetAll();

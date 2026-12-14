@@ -4,8 +4,8 @@ node_modules/
 
 # Runtime data #
 ################
-# settled chip stacks (server/stacks.js)
-stacks.json
+# the admin's chip ledger (server/ledger.js)
+ledger.json
 
 # Logs #
 ########

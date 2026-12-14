@@ -69,7 +69,7 @@ class Sessions {
 	}
 
 	// drop every grace timer: the server is closing, so no disconnected seat
-	// stands itself up — and writes the stacks file — from the far side of it
+	// stands itself up from the far side of it
 	clearGrace () {
 		for(let s of this.byPlayer.values()) {
 			clearTimeout(s.graceTimer);

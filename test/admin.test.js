@@ -3,7 +3,7 @@
 // The page's socket is a fake that records emitted intents and answers acks
 // from a per-test script; the DOM comes from the real html/admin.html, and
 // admin.js is re-imported fresh per test. Covers the gate, the roster, the
-// tables panel, the sessions view, the stacks-file browser, and the toolbar.
+// tables panel, the sessions view, the ledger, and the toolbar.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -47,7 +47,6 @@ async function harness (storedPassword) {
 		rows: () => [ ...dom.window.document.querySelectorAll("#rosterBody tr") ],
 		tableRows: () => [ ...dom.window.document.querySelectorAll("#tablesBody tr") ],
 		sessionRows: () => [ ...dom.window.document.querySelectorAll("#sessionsBody tr") ],
-		stackRows: () => [ ...dom.window.document.querySelectorAll("#stacksBody tr") ],
 		ledgerRows: () => [ ...dom.window.document.querySelectorAll("#ledgerBody tr") ]
 	};
 }
@@ -460,7 +459,6 @@ test("admin: the toolbar announces and signs out", async () => {
 	assert.equal(h.rows().length, 0, "the views are cleared");
 	assert.equal(h.tableRows().length, 0);
 	assert.equal(h.sessionRows().length, 0);
-	assert.equal(h.stackRows().length, 0);
 	assert.equal(h.ledgerRows().length, 0);
 });
 
@@ -473,7 +471,7 @@ test("admin: the toolbar's reset-all goes out and reports back", async () => {
 	fake.acks.adminRoster = { ok: true, players: players };
 	fake.acks.adminTables = { ok: true, tables: [] };
 	fake.acks.adminSessions = { ok: true, sessions: [] };
-	fake.acks.adminStacks = { ok: true, stacks: [] };
+	fake.acks.adminLedger = { ok: true, ledger: [] };
 
 	$("adminPassword").value = "s3cret";
 	$("adminLogin").click();
@@ -481,109 +479,17 @@ test("admin: the toolbar's reset-all goes out and reports back", async () => {
 	fake.sent.length = 0;
 
 	// the reset goes out, the message carries the ack's count, and the views
-	// refresh behind it
+	// refresh behind it — the stacks browser is gone, nothing asks for it
 	$("resetAll").click();
 	await settle();
 	assert.deepEqual(fake.sent.find(x => x.msg === "adminResetAll").payload, {});
 	assert.equal($("adminMsg").textContent, "Everyone is reset to 1000 chips");
 	assert.ok(fake.sent.some(x => x.msg === "adminRoster"), "the views refresh after the reset");
+	assert.equal(fake.sent.some(x => x.msg === "adminStacks"), false, "no view asks for the stacks file");
 
 	// a lost session returns to the gate
 	fake.acks.adminResetAll = { ok: false, code: "not-admin", message: "this socket has not signed in" };
 	$("resetAll").click();
-	await settle();
-	assert.equal($("gate").hidden, false);
-	assert.equal($("panel").hidden, true);
-});
-
-test("admin: the stacks browser lists, sets, deletes, and adds", async () => {
-	let h = await harness();
-	let $ = h.$;
-
-	fake.acks.adminLogin = { ok: true, players: players };
-	fake.acks.adminStacks = { ok: true, stacks: [
-		{ id: "a", chips: 1000, live: true, name: "Ann", table: "House Table" },
-		{ id: "c", chips: 0, live: true, name: "Cy", table: "High Table" },
-		{ id: "ghost1", chips: 40, live: false, name: null, table: null }
-	] };
-	fake.acks.adminSetStack = payload => payload.chips === 2500 ?
-		{ ok: true, chips: 2500, live: true, name: "Ann" } :
-		{ ok: true, chips: payload.chips, live: false };
-	fake.acks.adminDeleteStack = { ok: true };
-
-	$("adminPassword").value = "s3cret";
-	$("adminLogin").click();
-	await settle();
-
-	// the rows: a live entry names its player and table, a ghost shows its bare id
-	let rows = h.stackRows();
-	assert.equal(rows.length, 3);
-	assert.deepEqual(cells(rows[0]).slice(0, 3), [ "Ann", "at House Table", "1000" ]);
-	assert.deepEqual(cells(rows[1]).slice(0, 3), [ "Cy", "at High Table", "0" ]);
-	assert.deepEqual(cells(rows[2]).slice(0, 3), [ "ghost1", "ghost", "40" ]);
-	assert.equal(rows[2].querySelectorAll("td")[0].title, "ghost1", "the id rides on the title");
-
-	// a row's Set validates before it leaves the page
-	let input = rows[0].querySelector("input");
-	input.value = "-5";
-	button(rows[0], "Set").click();
-	await settle();
-	assert.equal(fake.sent.some(x => x.msg === "adminSetStack"), false);
-	assert.match($("adminMsg").textContent, /whole number/);
-
-	input.value = "2500";
-	button(rows[0], "Set").click();
-	await settle();
-	assert.deepEqual(fake.sent.find(x => x.msg === "adminSetStack").payload, { playerId: "a", chips: 2500 });
-	assert.equal($("adminMsg").textContent, "Ann set to 2500 chips");
-	assert.equal(input.value, "", "the input clears after a set");
-
-	// the row's Delete names the entry in its message
-	button(rows[2], "Delete").click();
-	await settle();
-	assert.deepEqual(fake.sent.find(x => x.msg === "adminDeleteStack").payload, { playerId: "ghost1" });
-	assert.equal($("adminMsg").textContent, "Cleared ghost1 from the stacks file");
-
-	// the add line plants any id, trimmed, with its optional username; the
-	// fields clear after a set
-	$("stackAddId").value = "  newbie  ";
-	$("stackAddName").value = "  Ned  ";
-	$("stackAddChips").value = "300";
-	$("stackAddSet").click();
-	await settle();
-	let add = fake.sent.filter(x => x.msg === "adminSetStack").pop();
-	assert.deepEqual(add.payload, { playerId: "newbie", chips: 300, name: "Ned" });
-	assert.equal($("adminMsg").textContent, "Ned set to 300 chips");
-	assert.equal($("stackAddId").value, "");
-	assert.equal($("stackAddName").value, "");
-	assert.equal($("stackAddChips").value, "");
-
-	// refusals: an empty id and junk chips never leave the line
-	$("stackAddId").value = "   ";
-	$("stackAddChips").value = "5";
-	$("stackAddSet").click();
-	await settle();
-	assert.match($("adminMsg").textContent, /player id is required/);
-	$("stackAddId").value = "x";
-	$("stackAddChips").value = "1.5";
-	$("stackAddSet").click();
-	await settle();
-	assert.match($("adminMsg").textContent, /whole number/);
-
-	// a server push updates the rows in place, and a cleared entry's row drops
-	fake.handlers.adminStacks([
-		{ id: "a", chips: 2500, live: true, name: "Ann", table: "House Table" },
-		{ id: "newbie", chips: 300, live: false, name: null, table: null }
-	]);
-	assert.equal(h.stackRows().length, 2, "the cleared entries' rows are gone");
-	assert.equal(h.stackRows()[0].querySelectorAll("td")[2].textContent, "2500");
-	assert.equal(h.stackRows()[1].querySelectorAll("td")[1].textContent, "ghost");
-
-	// a lost session returns to the gate
-	fake.acks.adminSetStack = { ok: false, code: "not-admin", message: "this socket has not signed in" };
-	rows = h.stackRows();
-	rows[1].querySelector("input").value = "10";
-	button(rows[1], "Set").click();
 	await settle();
 	assert.equal($("gate").hidden, false);
 	assert.equal($("panel").hidden, true);

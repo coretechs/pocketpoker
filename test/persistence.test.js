@@ -1,8 +1,8 @@
-// test/persistence.test.js — chip stacks across server restarts.
+// test/persistence.test.js — the ledger across server restarts.
 //
-// Real sockets against booted servers sharing one stacks.json: settled stacks
-// survive a restart, newcomers start fresh, mid-hand chips never reach the
-// disk, and a corrupted file falls back gracefully.
+// Real sockets against booted servers sharing one ledger.json: the admin's
+// chip changes survive a restart, the game's own chips never reach the disk
+// (every join a fresh buy-in), and a corrupted file falls back gracefully.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -13,15 +13,16 @@ const { io: connect } = require("socket.io-client");
 const { start } = require("../server/server.js");
 
 function tempFile (t) {
-	let dir = fs.mkdtempSync(path.join(os.tmpdir(), "pokerpoker-stacks-"));
+	let dir = fs.mkdtempSync(path.join(os.tmpdir(), "pokerpoker-ledger-"));
 	t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-	return path.join(dir, "stacks.json");
+	return path.join(dir, "ledger.json");
 }
 
-async function boot (stacksPath, options) {
+async function boot (ledgerPath, options) {
 	return start({
 		port: 0,
-		stacksPath: stacksPath,
+		ledgerPath: ledgerPath,
+		adminPassword: "s3cret",
 		options: Object.assign({ turnMs: 5000, startMs: 5000, resultMs: 120, graceMs: 30000 }, options)
 	});
 }
@@ -63,6 +64,9 @@ function makePlayer (srv, id, name) {
 
 	w.join = () => w.emit("join", { playerId: w.id, name: w.name });
 	w.seated = () => w.until(s => s.status === "waiting" && s.you && s.you.seat >= 0, name + " seated");
+
+	// the admin page's socket, signed in: it never joins a table
+	w.signIn = () => w.emit("adminLogin", { password: "s3cret" });
 
 	return w;
 }
@@ -107,30 +111,43 @@ async function shutdown (srv, players) {
 	for(let p of players || []) p.socket.disconnect();
 	await srv.close();
 }
-
-// the settled stacks from the state snapshot, as the file should hold them
-function settledOf (state) {
-	let settled = {};
-	for(let p of state.players) settled[p.id] = p.chips;
-	return settled;
-}
-
-// the file's settled stacks as an id → chips map, out of the current shape
-// ({ stacks: { id: { name, chips } }, ledger })
-function fileChips (file) {
-	let data = JSON.parse(fs.readFileSync(file, "utf8")),
-		out = {};
-	for(let [ id, entry ] of Object.entries(data.stacks)) out[id] = entry.chips;
-	return out;
-}
 // ---------------------------------------------------------------- tests
 
-test("persistence: settled stacks survive a server restart", async t => {
-	let stacksPath = tempFile(t);
-	let srv1 = await boot(stacksPath);
+test("persistence: an admin override rides the ledger across a restart", async t => {
+	let ledgerPath = tempFile(t);
+	let srv1 = await boot(ledgerPath);
 	let [p0, p1] = await joinPlayers(srv1, [ "p0", "p1" ]);
+	let admin = makePlayer(srv1, "adm", "Adm");
+	t.after(() => admin.socket.disconnect());
 
-	assert.equal(fs.existsSync(stacksPath), false, "nothing hits the disk until a hand settles");
+	assert.equal(fs.existsSync(ledgerPath), false, "the joins alone write nothing");
+
+	let ack = await admin.signIn();
+	assert.equal(ack.ok, true);
+	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 2500 });
+	assert.equal(ack.ok, true);
+
+	// the change is on disk the moment the admin makes it, named and walked
+	let file = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
+	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.name, e.from, e.to ]), [ [ "p0", "Player0", 1000, 2500 ] ]);
+
+	await shutdown(srv1, [ p0, p1, admin ]);
+
+	// a fresh server on the same file: the ledger is the history it was
+	let srv2 = await boot(ledgerPath);
+	let admin2 = makePlayer(srv2, "adm", "Adm");
+	t.after(() => shutdown(srv2, [ admin2 ]));
+	ack = await admin2.signIn();
+	assert.equal(ack.ok, true);
+	ack = await admin2.emit("adminLedger", {});
+	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.name, e.from, e.to ]), [ [ "p0", "Player0", 1000, 2500 ] ],
+		"the note survives the restart");
+});
+
+test("persistence: the game's own chips write nothing; a rejoin rebuys", async t => {
+	let ledgerPath = tempFile(t);
+	let srv1 = await boot(ledgerPath);
+	let [p0, p1] = await joinPlayers(srv1, [ "p0", "p1" ]);
 
 	let ack = await p0.emit("start", {});
 	assert.equal(ack.ok, true);
@@ -139,113 +156,65 @@ test("persistence: settled stacks survive a server restart", async t => {
 	let s = await driveToHandOver([ p0, p1 ]);
 	assert.equal(s.status, "showdown");
 	assert.equal(s.players.reduce((sum, p) => sum + p.chips, 0), 2000, "chips conserved");
-
-	let settled = settledOf(s);
-	assert.deepEqual(fileChips(stacksPath), settled,
-		"the settled stacks are on disk the moment the hand ends");
-
-	// the file carries the players' names with their stacks, and the ledger
-	// of admin changes rides along (empty until an admin changes anything)
-	let file = JSON.parse(fs.readFileSync(stacksPath, "utf8"));
-	assert.equal(file.stacks.p0.name, "Player0", "the name rides the settled entry");
-	assert.deepEqual(file.ledger, [], "a settled hand notes nothing on the ledger");
+	assert.equal(fs.existsSync(ledgerPath), false, "a settled hand notes nothing on the ledger");
 
 	await shutdown(srv1, [ p0, p1 ]);
 
-	// a fresh server on the same file: the players resume where they left off
-	let srv2 = await boot(stacksPath);
+	// a fresh server on the same (never-written) file: the players rejoin at
+	// the default buy-in — the stacks live in the run, not in a file
+	let srv2 = await boot(ledgerPath);
 	let re = await joinPlayers(srv2, [ "p0", "p1" ]);
 	t.after(() => shutdown(srv2, re));
 	s = re[0].latest();
 	for(let p of s.players) {
-		assert.equal(p.chips, settled[p.id], p.name + " resumes the persisted stack");
-	}
-
-	// a newcomer still starts at the default buy-in
-	let p2 = makePlayer(srv2, "p2", "Player2");
-	t.after(() => p2.socket.disconnect());
-	ack = await p2.join();
-	assert.equal(ack.ok, true);
-	s = await p2.seated();
-	assert.equal(s.players.find(p => p.id === "p2").chips, 1000, "a fresh stack for a new player");
-});
-
-test("persistence: a mid-hand shutdown rolls back to the last settled hand", async t => {
-	let stacksPath = tempFile(t);
-	let srv1 = await boot(stacksPath);
-	let [p0, p1] = await joinPlayers(srv1, [ "p0", "p1" ]);
-
-	let ack = await p0.emit("start", {});
-	assert.equal(ack.ok, true);
-	await p0.until(x => x.status === "inhand", "first hand starts");
-
-	let s = await driveToHandOver([ p0, p1 ]);
-	assert.equal(s.status, "showdown");
-	let settled = settledOf(s);
-
-	// second hand: the blinds drop the live stacks below the settled values
-	s = await p0.until(x => x.status === "waiting", "waiting room again");
-	let dealer = findPlayer([ p0, p1 ], s.players[s.button].id);
-	ack = await dealer.emit("start", {});
-	assert.equal(ack.ok, true);
-	s = await p0.until(x => x.status === "inhand", "second hand starts");
-	assert.ok(s.players.every(p => p.chips < settled[p.id]), "blinds post mid-hand");
-
-	await shutdown(srv1, [ p0, p1 ]); // the hand dies mid-play
-
-	// restart: the file still holds the first hand's settled stacks
-	let srv2 = await boot(stacksPath);
-	let re = await joinPlayers(srv2, [ "p0", "p1" ]);
-	t.after(() => shutdown(srv2, re));
-	s = re[0].latest();
-	for(let p of s.players) {
-		assert.equal(p.chips, settled[p.id], "no mid-hand chips on disk for " + p.name);
+		assert.equal(p.chips, 1000, p.name + " rebuys at the default");
 	}
 });
 
-test("persistence: a corrupted file starts fresh and rewrites on the next hand", async t => {
-	let stacksPath = tempFile(t);
-	fs.writeFileSync(stacksPath, "{ broken json !!!");
+test("persistence: a corrupt file boots empty and the next admin change rewrites it", async t => {
+	let ledgerPath = tempFile(t);
+	fs.writeFileSync(ledgerPath, "{ broken json !!!");
 
-	let srv = await boot(stacksPath);
+	let srv = await boot(ledgerPath);
 	let [p0, p1] = await joinPlayers(srv, [ "p0", "p1" ]);
-	t.after(() => shutdown(srv, [ p0, p1 ]));
+	let admin = makePlayer(srv, "adm", "Adm");
+	t.after(() => shutdown(srv, [ p0, p1, admin ]));
 
 	let s = p0.latest();
-	assert.deepEqual(s.players.map(p => p.chips), [ 1000, 1000 ],
-		"a corrupt file falls back to fresh stacks");
+	assert.deepEqual(s.players.map(p => p.chips), [ 1000, 1000 ], "a corrupt file falls back to fresh stacks");
 
-	let ack = await p0.emit("start", {});
+	let ack = await admin.signIn();
 	assert.equal(ack.ok, true);
-	await p0.until(x => x.status === "inhand", "hand starts");
+	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 1200 });
+	assert.equal(ack.ok, true);
 
-	s = await driveToHandOver([ p0, p1 ]);
-	assert.equal(s.status, "showdown");
+	// the history the file lost is gone; the note from here rides a clean file
+	let file = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
+	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.from, e.to ]), [ [ "p0", 1000, 1200 ] ],
+		"the rewrite carries the new note alone");
 
-	let settled = settledOf(s);
-	assert.deepEqual(fileChips(stacksPath), settled,
-		"the hand end rewrites the file with valid stacks");
+	ack = await admin.emit("adminLedger", {});
+	assert.equal(ack.ledger.length, 1, "the ledger reads back");
 });
 
 test("persistence: the flush lands by rename, leaving no side file behind", async t => {
-	let stacksPath = tempFile(t);
-	let srv = await boot(stacksPath);
+	let ledgerPath = tempFile(t);
+	let srv = await boot(ledgerPath);
 	let [p0, p1] = await joinPlayers(srv, [ "p0", "p1" ]);
-	t.after(() => shutdown(srv, [ p0, p1 ]));
+	let admin = makePlayer(srv, "adm", "Adm");
+	t.after(() => shutdown(srv, [ p0, p1, admin ]));
 
-	let ack = await p0.emit("start", {});
+	let ack = await admin.signIn();
 	assert.equal(ack.ok, true);
-	await p0.until(x => x.status === "inhand", "hand starts");
+	ack = await admin.emit("adminSetChips", { playerId: "p0", chips: 2500 });
+	assert.equal(ack.ok, true);
 
-	let s = await driveToHandOver([ p0, p1 ]);
-	assert.equal(s.status, "showdown");
-
-	// the settle's flush reaches the path by rename: a crash mid-write costs
-	// the flush, not the file — the previous content survives whole, and the
-	// side file never lingers
-	let settled = settledOf(s);
-	assert.deepEqual(fileChips(stacksPath), settled,
-		"the settled stacks are on disk, whole");
-	assert.equal(fs.existsSync(stacksPath + ".tmp"), false,
+	// the note's flush reaches the path by rename: a crash mid-write costs
+	// the flush, not the file — the content lands whole, and the side file
+	// never lingers
+	let file = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
+	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.to ]), [ [ "p0", 2500 ] ],
+		"the note is on disk, whole");
+	assert.equal(fs.existsSync(ledgerPath + ".tmp"), false,
 		"the side file renamed into place, nothing left behind");
 });

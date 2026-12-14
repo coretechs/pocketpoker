@@ -121,8 +121,8 @@ function wire (io, lobby, sessions, options, version) {
 			socket.join(room.roomName());
 
 			// moving tables: free the old seat first (a no-op for spectators).
-			// This also persists the cash-out stack, so the seat at the new
-			// table picks the leaver's real chips up from the store
+			// The new table's seat is a fresh buy-in — the stacks live in the
+			// run, not in a file, and the move re-buys like any rejoin
 			if(oldTable && oldTable !== tableName) {
 				let old = lobby.get(oldTable);
 				if(old) old.standUp(playerId);

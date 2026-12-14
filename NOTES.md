@@ -1,9 +1,38 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the stacks file gained names and a ledger — 2026-12-14.)
+the stacks file became the ledger — 2026-12-14.)
 
 ## Where things stand
+
+- **The stacks file becomes the ledger (2026-12-14)**: the store stops
+  keeping stacks. `server/stacks.js` becomes `server/ledger.js` — a
+  `LedgerStore` whose file is `{ ledger: […] }` and nothing else: one entry
+  per admin chip change (the override, the reset-all's walk), each with its
+  time, the chips before and after, and the name the change was made under.
+  The stacks live in the run, not in a file: the join's buy-in write, the
+  between-hand settle, the leaver's cash-out, and the delete's settle are
+  gone from the persistence side, and a rejoin, a move, or a restart
+  re-buys at the default. The admin's stacks browser goes with it —
+  `adminStacks`, `adminSetStack`, `adminDeleteStack` leave the protocol,
+  the page loses the stacks section, its rows, and its add line — and
+  `adminLedger` is the file's whole view: the lobby's override and reset
+  take the named notes themselves (`noteChange(id, from, to, name)`), and
+  `resetAll` saves once, only when a walk actually moved. The older shapes
+  still read: the `{ stacks, ledger }` documents carry their ledger over
+  (the stacks section dropped), the flat v1 maps carry none, and the next
+  note rewrites the file whole. The gitignored dev file is `ledger.json`
+  now. Tests: the ledger unit (the load edge cases, the note's keeps, the
+  cap, the rename flush), the lobby unit (the delete settles nothing, the
+  busted rejoiner via the admin's zero, the rejoin rebuys, the override's
+  and the reset's named notes), the protocol (the busted seat and the
+  sit-out seeded through `adminSetChips`, the overrides → reset run's
+  ledger, the ledger view over the wire, the game's own chip movements
+  noting nothing), the admin page (the stacks browser's tests out, the
+  refresh never asking for the file), and the persistence suite re-pinned
+  to the ledger (the override across a restart, the settled hand writing
+  nothing, the corrupt file, the rename flush). README carries the
+  protocol table, the file's shape, and the tree. 233 tests, lint clean.
 
 - **The stacks file gains names and a ledger (2026-12-14)**: the file stops
   being a flat `{ id: chips }` map and becomes `{ stacks: { id: { name,

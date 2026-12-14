@@ -69,7 +69,7 @@ function resultText (result) {
 class TableRoom {
 	constructor (name, deps) {
 		this.name = name;
-		this.deps = deps;           // { io, sessions, options, stacks? }
+		this.deps = deps;           // { io, sessions, options, ledger? }
 		this.lobby = null;          // set by the Lobby
 		this.table = new poker.Table(name, {
 			smallBlind: deps.options.smallBlind,
@@ -133,9 +133,10 @@ class TableRoom {
 		return !!s && !!s.socketId;
 	}
 
-	// seat a player: resume the existing seat by id, or take a new one with the
-	// persisted stack (the default buy-in for newcomers). returns the player,
-	// or null when another seated player owns the name.
+	// seat a player: resume the existing seat by id, or take a new one at the
+	// default buy-in — the stacks live in the run, not in a file, so a rejoin
+	// after a leave or a restart re-buys. returns the player, or null when
+	// another seated player owns the name.
 	joinPlayer (playerId, name) {
 		let existing = this.table.getPlayer(playerId);
 		if(existing) {
@@ -146,22 +147,9 @@ class TableRoom {
 			existing.name = name;
 			return existing;
 		}
-		let p = new poker.Player(playerId, name),
-			stack = this.deps.stacks && this.deps.stacks.get(playerId);
-		if(typeof stack === "number") p.chips = stack;
+		let p = new poker.Player(playerId, name);
 		if(!this.table.join(p)) return null;
-		if(this.deps.stacks) this.deps.stacks.set(p.id, p.chips, name);
 		return p;
-	}
-
-	// record the settled stacks: called between hands (after payouts), so
-	// mid-hand wagers and dead money of the seated never reach the file.
-	// standUp is the exception: a leaver's cash-out stack is settled by
-	// definition and persists with them
-	persistStacks () {
-		if(!this.deps.stacks) return;
-		for(let p of this.table.players) this.deps.stacks.set(p.id, p.chips, p.name);
-		this.deps.stacks.save();
 	}
 
 	clearTimers () {
@@ -274,10 +262,9 @@ class TableRoom {
 	// sit out anyone who cannot cover the big blind — no rebuy system yet:
 	// the seat, the chips, and the session stay, and the rounds skip the
 	// seat. nextHand runs this between hands; beginHand runs it again before
-	// the two-player check, because a fresh joiner can carry a short stack
-	// from the persisted stacks (leave + rejoin rebuilds the room from
-	// scratch). An admin top-up lands on the seated stack; the player's own
-	// toggle brings them back in.
+	// the two-player check, because an admin override can land a seated stack
+	// below the blind. An admin top-up lands on the seated stack; the
+	// player's own toggle brings them back in.
 	sitOutShortStacks () {
 		for(let p of [ ...this.table.players ]) {
 			if(p.chips < this.table.bb && !p.away) {
@@ -415,7 +402,6 @@ class TableRoom {
 
 		this.lastResult = this.buildResult();
 		this.logLine(resultText(this.lastResult), "result");
-		this.persistStacks();
 		this.sync();
 		if(this.lobby) this.lobby.broadcastTables();
 
@@ -655,17 +641,6 @@ class TableRoom {
 
 		if(!this.table.stand(playerId)) return false;
 
-		// the leaver cashes out: record the stack they leave with. Mid-hand
-		// that is the table chips minus the wagers just turned into dead
-		// money; without this, a rejoin would resume the older settled value
-		// and mint the difference — the same chips also reach the pot. The
-		// save runs even when set() finds the value unchanged: a join wrote
-		// the buy-in to memory (dirty, unflushed), and the file must converge
-		if(this.deps.stacks && leaver) {
-			this.deps.stacks.set(leaver.id, leaver.chips, leaver.name);
-			this.deps.stacks.save();
-		}
-
 		this.logLine(name + " leaves the table" + (inHand ? " mid-hand" : ""), "leave");
 
 		if(!this.table.players.length && this.status !== "showdown") {
@@ -703,7 +678,7 @@ class TableRoom {
 class Lobby {
 	constructor (deps) {
 		this.rooms = new Map();
-		this.deps = deps; // { io, sessions, options, stacks? }
+		this.deps = deps; // { io, sessions, options, ledger? }
 		this.getOrCreate(HOME_TABLE);   // the home table is born with the lobby
 	}
 
@@ -782,10 +757,9 @@ class Lobby {
 	}
 
 	// the admin's delete: the table goes whether it holds players or not.
-	// Their stacks settle to the file first (mid-hand wagers are dead money,
-	// the same cash-out a stand gives), and Lobby.remove's sweep drops the
-	// sessions and steps every bound window back to the lobby. The home
-	// table refuses: it is the permanent home, deletion or not.
+	// Lobby.remove's sweep drops the sessions and steps every bound window
+	// back to the lobby. The home table refuses: it is the permanent home,
+	// deletion or not.
 	deleteTable (name) {
 		if(typeof name !== "string" || !name.trim()) return err("bad-payload", "name is required");
 
@@ -793,7 +767,6 @@ class Lobby {
 		if(!room) return err("not-found", "no such table");
 		if(room.name === HOME_TABLE) return err("home", "the home table cannot be deleted");
 
-		room.persistStacks();
 		this.remove(room);
 		return { ok: true, players: room.table.players.length };
 	}
@@ -849,7 +822,7 @@ class Lobby {
 	}
 
 	// stop the world: every room's timers die with the server, so a closed
-	// lobby never cycles a hand — or writes the stacks file — on its own
+	// lobby never cycles a hand on its own
 	halt () {
 		for(let room of this.rooms.values()) room.clearTimers();
 	}
@@ -922,10 +895,10 @@ class Lobby {
 	}
 
 	// admin override: set a player's stack to `chips`, right now — mid-hand
-	// or between. Seated players carry it immediately: it persists to the
-	// stacks file (the admin's word is the new settled truth), rides the
-	// file's ledger as one of the admin's chip changes, the table logs it,
-	// and every snapshot syncs so the felt shows the change.
+	// or between. Seated players carry it immediately: the admin's word is
+	// the new settled truth, the change rides the ledger file as one of the
+	// admin's chip changes, the table logs it, and every snapshot syncs so
+	// the felt shows the change.
 	setChips (playerId, chips) {
 		if(typeof playerId !== "string" || !playerId.trim()) return err("bad-payload", "playerId is required");
 		if(!Number.isInteger(chips) || chips < 0) return err("bad-payload", "chips must be a whole number of at least 0");
@@ -937,9 +910,9 @@ class Lobby {
 
 			let prev = p.chips;
 			p.chips = chips;
-			if(this.deps.stacks && this.deps.stacks.set(p.id, chips, p.name)) {
-				if(prev !== chips) this.deps.stacks.noteChange(p.id, prev, chips);
-				this.deps.stacks.save();
+			if(this.deps.ledger && prev !== chips) {
+				this.deps.ledger.noteChange(p.id, prev, chips, p.name);
+				this.deps.ledger.save();
 			}
 			room.logLine("The admin sets " + p.name + " to " + chips + " chips", "info");
 			room.sync();
@@ -948,26 +921,24 @@ class Lobby {
 		return err("not-found", "no such player at any table");
 	}
 
-	// admin reset-all: every player's history and balance goes back to the
-	// default buy-in. The stacks file loses every entry — ghosts and all — and
-	// each seated player takes the default chips, recorded in the store (and
-	// on the file's ledger, one entry per reset stack), so the next settle and
-	// a restart both agree with the reset. Every room that holds players logs
-	// it and syncs, so the felt shows the fresh stacks. The tables, the
+	// admin reset-all: every player's balance goes back to the default
+	// buy-in. Each seated player takes the default chips, the walk riding the
+	// ledger file as one entry per reset stack. Every room that holds players
+	// logs it and syncs, so the felt shows the fresh stacks. The tables, the
 	// sessions, and any hand in flight live on: this resets chips, not play.
 	resetAll () {
-		let store = this.deps.stacks,
-			count = 0;
-		if(store) store.clear();
+		let store = this.deps.ledger,
+			count = 0,
+			noted = false;
 
 		for(let room of this.rooms.values()) {
 			let held = room.table.players.length;
 			for(let p of room.table.players) {
 				let prev = p.chips;
 				p.chips = poker.DEFAULT_CHIPS;
-				if(store) {
-					store.set(p.id, p.chips, p.name);
-					if(prev !== p.chips) store.noteChange(p.id, prev, p.chips);
+				if(store && prev !== p.chips) {
+					store.noteChange(p.id, prev, p.chips, p.name);
+					noted = true;
 				}
 			}
 			count += held;
@@ -976,7 +947,7 @@ class Lobby {
 			room.sync();
 		}
 
-		if(store) store.save();
+		if(store && noted) store.save();
 		return { ok: true, chips: poker.DEFAULT_CHIPS, players: count };
 	}
 
