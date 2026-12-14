@@ -1,9 +1,25 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the join gap's close — 2026-12-13.)
+the flat aces — 2026-12-13.)
 
 ## Where things stand
+
+- **The aces go flat like the rest of the deck (2026-12-13)**: the three
+  gradient aces join the solid-colour rest. The upstream notpeter faces
+  drew each ace's big centre pip under a radial gradient — the suit
+  colour fading to about two-thirds opacity at the edges — with blurred
+  white "sheen" paths brushed over it, so the AC/AH/AD centres read
+  glossy where every other card is flat ink. The centre pips now fill one
+  solid suit colour (`#000000` for the club, `#df0000` for the heart and
+  diamond, the same two the deck's other pips wear) and the sheen paths
+  are gone; the AS was already solid — its ornate engraved spade is one
+  black fill. The corner ranks, the small corner pips, and the back are
+  untouched, and the vendored files keep their now-dead gradient/filter
+  defs (no visible reference to any of them remains). Checked by
+  rasterising the faces in headless Chromium: the AC's mid-tone sheen
+  pixels fell from 3.5% of the card to 0.8% — the flat 7H's own
+  antialiasing floor. No code moves. 226 tests, lint clean.
 
 - **The winner's badge goes psychedelic (2026-12-13)**: the winner's green
   treatment cycles the wheel. From the result until the round resets, the
