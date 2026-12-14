@@ -1290,10 +1290,10 @@ p {
      input, chat, links. The status line stays up on the felt above the
      board. The windows' shock absorbers, scrolling inside themselves and
      growing with the viewport, so the fold lands in a feed, never above
-     it. The budget is the compressed stack's own (the probe measured the
-     old single feed's chat row bottom at ≈548 on a 320×568): below it the
-     windows sit at their floor, above it each climbs back toward its 25vh
-     — the two windows matching. */
+     it. The chat window's budget is the compressed stack's own (the probe
+     measured the old single feed's chat row bottom at ≈548 on a
+     320×568): below it the window sits at its floor, above it climbs back
+     toward its 25vh; the game log stands at its fixed five-line peek. */
   #footer {
     display: flex;
     flex-direction: column;
@@ -1325,6 +1325,19 @@ p {
      logged action. Off the axis, the height below rules. */
   #messages, #chatLog {
     flex: 0 0 auto;
+  }
+
+  /* the game log holds a fixed peek of about five lines: the feed's own
+     0.8rem type on its ~1.2 line, plus the lines' 0.1rem top and bottom
+     margins, lands ≈1.16rem a line — five of them is 5.8rem, and the
+     window scrolls within it */
+  #messages {
+    height: 5.8rem;
+  }
+
+  /* the chat window keeps the viewport budget: the shock absorber's own
+     arithmetic, now that the log beside it stands at its fixed peek */
+  #chatLog {
     height: max(3rem, min(25vh, 100vh - 590px));
     height: max(3rem, min(25vh, 100dvh - 590px));
   }
