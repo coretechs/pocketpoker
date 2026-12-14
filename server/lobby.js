@@ -1050,20 +1050,23 @@ class Lobby {
 	// sync rather than freeze on the last snapshot.
 	remove (room) {
 		room.clearTimers();
-		// the room's exit cashes its seated players out: the delete's whole
-		// point is a room going away with players, and their stacks would
-		// otherwise vanish uncredited (the close only deletes the empty, and
-		// the home guard never reaches a deletion — the walk is a no-op on
-		// both, and on a room that holds nobody)
-		let bank = this.deps.bank;
-		if(bank) {
-			for(let p of room.table.players) bank.credit(p.id, p.chips, p.name);
-			bank.save();
-		}
+		// the home guard first: the guarded room stays with its players, so
+		// the credit walk below must ride the room's actual exit — a walk
+		// ahead of the guard would credit a spared room's seated stacks
+		// while the seats live on, double-crediting a second remove()
 		if(room.name === this.homeName) {
 			room.sync();
 			this.broadcastTables();
 			return;
+		}
+		// the room's exit cashes its seated players out: the delete's whole
+		// point is a room going away with players, and their stacks would
+		// otherwise vanish uncredited (the close only deletes the empty, and
+		// the walk is a no-op on a room that holds nobody)
+		let bank = this.deps.bank;
+		if(bank) {
+			for(let p of room.table.players) bank.credit(p.id, p.chips, p.name);
+			bank.save();
 		}
 		this.rooms.delete(room.name);
 		for(let s of this.deps.sessions.list()) {

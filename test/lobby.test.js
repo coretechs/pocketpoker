@@ -1271,6 +1271,26 @@ test("lobby: the delete cashes its seated players out", t => {
 	assert.equal(bank.balanceOf("nobody"), GRANT, "the empty room's walk granted nothing — no players, no entries");
 });
 
+test("lobby: the spared home's remove credits nothing — the walk rides the exit", t => {
+	let lobby = bankedLobby(t),
+		bank = lobby.deps.bank;
+	let room = lobby.get(lobby.homeName);
+	room.joinPlayer("a", "Ann");
+	room.table.getPlayer("a").chips = 300;
+
+	// the home guard spares the room with its players seated, so the credit
+	// walk must ride the room's actual exit: a walk ahead of the guard would
+	// credit the seated stack while the seat lives on
+	lobby.remove(room);
+	assert.equal(lobby.get(lobby.homeName), room, "the spared home stays");
+	assert.equal(room.table.getPlayer("a").chips, 300, "and its seat with it");
+	assert.equal(bank.balanceOf("a"), 0, "the seated stack was not credited");
+
+	// and a second remove credits nothing twice either
+	lobby.remove(room);
+	assert.equal(bank.balanceOf("a"), 0, "no double-credit on a second remove");
+});
+
 test("lobby: the halt cashes the seated out — wealth rides across the restart", t => {
 	let lobby = bankedLobby(t),
 		bank = lobby.deps.bank;
