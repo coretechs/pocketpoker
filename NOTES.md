@@ -1,7 +1,7 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the network-race audit's three fixes — 2026-12-13.)
+the network-race audit's fixes and backlog — 2026-12-13.)
 
 ## Where things stand
 
@@ -1162,6 +1162,12 @@ These cost debugging time; don't "simplify" them away:
   the bottom) shipped — C, F, and G first (the three easiest), then A, B, D,
   and E: the room-membership leak, the admin-stand dangling session, the
   buffered-intent reorder, and the doubled failure channel.
+- **Network-race audit backlog**: the audit of the event/timer
+  interleavings (section at the bottom) shipped its three real races
+  2026-12-13 — the countdown clocks, the stacks flush, and the intent
+  queue's stale tagging; the six items left open there (the lost ack's
+  hanging promise, the join's latent stranded-session path, and the
+  hardening notes) await a pass.
 - ~~**adminLogin rate limiting**~~ — done (2026-12-12): wrong passwords
   count per handshake address; `maxFails` (default 5) locks the address out
   for `lockMs` (default 30s), doubling with every failed round. The `locked`
@@ -1610,3 +1616,85 @@ removes the home room. Items, in dependency order:
   undeletable), the `tables` row's `home` field, the error-code table's
   `home` row, the admin `adminCloseTable`/`adminDeleteTable` rows, and
   the Room options' `deleteTable` note. NOTES carries the shipped entry.
+
+### Network-race audit backlog (from the 2026-12-13 audit)
+
+The single-threaded server has no data races in the classic sense — its
+races are all interleavings of socket events, timer callbacks, and the
+client's clock. The whole surface was audited against that frame
+(`poker.js`, `engine/betting.js`, `server/*.js`, `client/*.js`): three
+races were real and shipped 2026-12-13 (the entry above — the countdown
+clocks' skew, the stacks flush's non-atomicity, and the offline intent
+queue's stale replays); the six items below are what the audit left
+open, in the order a pass should take them.
+
+- **A. A lost ack hangs the intent's promise forever.** `emit()`
+  (`client/actions.js`) wraps every socket.io ack with no timeout —
+  socket.io-client has none by default. If the connection dies between
+  the emit and the ack, the promise never settles: `flushPending`'s
+  spliced-out items are lost with no re-queue, and an action's button
+  stays disabled (its re-enable rides the ack) until the next render
+  happens to rebuild it. Fix: an ack timeout that re-queues (or resolves
+  with a synthetic failure) while the socket is still down;
+  `socket.emitWithAck(...).timeout(ms)` is the natural primitive, and
+  `flushPending`'s resolve path already speaks the `{ ok: false }` shape.
+- **B. The join's move path can strand a session — latent.** In
+  `server/handlers.js`, the move frees the old seat (`old.standUp`) and
+  the session re-binds to the new table *before* `room.joinPlayer()` can
+  still return `null`. Today the pre-checks (the name-clash refusal
+  ahead of the move, and `joinPlayer`'s own checks) make that null
+  unreachable — but if it ever fires, the player ends up bound to the new
+  table with no seat, the old seat already freed, and the session never
+  cleaned up. Fix: give that failure path the cleanup (delete the
+  session, step the socket back to the lobby), or restructure so the
+  freeing runs only after the seating succeeds.
+- **C. `applyEvent`'s dedupe swallows genuine identical lines.** It keys
+  on `(at, text)` (`client/state.js`): two distinct log lines in the same
+  millisecond with the same text — two "checks", two "joins" from two
+  sockets — drop the second from the live feed. The next snapshot's tail
+  reconciles it, so the loss is transient, but the live feed can briefly
+  under-report. Fix if exactness ever matters: key on `(at, text, kind)`
+  plus a per-millisecond counter, or drop the dedupe and let the
+  snapshot reconciliation own the feed.
+- **D. `Sessions.bySocket` is an O(n) scan per message.** `server/connection.js`
+  — every handler's `me()` walks the whole registry. Fine at this scale;
+  if sessions grow, a reverse `socketId → session` map kept on
+  bind/disconnect/delete makes it O(1). (The same scan is why `bind`
+  doesn't sweep other sessions pointing at one socketId — unreachable
+  from the shipped client, per the connection audit's hardening notes.)
+- **E. `Table.stand()` repairs `b.startIdx`, and nothing reads it after
+  construction.** `poker.js` — the `Betting` constructor's lead walk is
+  the only reader, and it runs before any stand. Dead bookkeeping:
+  either strike the repair or comment it as kept-for-symmetry, so the
+  next reader doesn't hunt for the consumer.
+- **F. The grace timer's room resolution deserves its invariant
+  written down.** The disconnect handler's callback resolves
+  `lobby.get(s.tableName)` at fire time (`server/handlers.js`) — safe
+  only because `Lobby.remove`'s sweep deletes every bound session (and
+  `sessions.delete` clears the timer). A future path that removes a room
+  without sweeping would stand a *re-created* room of the same name.
+  Fix: capture the room (or its identity) when the timer arms, or
+  comment the invariant at both ends — the sweep and the callback.
+
+Verified sound along the way — don't re-audit from scratch: the grace
+timer's `if(s.socketId) return` re-check against the reconnect, and the
+timer's death on every session-removal path (`sessions.delete`, the
+sweep, `clearGrace` on close); the replaced socket (the old socket's
+disconnect is a `me()` no-op, and the join evicts the old socket from the
+old session's room); the timer re-arm discipline (`armTurn` clears and
+re-arms on every path — action, stand, set-away, timeout — `onHandOver`
+kills the turn timer, and the start timer funnels through
+`cancelStart`/`scheduleStart` with the gate re-checked every time); the
+result timer versus the empty-table showdown (`standUp` holds the room
+through showdown; `nextHand`'s empty check removes it); the
+server-authoritative actions (a stale client raise clamps to `raiseMax`,
+a sub-minimum raise is rejected by the engine — an ack error, never
+corruption); the mid-hand `stand()` index repairs (`hasActed` splice,
+the `current` repair including the nobody-can-act `next = -1` case, the
+button follow) and `evaluateStreet`'s live/done/runout paths; the
+move-before-bind ordering in `join` (the session points at the new table
+before the old room's `standUp` can sweep it); the stacks' write
+ordering (the cash-out save before the new table's `joinPlayer` reads
+it, `persistStacks` between hands, the admin's overrides persisting at
+once); and the turn-versus-grace ordering (the 30s turn timer folds a
+disconnected actor well inside the 120s grace that would stand them).
