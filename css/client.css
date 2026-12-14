@@ -432,7 +432,7 @@ p {
 }
 
 /* the fill itself: the buttons share the column's height evenly — a lone
-   button (Sit down, the win's Show, the short-shove All in) takes the
+   button (Sit down, the win's Show, the short-shove All In) takes the
    whole of it */
 .actCol > button {
   flex: 1 1 0;
@@ -464,7 +464,7 @@ p {
 }
 
 /* the raise component: the controls that decide how much goes in — the
-   slider and its caption, the pot presets, and All in — in one unit,
+   slider and its caption, the pot presets, and All In — in one unit,
    bare of chrome. It is the action area's right column, taking the slack
    so the slider runs long, its rows sharing the unit's height evenly and
    running its full width */
@@ -477,14 +477,14 @@ p {
 }
 
 /* the fill, as the actions' column's: the unit's three rows — the slider
-   with its caption, the preset trio, and All in — take even shares of
+   with its caption, the preset trio, and All In — take even shares of
    its height, each running the unit's full width (its auto-height
    foldings — the phone's beside the cards, the landscape's — have no
    slack to share and keep their content sizes). The bare rows wear the
    buttons' own chrome transparent — a 2px border (the UA's own width,
    what the buttons compute to) and the buttons' 0.1rem vertical
    padding — so all three start level from the same basis: the buttons
-   are content-box here, and All in's real border and padding would
+   are content-box here, and All In's real border and padding would
    otherwise start it 7.2px ahead of the bare rows. Box-sizing does
    not help — Chromium resolves a flex basis outside it */
 .raiseBox > * {
@@ -499,8 +499,8 @@ p {
    names them (btnFold, btnCall, btnCheck, btnPreset, btnRaise, btnAllin,
    sitDown, btnShow) — so the colours below never guess a button's place:
    the actions' column stacks as Check *or* Call, Raise, Fold (the lone
-   All in short of a raise range; the lone Show at an uncontested win),
-   and the component holds the presets and All in. They wear the header's
+   All In short of a raise range; the lone Show at an uncontested win),
+   and the component holds the presets and All In. They wear the header's
    plain button chrome — Join Table and friends — each in its flat role
    colour. */
 
@@ -592,10 +592,11 @@ p {
   }
 }
 
-/* All in: dark */
+/* All In: the presets' muted slate — the size-winder beside them, not a
+   commitment of its own, so it wears their tier's face */
 .btnAllin {
-  color: #f0f0f0;
-  background-color: #303030;
+  color: #cfd8dc;
+  background-color: #2c3c44;
 }
 
 /* --- seat quadrant --- */

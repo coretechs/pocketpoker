@@ -324,9 +324,9 @@ function renderActions (s) {
 	// both) opens it, then — when the stack can raise — Raise, and Fold
 	// closes the column. The raise component rides the area's right column:
 	// the slider with its running caption, the pot-fraction presets, and All
-	// in. All in only winds the slider to the top; the Raise button commits,
+	// in. All In only winds the slider to the top; the Raise button commits,
 	// its face turning ALL IN once the slider rides the max. Short of a
-	// raise range the component drops out and All in is a plain all-in call
+	// raise range the component drops out and All In is a plain all-in call
 	// in the column's place.
 	if(legal.check) left.append(actionButton("Check", () => act("check"), "btnCheck"));
 	if(legal.call) left.append(actionButton("Call " + legal.callAmount, () => act("call"), "btnCall"));
@@ -374,7 +374,7 @@ function renderActions (s) {
 		};
 
 		// the raise component: the controls that decide how much goes in —
-		// the slider, the presets, and All in — in one bordered unit. All in
+		// the slider, the presets, and All In — in one bordered unit. All In
 		// never fires on its own; it sets the slider to the max and lets the
 		// Raise button turn ALL IN and do the committing
 		raiseBox = el("div", "raiseBox");
@@ -382,14 +382,14 @@ function renderActions (s) {
 		sliderRow.append(label, slider);
 		let presetRow = el("div", "btnRow");
 		presetRow.append(presetButton("½ pot", 0.5), presetButton("¾ pot", 0.75), presetButton("Pot", 1));
-		let allin = el("button", "btnAllin", "All in");
+		let allin = el("button", "btnAllin", "All In");
 		allin.onclick = () => setRaise(legal.raiseMax);
 		raiseBox.append(sliderRow, presetRow, allin);
 
 		left.append(raiseBtn);
 	}
 	else {
-		left.append(actionButton("All in", () => act("allin"), "btnAllin"));
+		left.append(actionButton("All In", () => act("allin"), "btnAllin"));
 	}
 
 	left.append(actionButton("Fold", () => act("fold"), "btnFold"));
