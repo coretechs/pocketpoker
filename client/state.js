@@ -48,20 +48,41 @@ export function me () {
 export function applyState (s) {
 	STATE.snapshot = s;
 	STATE.tableName = s.table;
-	// the server's one log carries both feeds; they split here — the chat
-	// lines ride the chat pane, everything else the game log, each with
-	// its own cap so neither feed's spam evicts the other's history
+	// the server's one log carries both feeds; they split here. The game log
+	// takes the snapshot's non-chat tail wholesale — its own lines refill the
+	// feed a snapshot's window still shows. The chat splits too, but merges
+	// instead of replacing: the snapshot's tail is only the combined log's
+	// last `snapshotLog` lines, so a wholesale tail would evict the pane's
+	// chat lines the combined log had rotated out — the very thing the
+	// feeds' split exists to prevent. The snapshot's chat lines are the
+	// catch-up: lines the pane already carries stay (a line keys on its
+	// `at`+text, so none doubles), lines it missed join, and the feed sorts
+	// by arrival — a catch-up line older than the newest lands in its place,
+	// not after it. Lines carry the table they landed at, so a move to
+	// another table starts the feed over rather than mixing two tables'
+	// talk into one window. Each feed keeps its own cap of fifty.
 	STATE.log = s.log.filter(e => e.kind !== "chat");
-	STATE.chat = s.log.filter(e => e.kind === "chat").slice(-50);
+	let seen = new Set(),
+		mine = STATE.chat.filter(e => e.table === s.table);
+	for(let e of mine) seen.add(e.at + "\u0000" + e.text);
+	let merged = mine.concat(s.log.filter(e => e.kind === "chat")
+		.filter(e => !seen.has(e.at + "\u0000" + e.text))
+		.map(e => Object.assign({}, e, { table: s.table })));
+	merged.sort((a, b) => a.at - b.at);
+	STATE.chat = merged.slice(-50);
 	notify();
 }
 
 export function applyEvent (e) {
-	// a live log line — chat routes to its own feed. No dedupe here: two
-	// genuine lines can share a millisecond and a text, and an (at, text)
-	// key swallowed the second; a duplicated push is transient anyway —
-	// the next snapshot replaces each tail wholesale
+	// a live log line — chat routes to its own feed, tagged with the table
+	// it landed at (applyState's merge keys lines by table). No dedupe here:
+	// two genuine lines can share a millisecond and a text, and an (at,
+	// text) key swallowed the second. The game log's next snapshot
+	// reconciles a duplicated push away wholesale; the chat feed merges
+	// across snapshots now, so its doubled line stays until the cap evicts
+	// it — the rarer evil of the two
 	let feed = e.kind === "chat" ? STATE.chat : STATE.log;
+	if(e.kind === "chat") e.table = STATE.tableName;
 	feed.push(e);
 	if(feed.length > 50) feed.splice(0, feed.length - 50);
 	notify();

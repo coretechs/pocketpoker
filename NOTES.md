@@ -1,9 +1,29 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the show log line names the cards — 2026-12-13.)
+the chat feed merges across snapshots — 2026-12-13.)
 
 ## Where things stand
+
+- **The chat feed merges across snapshots (2026-12-13)**: the chat pane
+  stops losing its history under game spam. `applyState` split the
+  server's one log into the two feeds by replacing each tail wholesale —
+  and a snapshot only carries the combined log's last `snapshotLog` (30)
+  lines, so every snapshot evicted the pane's chat lines the combined log
+  had rotated out, undoing the very thing the feeds' split existed to
+  prevent. The chat now merges instead: the pane's lines stay, the
+  snapshot's missing lines join as the catch-up (a line keys on its
+  `at`+text, so none doubles), the feed sorts by arrival — a catch-up
+  line older than the newest lands in its place, not after it — and its
+  own cap of fifty still holds. Lines carry the table they landed at
+  (tagged in `applyEvent`, client-side only — no wire change), so a move
+  to another table still starts the feed over rather than mixing two
+  tables' talk into one window. The game log keeps its wholesale tail; a
+  duplicated live push in the chat now stays until the cap evicts it,
+  the rarer evil of the two. The state test grows the merge's pins: a
+  chat-less tail leaves the talk alone, the catch-up joins without
+  doubling, an older catch-up line sorts into its place, and the move's
+  snapshot starts the feed over. 230 tests, lint clean.
 
 - **The show log line names the cards (2026-12-13)**: the uncontested
   win's show no longer logs a bare "Ann shows" — `setShow`'s log line

@@ -109,8 +109,10 @@ test("state: snapshots, event dedupe, cap, errors, me(), clearSeat", async () =>
 
 	// the feed keeps what the wire pushes: a duplicated live line lands —
 	// the old (at, text) key swallowed it, along with genuine identical
-	// lines in the same millisecond — and the next snapshot's tail
-	// reconciles it away
+	// lines in the same millisecond. The game log's next snapshot tail
+	// reconciles the duplicate away; the chat feed merges across snapshots
+	// now (the test below pins it), so its doubled line stays until the
+	// cap evicts it
 	h.applyEvent({ at: 1, text: "Hand #1", kind: "hand" });
 	assert.equal(S.log.length, 2, "the duplicate push lands for now");
 	h.applyEvent({ at: 2, text: "Ada checks", kind: "action" });
@@ -120,7 +122,7 @@ test("state: snapshots, event dedupe, cap, errors, me(), clearSeat", async () =>
 	assert.equal(S.log.length, 1, "the snapshot's tail reconciles the feed");
 
 	h.applyEvent({ at: 2, text: "Ada: hi", kind: "chat" });
-	assert.equal(S.chat.length, 2, "a duplicated chat line lands for now too");
+	assert.equal(S.chat.length, 2, "a duplicated chat line lands too — the merge keeps it");
 
 	// each feed caps on its own: sixty chat lines neither fill nor evict
 	// the game log, and their own history keeps the newest fifty
@@ -139,6 +141,42 @@ test("state: snapshots, event dedupe, cap, errors, me(), clearSeat", async () =>
 	assert.equal(S.snapshot, null);
 	assert.equal(S.playerName, "");
 	assert.equal(h.local.getItem("playerName"), null);
+});
+
+test("state: the chat feed merges across snapshots — catch-up, no eviction, per table", async () => {
+	let h = await harness();
+	reset(h.S);
+	let S = h.S;
+
+	// the pane's chat lines survive a snapshot whose tail no longer carries
+	// them: game spam in the combined log never evicts the talk — the very
+	// thing the feeds' split exists for
+	h.applyState(snap({ log: [ { at: 1, text: "Ada: hi", kind: "chat" } ] }));
+	assert.equal(S.chat.length, 1, "the first tail rides the chat feed");
+	for(let i = 0; i < 40; i++) h.applyEvent({ at: 10 + i, text: "spam " + i, kind: "action" });
+	h.applyState(snap({ log: [ { at: 2, text: "Hand #2", kind: "hand" } ] }));
+	assert.equal(S.chat.length, 1, "a chat-less tail leaves the pane's chat alone");
+	assert.equal(S.chat[0].text, "Ada: hi", "the pane's own line stays");
+	assert.equal(S.log.length, 1, "the game log still takes the tail wholesale");
+
+	// the snapshot's chat lines are the catch-up: a line the pane missed
+	// joins, one it already carries doesn't double
+	h.applyState(snap({ log: [
+		{ at: 1, text: "Ada: hi", kind: "chat" },
+		{ at: 5, text: "Bob: hey", kind: "chat" }
+	] }));
+	assert.equal(S.chat.length, 2, "the missed line joins, the carried one doesn't double");
+	assert.deepEqual(S.chat.map(e => e.text), [ "Ada: hi", "Bob: hey" ], "in arrival order");
+
+	// a catch-up line older than the pane's newest lands in its place — the
+	// feed sorts by arrival, not by which side of the merge it rode
+	h.applyState(snap({ log: [ { at: 4, text: "Cy: yo", kind: "chat" } ] }));
+	assert.deepEqual(S.chat.map(e => e.text), [ "Ada: hi", "Cy: yo", "Bob: hey" ], "sorted by arrival");
+
+	// the feed is the table's: a move's snapshot starts it over rather than
+	// mixing two tables' talk into one window
+	h.applyState(snap({ table: "Ghost Table", log: [ { at: 9, text: "Al: welcome", kind: "chat" } ] }));
+	assert.deepEqual(S.chat.map(e => e.text), [ "Al: welcome" ], "the move's table starts the feed over");
 });
 
 test("hello: a changed server version asks the page to reload", async () => {
