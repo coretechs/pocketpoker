@@ -3,7 +3,7 @@
 // The client never advances the game directly: every intent goes through an
 // emit, and ack failures surface as log errors.
 
-import { STATE, applyState, applyEvent, applyError, applyConnection, applyHello, applyTables, applyPlayers, clearSeat } from "./state.js";
+import { STATE, applyState, applyEvent, applyError, applyConnection, applyHello, applyTables, applyPlayers, clearSeat, notify } from "./state.js";
 
 const socket = io(window.location.origin, { autoConnect: true });
 
@@ -163,6 +163,10 @@ export function join () {
 		tableName: STATE.tableName || undefined
 	};
 	if(STATE.spectator) payload.spectator = true;
+	// the name's proof rides the payload when the page holds it (the gate
+	// asked it with the name): the server claims a new name with it, or
+	// checks a held one against it
+	if(STATE.playerPin) payload.pin = STATE.playerPin;
 	// the locked table's password rides the payload when this page knows it
 	// (the lobby's join prompt fills the entry); the server gates fresh joins
 	// with it and lets the bound session's resume through without
@@ -180,6 +184,15 @@ export function join () {
 		// a refused password forgets the remembered one — the table's word
 		// has changed, and the next lobby click asks for it anew
 		else if(ack && ack.code === "bad-password") delete STATE.tablePasswords[STATE.tableName];
+		// the name's proof refused: the stored pin is missing or wrong — the
+		// pin is forgotten and the gate rises over the known name (the name
+		// stays: it is the login, and the gate pre-fills it for the retake)
+		else if(ack && (ack.code === "pin-required" || ack.code === "bad-pin")) {
+			STATE.playerPin = "";
+			localStorage.removeItem("playerPin");
+			STATE.gateError = ack.code === "bad-pin" ? "Wrong PIN — try again" : "This name needs a four-digit PIN";
+			notify();
+		}
 		return ack;
 	});
 }

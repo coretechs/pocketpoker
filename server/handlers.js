@@ -1,7 +1,7 @@
 // server/handlers.js — protocol v1: validated socket handlers.
 //
-// client → server: joinLobby, listTables, join (optional spectator flag and
-// password), leave, start, action, show, away, chat
+// client → server: joinLobby, listTables, join (the name's pin, optional
+// spectator flag and password), leave, start, action, show, away, chat
 // server → client: hello (this boot's version, and the server's clock),
 // state (sanitized snapshot), tables (lobby registry), players (the lobby's
 // connected players), event (log line), error (the un-acked pushes only)
@@ -16,6 +16,7 @@
 
 const { HOME_TABLE, MAX_PLAYERS } = require("./lobby.js");
 const { samePassword } = require("./admin.js");
+const { PIN_RE } = require("./pins.js");
 
 const ACTIONS = [ "fold", "check", "call", "raise", "allin" ];
 
@@ -78,6 +79,29 @@ function wire (io, lobby, sessions, options, version) {
 				// to the window from there.
 				room = lobby.get(tableName) || lobby.get(HOME_TABLE);
 			tableName = room.name;
+
+			// the name's proof: a name is an account, claimed once with its
+			// four-digit PIN and usable only with it. The check rides
+			// identity-first — ahead of the table's password and the cap,
+			// whose name this is being the more specific news. A held name
+			// wants the PIN and the proof must answer; a new name chooses it.
+			// The claim itself rides the join's success below — a refused join
+			// (a wrong password, a full table, a name clash) claims nothing.
+			// The store's absence (a lobby built without one) gates nothing,
+			// the ledger's and history's guard shape. Spectators are gated
+			// alike — the name is the account, seated or watching
+			let pin = payload && payload.pin !== undefined && payload.pin !== null ? String(payload.pin) : null,
+				pins = lobby.deps.pins;
+			if(pins) {
+				if(pin !== null && !PIN_RE.test(pin)) return fail(socket, ack, "bad-payload", "the PIN is four digits");
+				if(pins.has(name)) {
+					if(!pin) return fail(socket, ack, "pin-required", "that name is claimed — enter its PIN");
+					if(!pins.check(name, pin)) return fail(socket, ack, "bad-pin", "wrong PIN");
+				}
+				else if(!pin) {
+					return fail(socket, ack, "pin-required", "a new name chooses a PIN");
+				}
+			}
 
 			// the locked table's gate: a fresh joiner — seated or watching —
 			// must carry the password, compared in constant time like the
@@ -171,6 +195,13 @@ function wire (io, lobby, sessions, options, version) {
 					? name + (wasSpectator ? " reconnects" : " joins to watch")
 					: name + (reconnecting ? " reconnects" : " joins") + (wasSeated ? "" : " and takes a seat"),
 				"join");
+			// the claim's settle: the join's word is the claim's — the name
+			// passes every gate above and takes its seat, and only then becomes
+			// the account it will be (a held name needs no claiming)
+			if(pins && !pins.has(name)) {
+				pins.claim(name, pin);
+				pins.save();
+			}
 			room.sync();
 			lobby.broadcastTables();
 			done(ack, { ok: true });

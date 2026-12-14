@@ -19,7 +19,7 @@ back office. Node >= 26.15.
 ```sh
 npm install
 npm start           # http://localhost:8442 (PORT env to change)
-npm test            # node --test test/ — expect green (233 tests at time of writing)
+npm test            # node --test test/ — expect green (264 tests at time of writing)
 npm run lint        # eslint — must stay clean
 DEBUG=1 npm start   # engine + socket tracing on stdout
 ```
@@ -32,17 +32,17 @@ engine/             pure, zero I/O, zero deps: deck, evaluator, pots, betting, r
 server/             server.js (bootstrap), lobby.js (rooms, timers, snapshots,
                     hand recording), connection.js (sessions, reconnect
                     grace), handlers.js (protocol v1), ledger.js (admin chip
-                    history — one of the two persisted files), history.js
-                    (settled hands — the other), replay.js (a recorded hand
-                    re-run on a fresh table), admin.js (password gate, roster,
-                    overrides)
+                    history — one of the three persisted files), history.js
+                    (settled hands — the second), pins.js (the name registry
+                    — the third), replay.js (a recorded hand re-run on a
+                    fresh table), admin.js (password gate, roster, overrides)
 client/             main.js, state.js, render.js (signature-keyed DOM, no
                     logic), actions.js (intents → emit, offline queue), admin.js
 css/ base.css (tokens, linked first), client.css, admin.css
 html/               index.html, admin.html
-test/               engine units, sims, lobby/ledger/history/replay units,
-                    protocol + persistence suites over real sockets, jsdom
-                    client/admin
+test/               engine units, sims, lobby/ledger/history/pins/replay
+                    units, protocol + persistence suites over real sockets,
+                    jsdom client/admin
 ```
 
 Design rules: the engine owns all state (clients render snapshots, emit
@@ -51,9 +51,11 @@ per table after every transition (hole cards to their owner only); chip
 conservation — Σ chips + Σ wagers + Σ pot is constant through a hand,
 asserted after every action in the sims. Stacks live in the run, not in a
 file: every join, rejoin, and move re-buys at the default (1000). Identity
-(playerId, name) lives in the browser's `localStorage`; two gitignored files
-persist — the ledger (`ledger.json`, admin chip changes) and the settled
-hands' history (`history.json`, one replayable record per hand).
+(playerId, name, pin) lives in the browser's `localStorage`; three
+gitignored files persist — the ledger (`ledger.json`, admin chip changes),
+the settled hands' history (`history.json`, one replayable record per
+hand), and the name registry (`pins.json`, one entry per claimed name —
+the sha256 of its PIN).
 
 ## Conventions
 
@@ -166,6 +168,13 @@ These cost debugging time; don't "simplify" them away.
     `--test-isolation=none` for differential runs.
 17. **express 5's path-to-regexp v8**: `*` routes need a name (e.g.
     `/*splat`) if new catch-all routes are ever added.
+18. **The pin gate is identity-first**: the pin check rides `join` ahead of
+    the locked table's password, the cap, and `name-taken` — "whose name is
+    this" is the more specific news. `name-taken` stays alive beneath it as
+    the same-table guard (the owner's second browser, matching pin, still
+    trips it). The claim rides the join's success — a refused join (wrong
+    password, full table) claims nothing — and the file carries only sha256
+    hex, the digits never reaching the disk.
 
 ## Backlog (open)
 
@@ -201,9 +210,10 @@ These cost debugging time; don't "simplify" them away.
   and the short-stack sit-out rule interact with the balance; whether
   bank movements ride the ledger as entries; and what the client shows (a
   bank figure in the lobby beside the buy-in?).
-- **PIN authentication**: the login gate (the title page's name prompt)
-  made the name the identity's front door — and the only credential there
-  is: anyone may sit under any free name. A PIN system would put a real
-  secret behind the login — a per-player PIN set or entered at the gate and
-  checked server-side — with the bank and the ban list keying off the
-  authenticated identity. The gate is the surface it lands on.
+- **PIN authentication — the rest of it**: shipped — every name is an
+  account, claimed once with its four-digit PIN at the gate and checked
+  identity-first on `join` (`pins.json`, the registry beside the ledger and
+  the history); a wrong or missing pin raises the gate over the known name.
+  What remains open: no lost-pin recovery (a lost pin means a new name; an
+  admin pin-reset would be the remedy), and the bank and the ban list
+  keying off the now-authenticated identity.

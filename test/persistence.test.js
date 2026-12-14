@@ -20,11 +20,15 @@ function tempFile (t) {
 	return path.join(dir, "ledger.json");
 }
 
+// the harness's constant PIN: every join rides it
+const PIN = "1234";
+
 async function boot (ledgerPath, options) {
 	return start({
 		port: 0,
 		ledgerPath: ledgerPath,
 		historyPath: path.join(path.dirname(ledgerPath), "history.json"),
+		pinsPath: path.join(path.dirname(ledgerPath), "pins.json"),
 		adminPassword: "s3cret",
 		options: Object.assign({ turnMs: 5000, startMs: 5000, resultMs: 120, graceMs: 30000 }, options)
 	});
@@ -65,7 +69,7 @@ function makePlayer (srv, id, name) {
 		w.socket.emit(msg, payload, ack => resolve(ack));
 	});
 
-	w.join = () => w.emit("join", { playerId: w.id, name: w.name });
+	w.join = () => w.emit("join", { playerId: w.id, name: w.name, pin: PIN });
 	w.seated = () => w.until(s => s.status === "waiting" && s.you && s.you.seat >= 0, name + " seated");
 
 	// the admin page's socket, signed in: it never joins a table
@@ -255,4 +259,36 @@ test("persistence: the flush lands by rename, leaving no side file behind", asyn
 		"the note is on disk, whole");
 	assert.equal(fs.existsSync(ledgerPath + ".tmp"), false,
 		"the side file renamed into place, nothing left behind");
+});
+
+test("persistence: a claimed name's pin survives a restart", async t => {
+	let ledgerPath = tempFile(t);
+	let srv1 = await boot(ledgerPath);
+	let [ p0 ] = await joinPlayers(srv1, [ "p0" ]);   // Player0 claimed with the harness PIN
+
+	await shutdown(srv1, [ p0 ]);
+
+	// a fresh server on the same files: the registry stands
+	let srv2 = await boot(ledgerPath);
+	let admin = makePlayer(srv2, "adm", "Adm"),
+		stranger = makePlayer(srv2, "x1", "Player0"),
+		owner = makePlayer(srv2, "x2", "Player0");
+	t.after(() => shutdown(srv2, [ admin, stranger, owner ]));
+
+	let ack = await admin.signIn();
+	assert.equal(ack.ok, true);
+
+	// a stranger under the claimed name is refused across the restart —
+	// wrong pin, and pinless alike
+	ack = await stranger.emit("join", { playerId: "x1", name: "Player0", pin: "9999" });
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "bad-pin", "the claim stands across the restart");
+	ack = await stranger.emit("join", { playerId: "x1", name: "Player0" });
+	assert.equal(ack.code, "pin-required");
+
+	// the owner's proof answers, and the seat re-buys as always
+	ack = await owner.emit("join", { playerId: "x2", name: "Player0", pin: PIN });
+	assert.equal(ack.ok, true, "the owner's proof answers");
+	await owner.seated();
+	assert.equal(owner.latest().players.find(p => p.id === "x2").chips, 1000, "the rejoin rebuys at the default");
 });

@@ -11,11 +11,18 @@ const os = require("node:os");
 const path = require("node:path");
 const { io: connect } = require("socket.io-client");
 const { start } = require("../server/server.js");
+const { hash } = require("../server/pins.js");
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// every boot gets its own ledger and history file, so each test starts from
-// an empty history instead of inheriting what an earlier test noted
+// the harness's constant PIN: every join rides it, so a shared name across
+// tables within one test is the same account, not a clash — the pin tests
+// below ride their own
+const PIN = "1234";
+
+// every boot gets its own ledger, history, and pins file, so each test starts
+// from an empty history and an empty registry instead of inheriting what an
+// earlier test noted
 const ledgerDir = fs.mkdtempSync(path.join(os.tmpdir(), "pokerpoker-protocol-"));
 let bootCount = 0;
 test.after(() => fs.rmSync(ledgerDir, { recursive: true, force: true }));
@@ -26,6 +33,7 @@ async function boot (options, ledgerPath, adminPassword, adminThrottle, historyP
 		port: 0,
 		ledgerPath: ledgerPath || path.join(ledgerDir, "ledger-" + n + ".json"),
 		historyPath: historyPath || path.join(ledgerDir, "history-" + n + ".json"),
+		pinsPath: path.join(ledgerDir, "pins-" + n + ".json"),
 		adminPassword: adminPassword,
 		adminThrottle: adminThrottle,
 		options: Object.assign({ turnMs: 2000, startMs: 60, resultMs: 120, graceMs: 30000 }, options)
@@ -86,8 +94,8 @@ function makePlayer (srv, id, name) {
 		});
 	});
 
-	w.join = () => w.emit("join", { playerId: w.id, name: w.name });
-	w.joinTable = tableName => w.emit("join", { playerId: w.id, name: w.name, tableName: tableName });
+	w.join = () => w.emit("join", { playerId: w.id, name: w.name, pin: PIN });
+	w.joinTable = tableName => w.emit("join", { playerId: w.id, name: w.name, tableName: tableName, pin: PIN });
 	w.seated = () => w.until(s => s.status === "waiting" && s.you && s.you.seat >= 0, name + " seated");
 
 	// wait for a broadcast table list to satisfy pred (the shared waiters fire
@@ -353,10 +361,10 @@ test("blinds: the schedule escalates hand by hand over the wire", async t => {
 	ack = await admin.emit("adminCreateTable", { name: "Esc", levels: "10/25, 20/40", escalation: { unit: "rounds", every: 1 } });
 	assert.equal(ack.ok, true);
 
-	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "Esc" });
+	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "Esc", pin: PIN });
 	assert.equal(ack.ok, true);
 	await p0.seated();
-	ack = await p1.emit("join", { playerId: "p1", name: "Player1", tableName: "Esc" });
+	ack = await p1.emit("join", { playerId: "p1", name: "Player1", tableName: "Esc", pin: PIN });
 	assert.equal(ack.ok, true);
 	await p1.seated();
 
@@ -558,7 +566,7 @@ test("join: a name clash at the new table keeps the old seat", async t => {
 	await p2.seated();
 
 	// p1 tries to move to the High Table under the name p2 already holds
-	ack = await p1.emit("join", { playerId: "p1", name: "Player0", tableName: "High Table" });
+	ack = await p1.emit("join", { playerId: "p1", name: "Player0", tableName: "High Table", pin: PIN });
 	assert.equal(ack.ok, false);
 	assert.equal(ack.code, "name-taken");
 
@@ -567,7 +575,7 @@ test("join: a name clash at the new table keeps the old seat", async t => {
 	assert.equal(s.players.find(p => p.id === "p1").name, "Player1", "the seat kept its name");
 
 	// a move under a free name works as before
-	ack = await p1.emit("join", { playerId: "p1", name: "Al", tableName: "High Table" });
+	ack = await p1.emit("join", { playerId: "p1", name: "Al", tableName: "High Table", pin: PIN });
 	assert.equal(ack.ok, true);
 	s = await p1.until(x => x.table === "High Table" && x.you && x.you.seat >= 0, "the move lands");
 	assert.equal(s.players.length, 2, "the High Table holds p2 and the renamed p1");
@@ -650,7 +658,7 @@ test("join: the table holds nine — a tenth fresh joiner is refused", async t =
 	await players[0].seated();
 
 	// spectators take no seat: the full table still watches them in
-	ack = await spec.emit("join", { playerId: "sp", name: "Watcher", spectator: true });
+	ack = await spec.emit("join", { playerId: "sp", name: "Watcher", spectator: true, pin: PIN });
 	assert.equal(ack.ok, true);
 
 	// the registry carries the cap, so the lobby can grey out a full table
@@ -688,7 +696,7 @@ test("join: a locked table asks its password — the bound session resumes witho
 	ack = await p0.joinTable("VIP");
 	assert.equal(ack.ok, false);
 	assert.equal(ack.code, "password-required");
-	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "VIP", password: "nope" });
+	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "VIP", password: "nope", pin: PIN });
 	assert.equal(ack.ok, false);
 	assert.equal(ack.code, "bad-password");
 
@@ -698,11 +706,11 @@ test("join: a locked table asks its password — the bound session resumes witho
 	assert.ok(s.you && s.you.seat >= 0, "p0 never left the House Table");
 
 	// the watch is gated the same: a locked table admits no fresh watcher
-	ack = await spec.emit("join", { playerId: "sp", name: "Watcher", tableName: "VIP", spectator: true });
+	ack = await spec.emit("join", { playerId: "sp", name: "Watcher", tableName: "VIP", spectator: true, pin: PIN });
 	assert.equal(ack.code, "password-required");
 
 	// the right password seats — and carries the move through
-	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "VIP", password: "s3cret" });
+	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "VIP", password: "s3cret", pin: PIN });
 	assert.equal(ack.ok, true);
 	s = await p0.until(x => x.table === "VIP" && x.you && x.you.seat >= 0, "the move lands");
 	assert.equal(s.players.length, 1);
@@ -926,7 +934,7 @@ test("start: a seatless disconnect leaves the armed countdown alone", async t =>
 
 	let spec = await makePlayer(srv, "sp0", "Wendy");
 	t.after(() => spec.socket.disconnect());
-	let ack = await spec.emit("join", { playerId: "sp0", name: "Wendy", spectator: true });
+	let ack = await spec.emit("join", { playerId: "sp0", name: "Wendy", spectator: true, pin: PIN });
 	assert.equal(ack.ok, true);
 	await spec.until(x => x.spectator === true, "the watcher settles");
 
@@ -985,7 +993,7 @@ test("spectate: a watcher follows the hand without a seat or hole cards", async 
 
 	// joining with the spectator flag takes no seat
 	let spec = await makePlayer(srv, "sp0", "Wendy");
-	let ack = await spec.emit("join", { playerId: "sp0", name: "Wendy", spectator: true });
+	let ack = await spec.emit("join", { playerId: "sp0", name: "Wendy", spectator: true, pin: PIN });
 	assert.equal(ack.ok, true);
 
 	let s = await spec.until(x => x.spectator === true && x.status === "waiting", "spectator state");
@@ -1020,7 +1028,7 @@ test("spectate: a watcher follows the hand without a seat or hole cards", async 
 	spec.socket.disconnect();
 	let spec2 = await makePlayer(srv, "sp0", "Wendy");
 	t.after(() => spec2.socket.disconnect());
-	ack = await spec2.emit("join", { playerId: "sp0", name: "Wendy", spectator: true });
+	ack = await spec2.emit("join", { playerId: "sp0", name: "Wendy", spectator: true, pin: PIN });
 	assert.equal(ack.ok, true);
 	s = await spec2.until(x => x.spectator === true && x.you === null, "the watch resumes");
 	assert.ok(spec2.events.some(e => /Wendy reconnects/.test(e.text)), "reconnect logged");
@@ -1043,7 +1051,7 @@ test("join: a seated player flipping to spectate logs a fresh watch, not a recon
 	// the type the session carried *before* the bind
 	let flip = await makePlayer(srv, "p0", "Player0");
 	t.after(() => flip.socket.disconnect());
-	let ack = await flip.emit("join", { playerId: "p0", name: "Player0", spectator: true });
+	let ack = await flip.emit("join", { playerId: "p0", name: "Player0", spectator: true, pin: PIN });
 	assert.equal(ack.ok, true);
 
 	let watched = null;
@@ -1161,7 +1169,7 @@ test("lobby: the connected players ride the registry pushes", async t => {
 	assert.deepEqual(list.map(p => p.name).sort(), [ "Player0", "Player1" ]);
 
 	// the watch joins beside them, cued as watching — no seat, same table
-	ack = await p2.emit("join", { playerId: "p2", name: "Player2", spectator: true });
+	ack = await p2.emit("join", { playerId: "p2", name: "Player2", spectator: true, pin: PIN });
 	assert.equal(ack.ok, true);
 	list = await p1.playersUntil(l => l.some(p => p.id === "p2"), "the watch shows up");
 	assert.equal(list.find(p => p.id === "p2").status, "watching");
@@ -1498,7 +1506,7 @@ test("admin: sit-outs, tables, broadcasts, sessions, and sign-out", async t => {
 	t.after(() => cat.socket.disconnect());
 	ack = await admin.emit("adminCreateTable", { name: "Ghost Table" });
 	assert.equal(ack.ok, true);
-	ack = await cat.emit("join", { playerId: "cat", name: "Cat", tableName: "Ghost Table", spectator: true });
+	ack = await cat.emit("join", { playerId: "cat", name: "Cat", tableName: "Ghost Table", spectator: true, pin: PIN });
 	assert.equal(ack.ok, true);
 	await cat.until(x => x.table === "Ghost Table", "the watcher settles");
 
@@ -1669,7 +1677,7 @@ test("admin: kick takes a player off the table and steps the window back to the 
 	assert.equal(ack.ok, true);
 	let cat = await makePlayer(srv, "cat", "Cat");
 	t.after(() => cat.socket.disconnect());
-	ack = await cat.emit("join", { playerId: "cat", name: "Cat", tableName: "Ghost Table", spectator: true });
+	ack = await cat.emit("join", { playerId: "cat", name: "Cat", tableName: "Ghost Table", spectator: true, pin: PIN });
 	assert.equal(ack.ok, true);
 	await cat.until(x => x.table === "Ghost Table", "the watcher settles");
 
@@ -1738,10 +1746,10 @@ test("admin: createTable opens a configured table, deleteTable sweeps its player
 		p1 = await makePlayer(srv, "p1", "Player1");
 	t.after(() => shutdown(srv, [ p0, p1 ]));
 
-	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "High Rollers" });
+	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "High Rollers", pin: PIN });
 	assert.equal(ack.ok, true);
 	await p0.seated();
-	ack = await p1.emit("join", { playerId: "p1", name: "Player1", tableName: "High Rollers" });
+	ack = await p1.emit("join", { playerId: "p1", name: "Player1", tableName: "High Rollers", pin: PIN });
 	assert.equal(ack.ok, true);
 	await p1.seated();
 
@@ -1776,7 +1784,7 @@ test("end-session: the last seated player's end leaves the home room intact", as
 	let ack = await p0.join();
 	assert.equal(ack.ok, true);
 	await p0.seated();
-	ack = await spec.emit("join", { playerId: "sp", name: "Watcher", spectator: true });
+	ack = await spec.emit("join", { playerId: "sp", name: "Watcher", spectator: true, pin: PIN });
 	assert.equal(ack.ok, true);
 	await spec.until(x => x.spectator === true, "the watcher settles");
 
@@ -1825,10 +1833,10 @@ test("end-session: a non-home room emptied by its last end sweeps its sessions t
 
 	// the table is born from the lobby's create — a join never opens one
 	srv.lobby.createTable("High Table");
-	let ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "High Table" });
+	let ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "High Table", pin: PIN });
 	assert.equal(ack.ok, true);
 	await p0.until(x => x.table === "High Table" && x.you && x.you.seat >= 0, "p0 seated");
-	ack = await spec.emit("join", { playerId: "sp", name: "Watcher", tableName: "High Table", spectator: true });
+	ack = await spec.emit("join", { playerId: "sp", name: "Watcher", tableName: "High Table", spectator: true, pin: PIN });
 	assert.equal(ack.ok, true);
 	await spec.until(x => x.spectator === true, "the watcher settles");
 
@@ -1854,7 +1862,7 @@ test("end-session: a non-home room emptied by its last end sweeps its sessions t
 	// the cash-out stack rides the store: the table's name grown again — the
 	// lobby's create line, as ever — and rejoining it re-seats on it
 	srv.lobby.createTable("High Table");
-	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "High Table" });
+	ack = await p0.emit("join", { playerId: "p0", name: "Player0", tableName: "High Table", pin: PIN });
 	assert.equal(ack.ok, true);
 	let s = await p0.until(x => x.table === "High Table" && x.you && x.you.seat >= 0, "the re-seat");
 	assert.ok(p0.events.some(e => /Player0 joins and takes a seat/.test(e.text)), "the rejoin re-seats from the lobby");
@@ -2081,7 +2089,7 @@ test("replay: the admin's seed — two same-seed tables deal identically, and th
 	t.after(() => shutdown(srv, [ p0, p1, p2, p3 ]));
 
 	for(let [ p, id, name, table ] of [ [ p0, "p0", "Player0", "One" ], [ p1, "p1", "Player1", "One" ], [ p2, "p2", "Player0", "Two" ], [ p3, "p3", "Player1", "Two" ] ]) {
-		ack = await p.emit("join", { playerId: id, name: name, tableName: table });
+		ack = await p.emit("join", { playerId: id, name: name, tableName: table, pin: PIN });
 		assert.equal(ack.ok, true, p.name + " joins " + table);
 		await p.until(x => x.table === table && x.you && x.you.seat >= 0, p.name + " seated");
 	}
@@ -2135,4 +2143,68 @@ test("replay: the admin's seed — two same-seed tables deal identically, and th
 	ack = await admin.emit("adminTables", {});
 	assert.equal(ack.tables.some(x => x.name === "X"), false, "the refused creates left nothing behind");
 	assert.equal(ack.tables.find(x => x.name === "Zero").seed, 0);
+});
+
+test("pins: a name is an account — claimed once, usable only with its pin", async t => {
+	let srv = await boot({ startMs: 5000, turnMs: 5000 }, undefined, "s3cret");
+	let admin = await makePlayer(srv, "adm", "Adm");
+	t.after(() => shutdown(srv, [ admin ]));
+
+	let ack = await admin.emit("adminLogin", { password: "s3cret" });
+	assert.equal(ack.ok, true);
+	ack = await admin.emit("adminCreateTable", { name: "Other" });
+	assert.equal(ack.ok, true);
+
+	let p0 = await makePlayer(srv, "p0", "Player0"),
+		p1 = await makePlayer(srv, "p1", "Player1"),
+		spec = await makePlayer(srv, "sp", "Watcher");
+	t.after(() => shutdown(srv, [ p0, p1, spec ]));
+
+	// a new name without a pin is refused — and claims nothing
+	ack = await p0.emit("join", { playerId: "p0", name: "Player0" });
+	assert.equal(ack.ok, false);
+	assert.equal(ack.code, "pin-required");
+	assert.equal(fs.existsSync(srv.pins.filePath), false, "a refused join claims nothing");
+
+	// a pin off its four digits is a bad payload — a string off its digits,
+	// a number off its digits alike
+	ack = await p0.emit("join", { playerId: "p0", name: "Player0", pin: "12a" });
+	assert.equal(ack.code, "bad-payload");
+	ack = await p0.emit("join", { playerId: "p0", name: "Player0", pin: 123 });
+	assert.equal(ack.code, "bad-payload", "a number off its digits too");
+	assert.equal(fs.existsSync(srv.pins.filePath), false, "and still nothing claimed");
+
+	// the claim: the four digits ride, the name is taken, and the file
+	// carries the hash — never the digits
+	ack = await p0.emit("join", { playerId: "p0", name: "Player0", pin: "1234" });
+	assert.equal(ack.ok, true, "the new name chooses its pin and joins");
+	await p0.seated();
+	let file = JSON.parse(fs.readFileSync(srv.pins.filePath, "utf8"));
+	assert.equal(file.pins.Player0.pin, hash("1234"), "the claim rests as the sha256 hex");
+	assert.ok(isFinite(file.pins.Player0.at), "the claim carries its time");
+	assert.deepEqual(Object.keys(file.pins), [ "Player0" ]);
+
+	// the held name: the proof answers before the clash — identity first.
+	// Player0 sits at the home table, so p1's join under it trips name-taken
+	// once the pin passes, and bad-pin ahead of it when it does not
+	ack = await p1.emit("join", { playerId: "p1", name: "Player0", pin: "9999" });
+	assert.equal(ack.code, "bad-pin", "a stranger's proof is refused before the clash");
+	ack = await p1.emit("join", { playerId: "p1", name: "Player0" });
+	assert.equal(ack.code, "pin-required", "and a pinless one with it");
+	ack = await p1.emit("join", { playerId: "p1", name: "Player0", pin: "1234", tableName: "Other" });
+	assert.equal(ack.ok, true, "the owner's proof carries the name to another table");
+	await p1.seated();
+
+	// spectators are gated alike — the name is the account, watching included
+	ack = await spec.emit("join", { playerId: "sp", name: "Player0", spectator: true });
+	assert.equal(ack.code, "pin-required", "the watch owes the proof too");
+	ack = await spec.emit("join", { playerId: "sp", name: "Player0", pin: "1234", spectator: true });
+	assert.equal(ack.ok, true, "the owner's watch rides the same claim");
+
+	// the owner's second browser at the same table still trips the per-table
+	// guard — the pin passes, name-taken answers beneath it
+	let p2 = await makePlayer(srv, "p2", "Player2");
+	t.after(() => shutdown(srv, [ p2 ]));
+	ack = await p2.emit("join", { playerId: "p2", name: "Player0", pin: "1234" });
+	assert.equal(ack.code, "name-taken", "the same table keeps one player per name");
 });

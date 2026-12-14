@@ -60,6 +60,8 @@ function reset (S, patch) {
 	S.serverOffset = 0;
 	S.playerId = "you";
 	S.playerName = "You";
+	S.playerPin = "";
+	S.gateError = "";
 	S.tableName = "House Table";
 	S.socketConnected = true;
 	Object.assign(S, patch);
@@ -1389,43 +1391,106 @@ test("links: the page's foot carries the Admin and GitHub links, centred", async
 	assert.equal(links[2].getAttribute("href"), "https://github.com/coretechs/pocketpoker");
 });
 
-test("login gate: the title page stands up until the browser holds a name", async () => {
+test("login gate: the title page stands up until the browser holds a name and its pin", async () => {
 	let h = await harness();
-	reset(h.S, { playerName: "", tableName: "" });
+	reset(h.S, { playerName: "", playerPin: "", tableName: "" });
 	h.initDom();
 	h.render();
 
-	// first visit: the gate — the chip, the title, and the prompt, focused
+	// first visit: the gate — the chip, the title, and the two-field prompt,
+	// the name focused
 	assert.equal(h.$("gate").hidden, false);
 	assert.equal(h.$("gateTitle").textContent, "Pocket Poker");
 	assert.equal(h.$("gateLogo").getAttribute("src"), "images/logo.svg");
 	assert.equal(h.$("nameInput").getAttribute("maxlength"), "24", "the server's cap");
+	assert.equal(h.$("pinInput").getAttribute("maxlength"), "4", "the pin's four digits");
 	assert.equal(h.dom.window.document.activeElement, h.$("nameInput"));
 
 	// an empty answer leaves the gate up and rides nothing
 	h.$("nameInput").value = "   ";
+	h.$("pinInput").value = "";
 	h.$("nameGo").click();
 	await settle();
 	assert.equal(h.$("gate").hidden, false, "the empty answer leaves the gate up");
 	assert.equal(h.S.playerName, "");
 	assert.equal(fake.sent.length, 0, "and nothing rides the wire");
 
-	// the answer is the login: trimmed, stored, and the gate stands down
-	// under the lobby — Enter rides the button
-	h.$("nameInput").value = "  Bob  ";
-	h.$("nameInput").dispatchEvent(new h.dom.window.KeyboardEvent("keydown", { key: "Enter" }));
+	// a name alone is not a login: the four digits are owed too, and the
+	// focus rides the field to fill
+	h.$("nameInput").value = "Bob";
+	h.$("nameGo").click();
+	await settle();
+	assert.equal(h.$("gate").hidden, false, "the name without a pin leaves the gate up");
+	assert.equal(h.dom.window.document.activeElement, h.$("pinInput"));
+
+	// the answers are the login: trimmed, stored together, and the gate
+	// stands down under the lobby — Enter rides the button
+	h.$("pinInput").value = "4321";
+	h.$("pinInput").dispatchEvent(new h.dom.window.KeyboardEvent("keydown", { key: "Enter" }));
 	await settle();
 	assert.equal(h.S.playerName, "Bob", "trimmed");
-	assert.equal(h.local.getItem("playerName"), "Bob", "stored the moment it is given");
+	assert.equal(h.S.playerPin, "4321");
+	assert.equal(h.local.getItem("playerName"), "Bob", "stored the moment they are given");
+	assert.equal(h.local.getItem("playerPin"), "4321");
 	assert.equal(h.$("gate").hidden, true);
 	assert.equal(h.$("lobby").hidden, false, "the lobby waits under the gate");
 
-	// a stored name opens straight through: no gate, no prompt
+	// a stored name and pin open straight through: no gate, no prompt
 	let h2 = await harness();
 	reset(h2.S);
 	h2.initDom();
 	h2.render();
 	assert.equal(h2.$("gate").hidden, true);
+});
+
+test("login gate: a refused join raises the gate over the known name", async () => {
+	let h = await harness();
+	reset(h.S, { playerPin: "1234" });
+	h.local.setItem("playerPin", "1234");
+	h.initDom();
+
+	// the resume join on connect comes back refused — the pin wrong
+	fake.reply = { ok: false, code: "bad-pin", message: "wrong PIN" };
+	fake.handlers.connect();
+	await settle();
+
+	// the gate rises over the known name: pre-filled, the error shown, the
+	// focus riding the pin — and the wrong pin is forgotten
+	assert.equal(h.$("gate").hidden, false);
+	assert.equal(h.$("nameInput").value, "You", "the known name pre-fills");
+	assert.equal(h.$("gateErr").hidden, false);
+	assert.equal(h.$("gateErr").textContent, "Wrong PIN — try again");
+	assert.equal(h.dom.window.document.activeElement, h.$("pinInput"));
+	assert.equal(h.S.playerPin, "", "the wrong pin is forgotten");
+	assert.equal(h.local.getItem("playerPin"), null);
+
+	// the retake: the four digits answer, and the gate stands down again
+	h.$("pinInput").value = "4321";
+	h.$("nameGo").click();
+	await settle();
+	assert.equal(h.S.playerPin, "4321");
+	assert.equal(h.local.getItem("playerPin"), "4321");
+	assert.equal(h.$("gate").hidden, true);
+	assert.equal(h.S.gateError, "");
+
+	// a pinless name refuses the same way — the gate's line reads its own
+	// (the migration shape: a stored name, no pin yet)
+	h.S.playerPin = "";
+	fake.reply = { ok: false, code: "pin-required", message: "that name is claimed — enter its PIN" };
+	fake.handlers.connect();
+	await settle();
+	assert.equal(h.$("gate").hidden, false, "the pinless resume raises the gate too");
+	assert.equal(h.$("gateErr").textContent, "This name needs a four-digit PIN");
+
+	// and the pin rides the wire: the resume join of a page holding one
+	fake.reply = { ok: true };
+	h.S.playerPin = "4321";
+	fake.handlers.connect();
+	await settle();
+	assert.deepEqual(fake.sent[fake.sent.length - 1], {
+		msg: "join",
+		payload: { playerId: "you", name: "You", tableName: "House Table", pin: "4321" }
+	});
 });
 
 test("lobby: the registry arrives on connect, not only on broadcasts", async () => {

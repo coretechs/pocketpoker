@@ -146,6 +146,18 @@ p {
   padding: 0 0.5rem;
 }
 
+/* the name's proof: the four digits, kept short beside the name */
+#pinInput {
+  width: 5rem;
+  padding: 0 0.5rem;
+}
+
+/* the gate's error line: a refused join's word over the pre-filled name —
+   the log's own red, no italic aside */
+#gateErr {
+  margin: 0;
+}
+
 /* the one warm button on the title page: the Raise face — gold, dark ink.
    No floor of its own here: the base's button minimum sets the desktop's
    32px, and the phone query's thumb rule (2.75rem) lifts it unopposed */

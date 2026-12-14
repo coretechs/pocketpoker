@@ -8,6 +8,13 @@ import { clearPending } from "./actions.js";
 export const STATE = {
 	playerId: "",
 	playerName: "",
+	// the name's proof: the four-digit PIN the gate takes with it, stored
+	// beside the name — the server claims or checks the pair, and a wrong or
+	// missing one is forgotten by the ack, the gate rising again
+	playerPin: "",
+	// the gate's error line: the message a refused join leaves for the gate
+	// to show over the pre-filled name ("" when none)
+	gateError: "",
 	tableName: "",
 	// the locked tables' passwords, keyed by table name and kept in memory
 	// only: the lobby's join prompt fills an entry, actions.js's join rides

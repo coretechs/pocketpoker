@@ -13,19 +13,23 @@
 </head>
 <body>
 <!-- the login gate: the pre-identity home page — the chip, the title, and
-     the one prompt a first visit answers. render() stands it up while the
-     browser holds no name; the answer is the login, stored and never asked
-     again. (A PIN system is the future's door.) -->
+     the two-field prompt a first visit answers. render() stands it up while
+     the browser holds no name (or the server refuses the stored pin); the
+     answers are the login, stored and never asked again — the name claimed
+     once, the pin its proof. -->
 <div id="gate" hidden>
 	<div id="gateBox">
 		<img id="gateLogo" src="images/logo.svg" width="132" height="132" alt="">
 		<h1 id="gateTitle">Pocket Poker</h1>
-		<p id="gateTag" class="hint">Texas Hold'em, straight to the browser. Name yourself to take a seat.</p>
+		<p id="gateTag" class="hint">Texas Hold'em, straight to the browser. Name yourself and a four-digit PIN — the name is yours alone.</p>
 		<div id="gateRow">
 			<label for="nameInput">Your name?</label>
 			<input type="text" id="nameInput" maxlength="24" autocomplete="off" />
+			<label for="pinInput">PIN</label>
+			<input type="text" id="pinInput" maxlength="4" inputmode="numeric" pattern="\d{4}" autocomplete="off" />
 			<button id="nameGo">Play</button>
 		</div>
+		<p id="gateErr" class="logError" hidden></p>
 	</div>
 </div>
 <div id="header">

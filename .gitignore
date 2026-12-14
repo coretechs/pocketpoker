@@ -10,6 +10,9 @@ ledger.json
 # the settled hand history (server/history.js)
 history.json
 
+# the name registry (server/pins.js)
+pins.json
+
 # Logs #
 ########
 *.log

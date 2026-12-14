@@ -10,6 +10,8 @@ import { join, leave, chat, start, act, show, setAway } from "./actions.js";
 const DOM = {
 	gate: document.getElementById("gate"),
 	nameInput: document.getElementById("nameInput"),
+	pinInput: document.getElementById("pinInput"),
+	gateErr: document.getElementById("gateErr"),
 	nameGo: document.getElementById("nameGo"),
 	playerName: document.getElementById("playerName"),
 	playerMeta: document.getElementById("playerMeta"),
@@ -66,23 +68,34 @@ function cardImg (card, cls) {
 export function initDom () {
 	DOM.leave.onclick = () => leave();
 
-	// the login gate's one prompt: the trimmed name is the login — stored
-	// the moment it is given, before any table, and the gate stands down
-	// under the next render. An empty answer leaves the gate up. The
-	// field's maxlength matches the server's cap (handlers' join, str 24)
-	const takeName = () => {
-		let name = DOM.nameInput.value.trim();
+	// the login gate's prompt: the trimmed name and the four-digit PIN are
+	// the login — stored the moment they are given, before any table, and the
+	// gate stands down under the next render. An empty name or a pin off the
+	// four digits leaves the gate up, the focus riding the field to fill. The
+	// name field's maxlength matches the server's cap (handlers' join, str 24)
+	const takeLogin = () => {
+		let name = DOM.nameInput.value.trim(),
+			pin = DOM.pinInput.value.trim();
 		if(!name) {
 			DOM.nameInput.focus();
 			return;
 		}
+		if(!/^\d{4}$/.test(pin)) {
+			DOM.pinInput.focus();
+			return;
+		}
 		STATE.playerName = name;
+		STATE.playerPin = pin;
+		STATE.gateError = "";
 		localStorage.setItem("playerName", name);
+		localStorage.setItem("playerPin", pin);
 		DOM.nameInput.value = "";
+		DOM.pinInput.value = "";
 		notify();
 	};
-	DOM.nameGo.onclick = takeName;
-	DOM.nameInput.onkeydown = e => { if(e.key === "Enter") takeName(); };
+	DOM.nameGo.onclick = takeLogin;
+	DOM.nameInput.onkeydown = e => { if(e.key === "Enter") takeLogin(); };
+	DOM.pinInput.onkeydown = e => { if(e.key === "Enter") takeLogin(); };
 
 	DOM.playerCards.onclick = () => {
 		if(STATE.snapshot && STATE.snapshot.status !== "showdown") togglePeek();
@@ -123,14 +136,27 @@ export function renderTimers () {
 }
 
 // the login gate stands between the page and the game until the browser
-// holds a name: a first visit lands on the title page, and every visit
-// after opens straight through. The gate is an overlay, so the page beneath
+// holds a name — and a pin the server accepts: a first visit lands on the
+// title page, and every visit after opens straight through. A refused join
+// (a missing or wrong pin) raises it again over the known name — pre-filled,
+// the focus riding the pin. The gate is an overlay, so the page beneath
 // renders as usual — the lobby waits under it, the table pick one click away
 function renderGate () {
-	let up = !STATE.playerName;
+	let up = !STATE.playerName || !!STATE.gateError;
 	if(DOM.gate.hidden === !up) return; // already in the wanted state
 	DOM.gate.hidden = !up;
-	if(up) DOM.nameInput.focus();
+	if(up) {
+		DOM.nameInput.value = STATE.playerName;
+		if(STATE.gateError) {
+			DOM.gateErr.textContent = STATE.gateError;
+			DOM.gateErr.hidden = false;
+			DOM.pinInput.focus();
+		}
+		else {
+			DOM.gateErr.hidden = true;
+			DOM.nameInput.focus();
+		}
+	}
 }
 
 function renderHeader (s) {
