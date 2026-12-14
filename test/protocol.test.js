@@ -728,7 +728,8 @@ test("grace: a seat held through a disconnect is stood when it lapses", async t 
 	// the cash-out converges to the file even when the value never changed
 	// since the joins wrote the buy-ins to memory: both seats sit at 1000,
 	// and the grace stand must still flush them
-	assert.deepEqual(JSON.parse(fs.readFileSync(stacksPath, "utf8")), { p0: 1000, p1: 1000 });
+	let file = JSON.parse(fs.readFileSync(stacksPath, "utf8"));
+	assert.deepEqual(Object.entries(file.stacks).map(([ id, e ]) => [ id, e.chips ]), [ [ "p0", 1000 ], [ "p1", 1000 ] ]);
 });
 
 test("grace: the lapsed timer stands the seat up in the room it captured", async t => {
@@ -1382,10 +1383,19 @@ test("admin: reset all returns every stack to the default buy-in", async t => {
 	await p1.until(s => s.players.find(p => p.id === "p1").chips === 1000, "the snapshot syncs");
 	assert.ok(p0.events.some(e => /The admin resets every stack to 1000 chips/.test(e.text)), "the reset is logged");
 
-	// the file holds the fresh stacks and nothing else — the ghost is gone
+	// the file holds the fresh stacks and nothing else — the ghost is gone —
+	// while the ledger keeps the history of every admin change that led here
 	ack = await admin.emit("adminStacks", {});
 	assert.deepEqual(ack.stacks.map(e => [ e.id, e.chips ]), [ [ "p0", 1000 ], [ "p1", 1000 ] ]);
-	assert.deepEqual(JSON.parse(fs.readFileSync(stacksPath, "utf8")), { p0: 1000, p1: 1000 });
+	let file = JSON.parse(fs.readFileSync(stacksPath, "utf8"));
+	assert.deepEqual(Object.entries(file.stacks).map(([ id, e ]) => [ id, e.chips ]), [ [ "p0", 1000 ], [ "p1", 1000 ] ]);
+	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.from, e.to ]), [
+		[ "p0", 1000, 2500 ],
+		[ "p1", 1000, 400 ],
+		[ "ghost", null, 40 ],
+		[ "p0", 2500, 1000 ],
+		[ "p1", 400, 1000 ]
+	], "the ledger rides the file through the whole run, the reset's own walks included");
 
 	// and a rejoiner resumes the fresh stack, not the old settled one
 	ack = await p1.emit("leave", {});
@@ -1897,8 +1907,9 @@ test("admin: the stacks file browser lists, writes, and deletes", async t => {
 	assert.equal(ack.ok, true);
 	await p1.seated();
 
-	// a ghost: an entry nobody holds — the file's leftover, the browser's quarry
-	srv.stacks.set("ghost1", 40);
+	// a ghost: an entry nobody holds — the file's leftover, the browser's
+	// quarry, carrying the name the file itself holds
+	srv.stacks.set("ghost1", 40, "Ghosty");
 	srv.stacks.save();
 
 	// the admin page's socket: it never joins a table, it just signs in
@@ -1912,27 +1923,36 @@ test("admin: the stacks file browser lists, writes, and deletes", async t => {
 	assert.equal(ack.ok, true);
 
 	// the list: seated players read as live (named, tabled); the ghost as a
-	// ghost, sorted by id like the store's own order
+	// ghost — tableless, but wearing the name the file carries for it, sorted
+	// by id like the store's own order
 	ack = await admin.emit("adminStacks", {});
 	assert.equal(ack.ok, true);
 	let ids = ack.stacks.map(x => x.id);
 	assert.deepEqual(ids, [ ...ids ].sort(), "the list is sorted by id");
 	let ghost = ack.stacks.find(x => x.id === "ghost1"),
 		live = ack.stacks.find(x => x.id === "p0");
-	assert.deepEqual([ ghost.live, ghost.name, ghost.table, ghost.chips ], [ false, null, null, 40 ]);
+	assert.deepEqual([ ghost.live, ghost.name, ghost.table, ghost.chips ], [ false, "Ghosty", null, 40 ]);
 	assert.deepEqual([ live.live, live.name, live.table ], [ true, "Player0", "House Table" ]);
 
-	// a ghost's write is a plain store write, and it reaches the file
+	// a ghost's write is a plain store write, and it reaches the file; the
+	// ack names the entry as the file now holds it
 	ack = await admin.emit("adminSetStack", { playerId: "ghost1", chips: 90 });
-	assert.deepEqual(ack, { ok: true, chips: 90, live: false });
+	assert.deepEqual(ack, { ok: true, chips: 90, live: false, name: "Ghosty" });
 	assert.equal(srv.stacks.get("ghost1"), 90);
 
-	// an id with no entry plants one
+	// an id with no entry plants one — nameless unless a name is given
 	ack = await admin.emit("adminSetStack", { playerId: "newbie", chips: 300 });
 	assert.equal(ack.ok, true);
 	assert.equal(ack.live, false);
+	assert.equal(ack.name, null);
 	assert.equal(srv.stacks.get("newbie"), 300);
-	assert.equal(JSON.parse(fs.readFileSync(srv.stacks.filePath, "utf8")).newbie, 300, "the write flushed to the file");
+	assert.equal(JSON.parse(fs.readFileSync(srv.stacks.filePath, "utf8")).stacks.newbie.chips, 300, "the write flushed to the file");
+
+	// a plant can carry its username, and the file holds it
+	ack = await admin.emit("adminSetStack", { playerId: "carol", chips: 500, name: "  Carol  " });
+	assert.equal(ack.ok, true);
+	assert.equal(ack.name, "Carol", "the planted name travels trimmed");
+	assert.equal(srv.stacks.nameOf("carol"), "Carol");
 
 	// a live id rides the lobby: the felt syncs and the table logs it
 	ack = await admin.emit("adminSetStack", { playerId: "p0", chips: 2500 });
@@ -1952,11 +1972,29 @@ test("admin: the stacks file browser lists, writes, and deletes", async t => {
 	assert.equal(ack.live, true);
 	assert.equal(srv.stacks.get("p1"), 700, "the sitter's write reaches the store");
 
+	// the ledger: every admin chip change of the run, newest first, each
+	// carrying the name the file held and the chips before and after — the
+	// plants read their from as no stack at all
+	ack = await admin.emit("adminLedger", {});
+	assert.equal(ack.ok, true);
+	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.name, e.from, e.to ]), [
+		[ "p1", "Player1", 1000, 700 ],
+		[ "p0", "Player0", 1000, 2500 ],
+		[ "carol", "Carol", null, 500 ],
+		[ "newbie", null, null, 300 ],
+		[ "ghost1", "Ghosty", 40, 90 ]
+	]);
+	assert.ok(ack.ledger.every(e => isFinite(e.at) && e.at > 0), "every note carries its time");
+
 	// the delete: the entry leaves memory and the file
 	ack = await admin.emit("adminDeleteStack", { playerId: "ghost1" });
 	assert.equal(ack.ok, true);
 	assert.equal(srv.stacks.get("ghost1"), undefined);
-	assert.equal(JSON.parse(fs.readFileSync(srv.stacks.filePath, "utf8")).ghost1, undefined, "the removal reached the file");
+	assert.equal(JSON.parse(fs.readFileSync(srv.stacks.filePath, "utf8")).stacks.ghost1, undefined, "the removal reached the file");
+
+	// …and the ledger keeps its history of the gone entry
+	ack = await admin.emit("adminLedger", {});
+	assert.ok(ack.ledger.some(e => e.playerId === "ghost1"), "the ledger outlives the delete");
 
 	// refusals
 	ack = await admin.emit("adminDeleteStack", { playerId: "ghost1" });

@@ -206,7 +206,7 @@ test("lobby: deleteTable takes the table with its players seated", () => {
 			sockets: { sockets: new Map() }
 		},
 		sessions = new Sessions(),
-		lobby = new Lobby({ io: io, sessions: sessions, options: Object.assign({}, DEFAULTS), stacks: { get: () => undefined, set: (id, chips) => saved.set(id, chips), save: () => {} } });
+		lobby = new Lobby({ io: io, sessions: sessions, options: Object.assign({}, DEFAULTS), stacks: { get: () => undefined, set: (id, chips) => saved.set(id, chips), noteChange: () => {}, save: () => {} } });
 
 	let room = lobby.getOrCreate("High Table");
 	seat(lobby, room, "a", "Ann");
@@ -532,7 +532,7 @@ test("lobby: a busted rejoiner sits out instead of dealing a one-player hand", (
 	let lobby = new Lobby({
 		io: fakeIo(),
 		sessions: new Sessions(),
-		stacks: { get: id => stacks.get(id), set: ( id, v ) => stacks.set( id, v ), save: () => {} },
+		stacks: { get: id => stacks.get(id), set: ( id, v ) => stacks.set( id, v ), noteChange: () => {}, save: () => {} },
 		options: Object.assign({}, DEFAULTS)
 	});
 
@@ -735,6 +735,7 @@ test("lobby: a mid-hand leaver's cash-out stack is what the rejoin resumes", () 
 	let stacks = {
 		get: id => saved.get(id),
 		set: ( id, v ) => { saved.set( id, v ); return true; },
+		noteChange: () => {},
 		save: () => {}
 	};
 	let lobby = new Lobby({ io: fakeIo(), sessions: new Sessions(), stacks: stacks, options: Object.assign({}, DEFAULTS) });
@@ -794,6 +795,7 @@ test("lobby: the admin roster lists every seated player across the tables", () =
 
 test("lobby: setChips overrides the stack, persists it, and logs the table", () => {
 	let saved = new Map([ [ "a", 1000 ] ]),
+		noted = [],
 		saves = 0;
 	let lobby = new Lobby({
 		io: fakeIo(),
@@ -801,6 +803,7 @@ test("lobby: setChips overrides the stack, persists it, and logs the table", () 
 		stacks: {
 			get: id => saved.get(id),
 			set: ( id, v ) => { if(saved.get(id) === v) return false; saved.set(id, v); return true; },
+			noteChange: ( id, from, to ) => noted.push([ id, from, to ]),
 			save: () => saves++
 		},
 		options: Object.assign({}, DEFAULTS)
@@ -813,11 +816,13 @@ test("lobby: setChips overrides the stack, persists it, and logs the table", () 
 	assert.equal(room.table.getPlayer("a").chips, 2500, "the seat carries the new stack");
 	assert.equal(saved.get("a"), 2500, "the override persists");
 	assert.equal(saves, 1, "and is flushed");
+	assert.deepEqual(noted, [ [ "a", 1000, 2500 ] ], "the override rides the ledger, before and after");
 	assert.ok(room.log.some(l => /The admin sets Ann to 2500 chips/.test(l.text)), "the table logs the override");
 
-	// the same value again costs the file nothing
+	// the same value again costs the file nothing — and the ledger nothing
 	lobby.setChips("a", 2500);
 	assert.equal(saves, 1);
+	assert.deepEqual(noted, [ [ "a", 1000, 2500 ] ], "an unchanged stack is no change");
 
 	// refusals
 	assert.equal(lobby.setChips("nobody", 10).code, "not-found");
@@ -829,13 +834,14 @@ test("lobby: setChips overrides the stack, persists it, and logs the table", () 
 
 test("lobby: resetAll clears the file and returns every live stack to the default", () => {
 	let saved = new Map([ [ "ghost", 40 ] ]);
-	let clears = 0, saves = 0;
+	let clears = 0, saves = 0, noted = [];
 	let lobby = new Lobby({
 		io: fakeIo(),
 		sessions: new Sessions(),
 		stacks: {
 			get: id => saved.get(id),
 			set: ( id, v ) => { if(saved.get(id) === v) return false; saved.set(id, v); return true; },
+			noteChange: ( id, from, to ) => noted.push([ id, from, to ]),
 			clear: () => { clears++; saved.clear(); return true; },
 			save: () => saves++
 		},
@@ -857,6 +863,8 @@ test("lobby: resetAll clears the file and returns every live stack to the defaul
 	let result = lobby.resetAll();
 	assert.deepEqual(result, { ok: true, chips: 1000, players: 3 }, "the count covers the seated, the sitter included");
 	assert.equal(clears, 1, "the file lost every entry");
+	assert.deepEqual(noted, [ [ "a", 900, 1000 ], [ "b", 1500, 1000 ], [ "c", 300, 1000 ] ],
+		"each reset stack rides the ledger, before and after");
 	assert.equal(saved.get("ghost"), undefined, "the ghost's entry is gone");
 	assert.equal(house.table.getPlayer("a").chips, 1000);
 	assert.equal(saved.get("a"), 1000, "the reset seats persist");
@@ -872,6 +880,7 @@ test("lobby: resetAll clears the file and returns every live stack to the defaul
 	let empty = lobby.get("Empty");
 	assert.deepEqual(lobby.resetAll(), { ok: true, chips: 1000, players: 3 });
 	assert.equal(empty.log.length, 0, "the empty room logs nothing");
+	assert.equal(noted.length, 3, "stacks already at the default are no change");
 
 	// a lobby without a store still resets the live stacks
 	let bare = fakeLobby();
@@ -890,6 +899,7 @@ test("lobby: the roster flags sitting-out players, and the toggle brings them ba
 		stacks: {
 			get: id => saved.get(id),
 			set: ( id, v ) => { if(saved.get(id) === v) return false; saved.set(id, v); return true; },
+			noteChange: () => {},
 			save: () => {}
 		},
 		options: Object.assign({}, DEFAULTS)
@@ -946,6 +956,7 @@ test("lobby: a sitting-out player's snapshot keeps the seat, flagged away", () =
 			stacks: {
 				get: id => saved.get(id),
 				set: ( id, v ) => { if(saved.get(id) === v) return false; saved.set(id, v); return true; },
+			noteChange: () => {},
 				save: () => {}
 			},
 			options: Object.assign({}, DEFAULTS)

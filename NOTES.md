@@ -1,9 +1,35 @@
 # Notes — pocketpoker
 
 Progress snapshot and gotchas for the next session. (Last updated after
-the kick and end-session's registry re-broadcast — 2026-12-14.)
+the stacks file gained names and a ledger — 2026-12-14.)
 
 ## Where things stand
+
+- **The stacks file gains names and a ledger (2026-12-14)**: the file stops
+  being a flat `{ id: chips }` map and becomes `{ stacks: { id: { name,
+  chips } }, ledger: […] }`. Every settled stack now carries its username —
+  the lobby hands the name on every set (the join's buy-in, the between-hand
+  settle, the leaver's cash-out, the override, the reset) — and the admin
+  ledger records every chip change an admin makes: the override, a plant
+  into the file, and one entry per stack for the reset-all's walk, each with
+  its time, the chips before and after, and the name the entry carries (the
+  `from` of a plant reads `null` — the id held no stack). The ledger outlives
+  `del` and `clear` (it is the history of the file, not its contents), keeps
+  the newest 500 entries, and rides `adminLedger` — pushed beside the stacks
+  view, polled by the page, which renders it under the stacks browser with
+  the walk coloured up or down. The browser's add line grows an optional
+  Name field, and a ghost now reads with the username the file itself holds.
+  The old flat shape still reads: its entries load nameless and the next
+  save rewrites them. Tests: the stacks unit (the v1 migration, the name's
+  keep-and-replace, the ledger's notes, flush, cap, and its surviving the
+  wipe), the lobby unit (the override's and the reset's notes), the protocol
+  (the ledger riding the file through an overrides → reset run and outliving
+  the delete, the named ghost, the named plant), the admin page (the ledger
+  render and the add line's name), and the persistence suite re-pinned to
+  the new shape with the name's pin. README carries the file's shape, the
+  ledger note, and the admin table's four missing rows
+  (`adminStacks`, `adminSetStack`, `adminDeleteStack`, `adminLedger`).
+  237 tests, lint clean.
 
 - **The kick and end-session learn to re-broadcast (2026-12-14)**: the
   registry stops going stale after the admin's removals. `broadcastTables`

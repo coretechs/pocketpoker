@@ -17,7 +17,10 @@
 // session registry with its grace countdowns, adminStacks/adminSetStack/
 // adminDeleteStack browse and edit the raw stacks file (a live id's write
 // rides lobby.setChips so the felt follows; a ghost's is a plain store
-// write), and adminLogout signs out.
+// write, and the add line may carry the id's name), adminLedger reads the
+// file's ledger — every admin chip change, newest first — and adminLogout
+// signs out. Every admin chip change the lobby or the store takes notes on
+// rides the ledger either way.
 // The password comes from ADMIN_PASSWORD (default "admin"); the roster and
 // the table registry are pushed after mutations and polled by the page.
 // Wrong passwords are throttled per address: maxFails (default 5) lock the
@@ -76,7 +79,8 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 
 	// the stacks view: every persisted stack, annotated with who holds it —
 	// a live entry (seated somewhere, carrying its name and table) or a
-	// ghost (nobody holds it: the file's leftover, the browser's quarry)
+	// ghost (nobody holds it: the file's leftover, the browser's quarry),
+	// which reads with the name the file itself carries, if any
 	let stackList = () => {
 		let store = lobby.deps.stacks;
 		if(!store) return [];
@@ -85,12 +89,18 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 			let p = known.get(e.id);
 			return p ?
 				{ id: e.id, chips: e.chips, live: true, name: p.name, table: p.table } :
-				{ id: e.id, chips: e.chips, live: false, name: null, table: null };
+				{ id: e.id, chips: e.chips, live: false, name: e.name, table: null };
 		});
 	};
 
-	// push the roster, the table registry, and the stacks view to every
-	// signed-in admin socket
+	// the ledger view: every admin chip change the file holds, newest first
+	let ledgerList = () => {
+		let store = lobby.deps.stacks;
+		return store ? store.ledgerList() : [];
+	};
+
+	// push the roster, the table registry, the stacks view, and the ledger to
+	// every signed-in admin socket
 	let push = () => {
 		for(let id of admins) {
 			let s = io.sockets.sockets.get(id);
@@ -98,6 +108,7 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 				s.emit("adminRoster", lobby.roster());
 				s.emit("adminTables", lobby.list());
 				s.emit("adminStacks", stackList());
+				s.emit("adminLedger", ledgerList());
 			}
 		}
 	};
@@ -225,13 +236,20 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 			done(ack, { ok: true, stacks: stackList() });
 		}));
 
+		socket.on("adminLedger", gated((payload, ack) => {
+			done(ack, { ok: true, ledger: ledgerList() });
+		}));
+
 		// the stacks file's set: an id the lobby knows (seated somewhere) rides
 		// setChips, so the live stack, the log, and the snapshots follow the
 		// file; an id nobody holds is a plain store write. The same call also
-		// adds an id with no entry yet.
+		// adds an id with no entry yet, and the add line's name — when given —
+		// is the username the file carries for it. Every write rides the
+		// ledger as one of the admin's chip changes.
 		socket.on("adminSetStack", gated((payload, ack) => {
 			let id = payload && typeof payload.playerId === "string" ? payload.playerId.trim() : "",
-				chips = payload && payload.chips;
+				chips = payload && payload.chips,
+				name = payload && typeof payload.name === "string" ? payload.name.trim() : "";
 			if(!id) return fail(socket, ack, "bad-payload", "playerId is required");
 			if(!Number.isInteger(chips) || chips < 0) return fail(socket, ack, "bad-payload", "chips must be a whole number of at least 0");
 
@@ -245,10 +263,12 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 
 			let store = lobby.deps.stacks;
 			if(!store) return fail(socket, ack, "no-store", "the stacks store is not wired");
-			store.set(id, chips);
+			let prev = store.get(id);
+			store.set(id, chips, name);
+			if(prev !== chips) store.noteChange(id, prev, chips);
 			store.save();
 			push();
-			done(ack, { ok: true, chips: chips, live: false });
+			done(ack, { ok: true, chips: chips, live: false, name: store.nameOf(id) });
 		}));
 
 		// the stacks file's delete: the entry goes from memory and from disk.

@@ -114,6 +114,15 @@ function settledOf (state) {
 	for(let p of state.players) settled[p.id] = p.chips;
 	return settled;
 }
+
+// the file's settled stacks as an id → chips map, out of the current shape
+// ({ stacks: { id: { name, chips } }, ledger })
+function fileChips (file) {
+	let data = JSON.parse(fs.readFileSync(file, "utf8")),
+		out = {};
+	for(let [ id, entry ] of Object.entries(data.stacks)) out[id] = entry.chips;
+	return out;
+}
 // ---------------------------------------------------------------- tests
 
 test("persistence: settled stacks survive a server restart", async t => {
@@ -132,8 +141,14 @@ test("persistence: settled stacks survive a server restart", async t => {
 	assert.equal(s.players.reduce((sum, p) => sum + p.chips, 0), 2000, "chips conserved");
 
 	let settled = settledOf(s);
-	assert.deepEqual(JSON.parse(fs.readFileSync(stacksPath, "utf8")), settled,
+	assert.deepEqual(fileChips(stacksPath), settled,
 		"the settled stacks are on disk the moment the hand ends");
+
+	// the file carries the players' names with their stacks, and the ledger
+	// of admin changes rides along (empty until an admin changes anything)
+	let file = JSON.parse(fs.readFileSync(stacksPath, "utf8"));
+	assert.equal(file.stacks.p0.name, "Player0", "the name rides the settled entry");
+	assert.deepEqual(file.ledger, [], "a settled hand notes nothing on the ledger");
 
 	await shutdown(srv1, [ p0, p1 ]);
 
@@ -208,7 +223,7 @@ test("persistence: a corrupted file starts fresh and rewrites on the next hand",
 	assert.equal(s.status, "showdown");
 
 	let settled = settledOf(s);
-	assert.deepEqual(JSON.parse(fs.readFileSync(stacksPath, "utf8")), settled,
+	assert.deepEqual(fileChips(stacksPath), settled,
 		"the hand end rewrites the file with valid stacks");
 });
 
@@ -229,7 +244,7 @@ test("persistence: the flush lands by rename, leaving no side file behind", asyn
 	// the flush, not the file — the previous content survives whole, and the
 	// side file never lingers
 	let settled = settledOf(s);
-	assert.deepEqual(JSON.parse(fs.readFileSync(stacksPath, "utf8")), settled,
+	assert.deepEqual(fileChips(stacksPath), settled,
 		"the settled stacks are on disk, whole");
 	assert.equal(fs.existsSync(stacksPath + ".tmp"), false,
 		"the side file renamed into place, nothing left behind");

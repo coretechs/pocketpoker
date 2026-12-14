@@ -150,7 +150,7 @@ class TableRoom {
 			stack = this.deps.stacks && this.deps.stacks.get(playerId);
 		if(typeof stack === "number") p.chips = stack;
 		if(!this.table.join(p)) return null;
-		if(this.deps.stacks) this.deps.stacks.set(p.id, p.chips);
+		if(this.deps.stacks) this.deps.stacks.set(p.id, p.chips, name);
 		return p;
 	}
 
@@ -160,7 +160,7 @@ class TableRoom {
 	// definition and persists with them
 	persistStacks () {
 		if(!this.deps.stacks) return;
-		for(let p of this.table.players) this.deps.stacks.set(p.id, p.chips);
+		for(let p of this.table.players) this.deps.stacks.set(p.id, p.chips, p.name);
 		this.deps.stacks.save();
 	}
 
@@ -662,7 +662,7 @@ class TableRoom {
 		// save runs even when set() finds the value unchanged: a join wrote
 		// the buy-in to memory (dirty, unflushed), and the file must converge
 		if(this.deps.stacks && leaver) {
-			this.deps.stacks.set(leaver.id, leaver.chips);
+			this.deps.stacks.set(leaver.id, leaver.chips, leaver.name);
 			this.deps.stacks.save();
 		}
 
@@ -923,8 +923,9 @@ class Lobby {
 
 	// admin override: set a player's stack to `chips`, right now — mid-hand
 	// or between. Seated players carry it immediately: it persists to the
-	// stacks file (the admin's word is the new settled truth), the table logs
-	// it, and every snapshot syncs so the felt shows the change.
+	// stacks file (the admin's word is the new settled truth), rides the
+	// file's ledger as one of the admin's chip changes, the table logs it,
+	// and every snapshot syncs so the felt shows the change.
 	setChips (playerId, chips) {
 		if(typeof playerId !== "string" || !playerId.trim()) return err("bad-payload", "playerId is required");
 		if(!Number.isInteger(chips) || chips < 0) return err("bad-payload", "chips must be a whole number of at least 0");
@@ -934,8 +935,12 @@ class Lobby {
 			let p = room.table.getPlayer(id);
 			if(!p) continue;
 
+			let prev = p.chips;
 			p.chips = chips;
-			if(this.deps.stacks && this.deps.stacks.set(p.id, chips)) this.deps.stacks.save();
+			if(this.deps.stacks && this.deps.stacks.set(p.id, chips, p.name)) {
+				if(prev !== chips) this.deps.stacks.noteChange(p.id, prev, chips);
+				this.deps.stacks.save();
+			}
 			room.logLine("The admin sets " + p.name + " to " + chips + " chips", "info");
 			room.sync();
 			return { ok: true, chips: chips };
@@ -945,11 +950,11 @@ class Lobby {
 
 	// admin reset-all: every player's history and balance goes back to the
 	// default buy-in. The stacks file loses every entry — ghosts and all — and
-	// each seated player takes the default chips, recorded in the store, so
-	// the next settle and a restart both agree with the reset. Every room that
-	// holds players logs it and syncs, so the felt shows the fresh stacks. The
-	// tables, the sessions, and any hand in flight live on: this resets chips,
-	// not play.
+	// each seated player takes the default chips, recorded in the store (and
+	// on the file's ledger, one entry per reset stack), so the next settle and
+	// a restart both agree with the reset. Every room that holds players logs
+	// it and syncs, so the felt shows the fresh stacks. The tables, the
+	// sessions, and any hand in flight live on: this resets chips, not play.
 	resetAll () {
 		let store = this.deps.stacks,
 			count = 0;
@@ -958,8 +963,12 @@ class Lobby {
 		for(let room of this.rooms.values()) {
 			let held = room.table.players.length;
 			for(let p of room.table.players) {
+				let prev = p.chips;
 				p.chips = poker.DEFAULT_CHIPS;
-				if(store) store.set(p.id, p.chips);
+				if(store) {
+					store.set(p.id, p.chips, p.name);
+					if(prev !== p.chips) store.noteChange(p.id, prev, p.chips);
+				}
 			}
 			count += held;
 			if(!held) continue;

@@ -1,15 +1,16 @@
 // client/admin.js — the admin back office: password gate, live roster with
 // chip overrides, sits, and kicks, table management, the session view, the
-// raw stacks file, and announcements.
+// raw stacks file with its ledger of admin chip changes, and announcements.
 //
 // A standalone page beside the game client: it signs one socket in with the
 // admin password, then renders four keyed tables — players, tables,
-// sessions, stacks — and lets the admin override a stack, sit a player out,
-// kick one off the table, end a session, create a table with its blinds
-// config or a join password,
+// sessions, stacks — and a ledger of every admin chip change, and lets the
+// admin override a stack, sit a player out, kick one off the table, end a
+// session, create a table with its blinds config or a join password,
 // start, close, or delete one, edit the stacks file (a ghost's stack found
-// and cleared, or a new one planted), announce to every table, and reset
-// every player's history and balance back to the default buy-in.
+// and cleared, or a new one planted — with the username the file carries),
+// announce to every table, and reset every player's history and balance
+// back to the default buy-in.
 // The views refresh on server pushes, after every action, and on a
 // two-second poll — rows update in place so a number input never loses focus
 // or the admin's typed value.
@@ -35,7 +36,9 @@ const DOM = {
 	tablesBody: document.getElementById("tablesBody"),
 	sessionsBody: document.getElementById("sessionsBody"),
 	stacksBody: document.getElementById("stacksBody"),
+	ledgerBody: document.getElementById("ledgerBody"),
 	stackAddId: document.getElementById("stackAddId"),
+	stackAddName: document.getElementById("stackAddName"),
 	stackAddChips: document.getElementById("stackAddChips"),
 	stackAddSet: document.getElementById("stackAddSet"),
 	tableAddName: document.getElementById("tableAddName"),
@@ -81,6 +84,7 @@ socket.on("disconnect", () => {
 socket.on("adminRoster", players => renderRoster(players));
 socket.on("adminTables", tables => renderTables(tables));
 socket.on("adminStacks", stacks => renderStacks(stacks));
+socket.on("adminLedger", ledger => renderLedger(ledger));
 
 // no "error" listener: every admin failure rides its ack, which report()
 // and the set/delete handlers log — an event channel beside it doubled
@@ -124,21 +128,24 @@ async function signIn (pw) {
 	}
 }
 
-// every view re-polls: pushes cover the roster, the registry, and the stacks
-// file, but the sessions and the game's own chip movements land within a poll
+// every view re-polls: pushes cover the roster, the registry, the stacks
+// file, and the ledger, but the sessions and the game's own chip movements
+// land within a poll
 async function refresh () {
-	let [ roster, tables, sessions, stacks ] = await Promise.all([
+	let [ roster, tables, sessions, stacks, ledger ] = await Promise.all([
 		emit("adminRoster", {}),
 		emit("adminTables", {}),
 		emit("adminSessions", {}),
-		emit("adminStacks", {})
+		emit("adminStacks", {}),
+		emit("adminLedger", {})
 	]);
 	// render only what came back: a missing field is no news, not an empty view
 	if(roster && roster.ok && roster.players) renderRoster(roster.players);
 	if(tables && tables.ok && tables.tables) renderTables(tables.tables);
 	if(sessions && sessions.ok && sessions.sessions) renderSessions(sessions.sessions);
 	if(stacks && stacks.ok && stacks.stacks) renderStacks(stacks.stacks);
-	if([ roster, tables, sessions, stacks ].some(a => a && a.code === "not-admin")) showGate();
+	if(ledger && ledger.ok && ledger.ledger) renderLedger(ledger.ledger);
+	if([ roster, tables, sessions, stacks, ledger ].some(a => a && a.code === "not-admin")) showGate();
 }
 
 function showGate () {
@@ -156,9 +163,11 @@ function clearViews () {
 	DOM.tablesBody.innerHTML = "";
 	DOM.sessionsBody.innerHTML = "";
 	DOM.stacksBody.innerHTML = "";
+	DOM.ledgerBody.innerHTML = "";
 	DOM.adminMsg.innerHTML = "&nbsp;";
 	DOM.broadcastInput.value = "";
 	DOM.stackAddId.value = "";
+	DOM.stackAddName.value = "";
 	DOM.stackAddChips.value = "";
 	DOM.tableAddName.value = "";
 	DOM.tableAddSb.value = "";
@@ -635,10 +644,43 @@ function renderStacks (stacks) {
 	}
 }
 
+// the ledger: every admin chip change, newest first, one row each. Nothing
+// here holds focus or a typed value, so the body rebuilds wholesale instead
+// of carrying keyed rows.
+function renderLedger (entries) {
+	DOM.ledgerBody.innerHTML = "";
+
+	for(let e of entries) {
+		let tr = document.createElement("tr"),
+			when = document.createElement("td"),
+			who = document.createElement("td"),
+			change = document.createElement("td"),
+			deltaCell = document.createElement("td");
+
+		let stamp = new Date(e.at);
+		when.textContent = stamp.toLocaleString();
+		when.title = stamp.toISOString();
+
+		who.textContent = e.name || e.playerId;
+		who.title = e.playerId;
+
+		// a plant (no prior entry) reads "—"; the delta colours the walk
+		let delta = e.from === null ? null : e.to - e.from;
+		change.textContent = (e.from === null ? "—" : String(e.from)) + " → " + e.to;
+		deltaCell.textContent = delta === null ? "new" : delta > 0 ? "+" + delta : String(delta);
+		if(delta !== null && delta !== 0) deltaCell.className = delta > 0 ? "ledgerUp" : "ledgerDown";
+
+		tr.append(when, who, change, deltaCell);
+		DOM.ledgerBody.append(tr);
+	}
+}
+
 // the section's add line: any id, new or existing — the same adminSetStack
-// the rows use, so a ghost's stack is planted or replaced from here too
+// the rows use, so a ghost's stack is planted or replaced from here too.
+// The optional name is the username the file carries for the id.
 DOM.stackAddSet.onclick = () => {
 	let id = DOM.stackAddId.value.trim(),
+		name = DOM.stackAddName.value.trim(),
 		raw = DOM.stackAddChips.value,
 		value = Number(raw);
 	if(!id) {
@@ -649,13 +691,15 @@ DOM.stackAddSet.onclick = () => {
 		DOM.adminMsg.textContent = "⚠ enter a whole number of chips, 0 or more";
 		return;
 	}
-	emit("adminSetStack", { playerId: id, chips: value }).then(ack => {
-		if(report(ack, (ack.name || id) + " set to " + value + " chips")) {
+	emit("adminSetStack", { playerId: id, chips: value, name: name }).then(ack => {
+		if(report(ack, (ack.name || name || id) + " set to " + value + " chips")) {
 			DOM.stackAddId.value = "";
+			DOM.stackAddName.value = "";
 			DOM.stackAddChips.value = "";
 		}
 	});
 };
+DOM.stackAddName.onkeydown = e => { if(e.key === "Enter") DOM.stackAddSet.click(); };
 DOM.stackAddChips.onkeydown = e => { if(e.key === "Enter") DOM.stackAddSet.click(); };
 
 // the tables section's create line: name, blinds, schedule, trigger, password

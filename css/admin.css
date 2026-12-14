@@ -82,6 +82,10 @@ td.off { color: #777777; }
   color: var(--wager-gold);
 }
 
+/* the ledger's delta column: the admin's walk up or down the stacks */
+.ledgerUp { color: #66dd66; }
+.ledgerDown { color: #ff8080; }
+
 /* the signed-in panel: toolbar, message line, and the three sections */
 #toolbar {
   display: flex;

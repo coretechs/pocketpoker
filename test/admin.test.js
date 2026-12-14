@@ -47,7 +47,8 @@ async function harness (storedPassword) {
 		rows: () => [ ...dom.window.document.querySelectorAll("#rosterBody tr") ],
 		tableRows: () => [ ...dom.window.document.querySelectorAll("#tablesBody tr") ],
 		sessionRows: () => [ ...dom.window.document.querySelectorAll("#sessionsBody tr") ],
-		stackRows: () => [ ...dom.window.document.querySelectorAll("#stacksBody tr") ]
+		stackRows: () => [ ...dom.window.document.querySelectorAll("#stacksBody tr") ],
+		ledgerRows: () => [ ...dom.window.document.querySelectorAll("#ledgerBody tr") ]
 	};
 }
 
@@ -460,6 +461,7 @@ test("admin: the toolbar announces and signs out", async () => {
 	assert.equal(h.tableRows().length, 0);
 	assert.equal(h.sessionRows().length, 0);
 	assert.equal(h.stackRows().length, 0);
+	assert.equal(h.ledgerRows().length, 0);
 });
 
 test("admin: the toolbar's reset-all goes out and reports back", async () => {
@@ -542,15 +544,18 @@ test("admin: the stacks browser lists, sets, deletes, and adds", async () => {
 	assert.deepEqual(fake.sent.find(x => x.msg === "adminDeleteStack").payload, { playerId: "ghost1" });
 	assert.equal($("adminMsg").textContent, "Cleared ghost1 from the stacks file");
 
-	// the add line plants any id, trimmed; the fields clear after a set
+	// the add line plants any id, trimmed, with its optional username; the
+	// fields clear after a set
 	$("stackAddId").value = "  newbie  ";
+	$("stackAddName").value = "  Ned  ";
 	$("stackAddChips").value = "300";
 	$("stackAddSet").click();
 	await settle();
 	let add = fake.sent.filter(x => x.msg === "adminSetStack").pop();
-	assert.deepEqual(add.payload, { playerId: "newbie", chips: 300 });
-	assert.equal($("adminMsg").textContent, "newbie set to 300 chips");
+	assert.deepEqual(add.payload, { playerId: "newbie", chips: 300, name: "Ned" });
+	assert.equal($("adminMsg").textContent, "Ned set to 300 chips");
 	assert.equal($("stackAddId").value, "");
+	assert.equal($("stackAddName").value, "");
 	assert.equal($("stackAddChips").value, "");
 
 	// refusals: an empty id and junk chips never leave the line
@@ -582,4 +587,44 @@ test("admin: the stacks browser lists, sets, deletes, and adds", async () => {
 	await settle();
 	assert.equal($("gate").hidden, false);
 	assert.equal($("panel").hidden, true);
+});
+
+test("admin: the ledger lists the admin's chip changes, newest first", async () => {
+	let h = await harness();
+	let $ = h.$;
+
+	fake.acks.adminLogin = { ok: true, players: players };
+	fake.acks.adminLedger = { ok: true, ledger: [
+		{ at: 2000, playerId: "p1", name: "Bob", from: 1000, to: 700 },
+		{ at: 1000, playerId: "p0", name: "Ann", from: 1000, to: 2500 },
+		{ at: 500, playerId: "ghost", name: null, from: null, to: 40 }
+	] };
+
+	// signing in refreshes every view — the ledger renders with the panel
+	$("adminPassword").value = "s3cret";
+	$("adminLogin").click();
+	await settle();
+
+	let rows = h.ledgerRows();
+	assert.equal(rows.length, 3);
+	assert.deepEqual(cells(rows[0]).slice(1), [ "Bob", "1000 → 700", "-300" ]);
+	assert.deepEqual(cells(rows[1]).slice(1), [ "Ann", "1000 → 2500", "+1500" ]);
+	assert.deepEqual(cells(rows[2]).slice(1), [ "ghost", "— → 40", "new" ], "a plant's from is no stack at all");
+
+	// the when cell reads as a local time and carries the raw stamp, and the
+	// id rides the name's title — the delta colours the walk
+	assert.equal(cells(rows[0])[0], new Date(2000).toLocaleString());
+	assert.equal(rows[0].querySelectorAll("td")[0].title, new Date(2000).toISOString());
+	assert.equal(rows[0].querySelectorAll("td")[1].title, "p1");
+	assert.equal(rows[0].querySelectorAll("td")[3].className, "ledgerDown");
+	assert.equal(rows[1].querySelectorAll("td")[3].className, "ledgerUp");
+	assert.equal(rows[2].querySelectorAll("td")[3].className, "", "the plant's delta carries no colour");
+
+	// a server push replaces the view wholesale
+	fake.handlers.adminLedger([
+		{ at: 3000, playerId: "p0", name: "Ann", from: 2500, to: 2500 }
+	]);
+	assert.equal(h.ledgerRows().length, 1);
+	assert.deepEqual(cells(h.ledgerRows()[0]).slice(1), [ "Ann", "2500 → 2500", "0" ]);
+	assert.equal(h.ledgerRows()[0].querySelectorAll("td")[3].className, "", "no walk, no colour");
 });
