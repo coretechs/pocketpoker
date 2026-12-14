@@ -1619,13 +1619,28 @@ test("admin: sit-outs, tables, broadcasts, sessions, and sign-out", async t => {
 		return !!row && row.status === "watching";
 	}, "the seatless session reads as the watch");
 
-	// ending a seatless session drops it: the socket goes with it
+	// ending a seatless session drops it: the socket goes with it — detached
+	// from the table's room and pushed back to the lobby, the kick's own
+	// shape, or the connected spectator's window would keep collecting the
+	// room's pushes with no session behind them
 	ack = await admin.emit("adminEndSession", { playerId: p1.id });
 	assert.equal(ack.ok, true);
 	assert.equal(ack.dropped, true);
+	for(let i = 0; i < 25 && !p1.errors.length; i++) await sleep(20);
+	assert.equal(p1.errors.length, 1, "the dropped window is pushed exactly once");
+	assert.equal(p1.errors[0].code, "kicked");
+	assert.match(p1.errors[0].message, /the admin ended your session/);
 	ack = await admin.emit("adminSessions", {});
 	assert.equal(ack.sessions.some(x => x.id === p1.id), false, "the dropped session is gone");
 	assert.equal(ack.sessions.some(x => x.id === p0.id), true);
+
+	// the detached socket collects nothing more from the table it left: the
+	// hand's next log lines ride the room, and the zombie would hear them
+	let eventsBefore = p1.events.length;
+	ack = await p0.emit("chat", { text: "anyone there?" });
+	assert.equal(ack.ok, true);
+	await sleep(50);
+	assert.equal(p1.events.length, eventsBefore, "the detached socket hears no more of the table");
 
 	// and the dropped session leaves the column at once
 	await p0.playersUntil(l => !l.some(p => p.id === p1.id), "the dropped session leaves the column");

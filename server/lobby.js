@@ -1264,13 +1264,14 @@ class Lobby {
 	// admin end-session: a held session's grace ends now. A seated player
 	// stands up — standUp cashes them out and repairs the seats, mid-hand or
 	// not — and the seat's graceless session drops; a seatless session (a
-	// lapsed spectator) is simply dropped. The end that empties the room
-	// leaves the room standing: a table outlives its players, and only the
-	// admin's close and delete take a room down. The registry re-broadcasts
-	// on the way out, the disconnect path's own lesson: the stand moved the
-	// table's count and the session's column entry moved with it (a kept
-	// seatless session flips to the watch, the dropped one leaves), and the
-	// column would otherwise stay stale until the next join.
+	// spectator) drops with its socket detached, the kick's own shape. The
+	// end that empties the room leaves the room standing: a table outlives
+	// its players, and only the admin's close and delete take a room down.
+	// The registry re-broadcasts on the way out, the disconnect path's own
+	// lesson: the stand moved the table's count and the session's column
+	// entry moved with it (a kept seatless session flips to the watch, the
+	// dropped one leaves), and the column would otherwise stay stale until
+	// the next join.
 	endSession (playerId) {
 		if(typeof playerId !== "string" || !playerId.trim()) return err("bad-payload", "playerId is required");
 
@@ -1288,8 +1289,21 @@ class Lobby {
 			return { ok: true, name: p.name };
 		}
 
+		// a seatless session drops with its socket detached, the kick's own
+		// shape: without the detach a connected spectator's window keeps
+		// collecting the room's pushes with no session behind them and no
+		// snapshots to reconcile them. The push steps the window back to the
+		// lobby on the client's existing step-back trigger
 		let s = this.deps.sessions.get(id);
 		if(s) {
+			if(s.socketId) {
+				let room = this.rooms.get(s.tableName),
+					sock = this.deps.io.sockets.sockets.get(s.socketId);
+				if(sock) {
+					if(room) sock.leave(room.roomName());
+					sock.emit("error", { code: "kicked", message: "the admin ended your session" });
+				}
+			}
 			this.deps.sessions.delete(id);
 			this.broadcastTables();
 			return { ok: true, dropped: true, name: s.name };
