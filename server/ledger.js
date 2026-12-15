@@ -1,7 +1,7 @@
 // server/ledger.js — the admin's chip ledger, persisted across restarts.
 //
 // The file on disk carries one thing: the ledger, one entry per time an
-// admin changes a player's chip count (the override, the reset-all's walk),
+// admin changes a player's chip count (the bank edit, the reset-all's walk),
 // each with its timestamp, the before and the after, the name the change was
 // made under, and the table the player held their seat at. The store loads
 // once at boot; noteChange() appends the

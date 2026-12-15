@@ -66,7 +66,7 @@ const cells = tr => [ ...tr.querySelectorAll("td") ].map(td => td.textContent);
 // the buttons of a row, by label
 const button = (tr, label) => [ ...tr.querySelectorAll("button") ].find(b => b.textContent === label);
 
-test("admin: the gate signs in, the roster renders, and overrides and sits go out", async () => {
+test("admin: the gate signs in, the roster renders, and the bank edit and sits go out", async () => {
 	let h = await harness();
 	let $ = h.$;
 
@@ -74,9 +74,13 @@ test("admin: the gate signs in, the roster renders, and overrides and sits go ou
 		{ ok: true, players: players } :
 		{ ok: false, code: "bad-password", message: "wrong password" };
 	fake.acks.adminRoster = { ok: true, players: players };
-	fake.acks.adminSetChips = payload => payload.chips === 2500 ?
-		{ ok: true, chips: 2500 } :
-		{ ok: false, code: "bad-payload", message: "bad chips" };
+	fake.acks.adminBank = { ok: true, bank: [
+		{ id: "a", name: "Ann", balance: 1000 },
+		{ id: "b", name: "Bob", balance: 500 }
+	] };
+	fake.acks.adminSetBalance = payload => payload.balance === 2500 ?
+		{ ok: true, balance: 2500 } :
+		{ ok: false, code: "bad-payload", message: "bad balance" };
 	fake.acks.adminSitOut = { ok: true, name: "Ann" };
 	fake.acks.adminKick = { ok: true, name: "Ann" };
 
@@ -96,6 +100,7 @@ test("admin: the gate signs in, the roster renders, and overrides and sits go ou
 	assert.deepEqual(cells(rows[1]).slice(0, 6), [ "○", "Bob", "High Table", "in hand", "850", "bet 50" ]);
 	assert.equal(rows[0].querySelector("td").className, "on");
 	assert.equal(rows[1].querySelector("td").className, "off");
+	assert.equal(rows[0].querySelector("input"), null, "the roster carries no chip surface — the bank's rows own the edit");
 
 	// a seated row offers Sit out; a server push updates the rows in place, and
 	// a leaver's row drops
@@ -112,21 +117,23 @@ test("admin: the gate signs in, the roster renders, and overrides and sits go ou
 	assert.equal(button(sitterRow, "Sit out").hidden, true, "a sitting-out player holds nothing to sit out");
 	assert.equal(button(sitterRow, "Kick").hidden, false, "a sitting-out player can still be kicked");
 
-	// a bad input never leaves the page
-	let input = h.rows()[0].querySelector("input");
+	// the bad input never leaves the page — the edit rides the bank's rows,
+	// the roster carrying no chip surface at all
+	let bankRow = h.bankRows()[0];
+	let input = bankRow.querySelector("input");
 	input.value = "-5";
-	button(h.rows()[0], "Set").click();
+	button(bankRow, "Set").click();
 	await settle();
-	assert.equal(fake.sent.some(x => x.msg === "adminSetChips"), false);
+	assert.equal(fake.sent.some(x => x.msg === "adminSetBalance"), false);
 	assert.match($("adminMsg").textContent, /whole number/);
 
-	// the override: type a stack, press Set
+	// the bank edit: type a balance, press Set
 	input.value = "2500";
-	button(h.rows()[0], "Set").click();
+	button(bankRow, "Set").click();
 	await settle();
 
-	let set = fake.sent.find(x => x.msg === "adminSetChips");
-	assert.deepEqual(set.payload, { playerId: "a", chips: 2500 });
+	let set = fake.sent.find(x => x.msg === "adminSetBalance");
+	assert.deepEqual(set.payload, { playerId: "a", balance: 2500 });
 	assert.equal($("adminMsg").textContent, "Ann set to 2500 chips");
 	assert.equal(input.value, "", "the input clears after a set");
 
@@ -162,13 +169,11 @@ test("admin: the lobby browser's row reads as the browser it is", async () => {
 
 	// the browser's row: table and status "lobby" (the status column's
 	// fallback renders it as-is), the chips the bank's balance — and the
-	// seat-side actions all hide: the chips input, Set, Sit out, and Kick act
-	// on a seat or a session, and the lobby browser holds neither
+	// seat-side actions all hide: Sit out and Kick act on a seat or a
+	// session, and the lobby browser holds neither
 	fake.handlers.adminRoster([ players[0], { id: "w", name: "Wendy", table: "lobby", status: "lobby", chips: 1000, wager: null, total: null, away: null, connected: true } ]);
 	let browser = h.rows()[1];
 	assert.deepEqual(cells(browser).slice(0, 6), [ "●", "Wendy", "lobby", "lobby", "1000", "" ]);
-	assert.equal(browser.querySelector("input").hidden, true, "the chips input hides on a browser's row");
-	assert.equal(button(browser, "Set").hidden, true);
 	assert.equal(button(browser, "Sit out").hidden, true);
 	assert.equal(button(browser, "Kick").hidden, true);
 
@@ -176,8 +181,6 @@ test("admin: the lobby browser's row reads as the browser it is", async () => {
 	// and all — the row is keyed on the id, so the transition is in place
 	fake.handlers.adminRoster([ players[0], { id: "w", name: "Wendy", table: "House Table", status: "waiting", chips: 1000, wager: 0, total: 0, away: false, connected: true } ]);
 	browser = h.rows()[1];
-	assert.equal(browser.querySelector("input").hidden, false, "the seat brings the chips input back");
-	assert.equal(button(browser, "Set").hidden, false);
 	assert.equal(button(browser, "Sit out").hidden, false);
 	assert.equal(button(browser, "Kick").hidden, false);
 });
@@ -198,15 +201,16 @@ test("admin: refusals surface at the gate, and a lost session returns there", as
 	// signed in off the login ack; then the server says not-admin: back to the gate
 	let h2 = await harness();
 	fake.acks.adminLogin = { ok: true, players: players };
-	fake.acks.adminSetChips = { ok: false, code: "not-admin", message: "this socket has not signed in" };
+	fake.acks.adminBank = { ok: true, bank: [ { id: "a", name: "Ann", balance: 1000 } ] };
+	fake.acks.adminSetBalance = { ok: false, code: "not-admin", message: "this socket has not signed in" };
 	h2.$("adminPassword").value = "s3cret";
 	h2.$("adminLogin").click();
 	await settle();
 	assert.equal(h2.$("gate").hidden, true);
 	assert.equal(h2.rows().length, 2, "the roster came with the login ack");
 
-	h2.rows()[0].querySelector("input").value = "10";
-	button(h2.rows()[0], "Set").click();
+	h2.bankRows()[0].querySelector("input").value = "10";
+	button(h2.bankRows()[0], "Set").click();
 	await settle();
 	assert.equal(h2.$("gate").hidden, false, "the gate returns");
 	assert.equal(h2.$("panel").hidden, true);
@@ -503,7 +507,7 @@ test("admin: the toolbar announces and signs out", async () => {
 	assert.equal($("handViewer").hidden, true, "the open viewer closes with the views");
 });
 
-test("admin: the bank view lists every account's off-table balance", async () => {
+test("admin: the bank view lists every account's balance and carries the chip edit", async () => {
 	let h = await harness();
 	let $ = h.$;
 
@@ -513,6 +517,7 @@ test("admin: the bank view lists every account's off-table balance", async () =>
 		{ id: "p1", name: "Bob", balance: 1250 },
 		{ id: "x9", name: null, balance: 1000 }
 	] };
+	fake.acks.adminSetBalance = payload => ({ ok: true, balance: payload.balance });
 
 	// signing in refreshes every view — the bank renders with the panel
 	$("adminPassword").value = "s3cret";
@@ -521,23 +526,41 @@ test("admin: the bank view lists every account's off-table balance", async () =>
 
 	let rows = h.bankRows();
 	assert.equal(rows.length, 3);
-	assert.deepEqual(cells(rows[0]), [ "Ann", "0" ]);
-	assert.deepEqual(cells(rows[1]), [ "Bob", "1250" ]);
-	assert.deepEqual(cells(rows[2]), [ "x9", "1000" ], "a nameless entry reads by its id");
+	assert.deepEqual(cells(rows[0]).slice(0, 2), [ "Ann", "0" ]);
+	assert.deepEqual(cells(rows[1]).slice(0, 2), [ "Bob", "1250" ]);
+	assert.deepEqual(cells(rows[2]).slice(0, 2), [ "x9", "1000" ], "a nameless entry reads by its id");
+	assert.equal(button(rows[0], "Set").textContent, "Set", "every row carries the balance's Set");
 
 	// the id rides the name's title — the bank's own key, opaque
 	assert.equal(rows[0].querySelectorAll("td")[0].title, "p0");
 	assert.equal(rows[2].querySelectorAll("td")[0].title, "x9");
 
-	// the next refresh replaces the view wholesale: an action re-polls, and
-	// the bank comes back with the movements the seat and the cash-out made
-	fake.acks.adminBank = { ok: true, bank: [ { id: "p1", name: "Bob", balance: 200 } ] };
-	fake.acks.adminSetChips = { ok: true, chips: 2500 };
-	h.rows()[0].querySelector("input").value = "2500";
-	button(h.rows()[0], "Set").click();
+	// the edit goes out for the row's account, and the row updates in place:
+	// the re-poll's view lands under the admin's typed value, not over it
+	fake.acks.adminBank = { ok: true, bank: [
+		{ id: "p0", name: "Ann", balance: 2500 },
+		{ id: "p1", name: "Bob", balance: 1250 },
+		{ id: "x9", name: null, balance: 1000 }
+	] };
+	rows[0].querySelector("input").value = "2500";
+	button(rows[0], "Set").click();
 	await settle();
-	assert.equal(h.bankRows().length, 1, "the re-poll replaces the bank view");
-	assert.deepEqual(cells(h.bankRows()[0]), [ "Bob", "200" ]);
+	let set = fake.sent.find(x => x.msg === "adminSetBalance");
+	assert.deepEqual(set.payload, { playerId: "p0", balance: 2500 });
+	assert.equal($("adminMsg").textContent, "Ann set to 2500 chips");
+	rows = h.bankRows();
+	assert.equal(rows.length, 3, "the keyed rows survive the refresh");
+	assert.equal(rows[0].querySelectorAll("td")[1].textContent, "2500", "the set row reads its new balance");
+	assert.equal(rows[0].querySelector("input").value, "", "the input clears after a set");
+
+	// the next refresh replaces the view wholesale: a departing account's row
+	// drops with the account — any action re-polls, the sit-out standing in here
+	fake.acks.adminBank = { ok: true, bank: [ { id: "p1", name: "Bob", balance: 200 } ] };
+	fake.acks.adminSitOut = { ok: true, name: "Ann" };
+	button(h.rows()[0], "Sit out").click();
+	await settle();
+	assert.equal(h.bankRows().length, 1, "the departed account's row is gone");
+	assert.deepEqual(cells(h.bankRows()[0]).slice(0, 2), [ "Bob", "200" ]);
 });
 
 test("admin: the toolbar's reset-all goes out and reports back", async () => {

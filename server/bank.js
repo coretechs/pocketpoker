@@ -10,7 +10,9 @@
 // the stacks live in the run. A first-time player is granted a fresh
 // DEFAULT_CHIPS the first the bank is read for them — no seeded pool the
 // admin tops up; the grant is the bank's first movement, and a player's
-// balance therefore always starts at the buy-in.
+// balance therefore always starts at the buy-in. It is also the admin's
+// one chip-editing surface: setBalance() sets an entry's balance outright,
+// the seated stacks being the run's own money beside it.
 //
 // The store loads once at boot; the movements dirty it and a flush with a
 // synchronous write lands it, the ledger's own shape. A missing or corrupted
@@ -21,8 +23,9 @@
 const fs = require("node:fs");
 const poker = require("../poker.js");
 
-// the first-time grant, and the ceiling a seat's buy-in takes: the default
-// buy-in — the bank's money starts where the run's stacks start
+// the first-time grant, and the ceiling an unasked buy-in takes: the
+// default buy-in — the bank's money starts where the run's stacks start. An
+// asked buy-in (the join's own chips) answers only to the balance, not this
 const GRANT = poker.DEFAULT_CHIPS;
 
 function validEntry (value) {
@@ -101,18 +104,39 @@ class BankStore {
 		return this.entry(playerId, name).balance;
 	}
 
-	// the seat's buy-in: seats min(balance, GRANT) and debits exactly that,
-	// returning the amount the seat opens with. A short balance seats short
-	// (the short-stack rule sits the seat out below the blind), and a zero
-	// balance seats at nothing — the admin's override is the recovery. Only a
-	// real debit dirties the file
-	buyIn (playerId, name) {
+	// the seat's buy-in: seats min(ask, balance) and debits exactly that,
+	// returning the amount the seat opens with. The ask is the join's own
+	// chips when it rides one — the ceiling is the balance alone — and the
+	// grant's cap when it does not (an unasked seat takes the default, as
+	// ever). A junk ask reads as none. A short balance seats short (the
+	// short-stack rule sits the seat out below the blind), and a zero balance
+	// seats at nothing — the admin's bank edit is the recovery. Only a real
+	// debit dirties the file
+	buyIn (playerId, name, chips) {
 		let entry = this.entry(playerId, name),
-			seat = Math.min(entry.balance, GRANT);
+			ask = Number.isInteger(chips) && chips >= 0 ? chips : GRANT,
+			seat = Math.min(entry.balance, ask);
 		entry.balance -= seat;
 		entry.at = Date.now();
 		if(seat > 0) this.dirty = true;
 		return seat;
+	}
+
+	// the admin's hand on the balance: the bank is the one place the admin
+	// edits chips, and this sets the entry's balance outright — the seated
+	// stacks are their own money and ride untouched. An id the bank does not
+	// know answers null: no junk entry is minted for a typo. Only a real
+	// movement dirties the file
+	setBalance (playerId, balance) {
+		let entry = this.bank.get(playerId);
+		if(!entry) return null;
+		let prev = entry.balance;
+		if(prev !== balance) {
+			entry.balance = balance;
+			entry.at = Date.now();
+			this.dirty = true;
+		}
+		return { prev: prev, balance: balance, name: entry.name };
 	}
 
 	// the cash-out: the leaver's stack rides back into the balance. An entry

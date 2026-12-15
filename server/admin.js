@@ -1,10 +1,11 @@
-// server/admin.js — the admin back office: password gate, live roster, chip
-// overrides, table and session management.
+// server/admin.js — the admin back office: password gate, live roster, bank
+// edits, table and session management.
 //
 // The /admin page speaks a small sibling protocol over the same socket bus:
 // adminLogin marks the socket, adminRoster answers with every seated player,
-// and adminSetChips overrides a stack — logged on the ledger, and synced to
-// the table in real time. The rest of the toolkit: adminSitOut sits a seated
+// and adminSetBalance edits an account's bank balance — the bank being the
+// admin's one chip-editing surface, the change logged on the ledger. The
+// rest of the toolkit: adminSitOut sits a seated
 // player out (the seat, the chips, and the session stay), adminEndSession
 // ends a held session's grace now (a held seat frees, a seatless session
 // drops), adminKick takes a player off the table and the registry now (the
@@ -154,8 +155,11 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 			done(ack, { ok: true, players: lobby.roster() });
 		}));
 
-		socket.on("adminSetChips", gated((payload, ack) => {
-			let result = lobby.setChips(payload && payload.playerId, payload && payload.chips);
+		// the admin's chip edit: the bank is the one place it lands — an
+		// account's off-table balance, outright. The seated stacks are the
+		// run's own money; the next buy-in carries the new figure
+		socket.on("adminSetBalance", gated((payload, ack) => {
+			let result = lobby.setBalance(payload && payload.playerId, payload && payload.balance);
 			if(result.ok) push();
 			done(ack, result);
 		}));

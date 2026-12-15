@@ -184,12 +184,19 @@ async function intent (msg, payload) {
 	return send(msg, payload);
 }
 
-export function join () {
+// the join: the held pair, the picked table, and — when the lobby's prompt
+// filled it (render's enterTableFromLobby) — the fresh seat's buy-in, the
+// chips chosen to ride from the bank. The server is the clamp: an ask above
+// the balance seats the balance. The resume's own call (the connect's) asks
+// nothing: a held seat keeps its stack, and the seat's re-buy answers to the
+// bank's default
+export function join (buyIn) {
 	let payload = {
 		name: STATE.playerName,
 		accountPassword: STATE.playerPassword,
 		tableName: STATE.tableName || undefined
 	};
+	if(typeof buyIn === "number") payload.chips = buyIn;
 	if(STATE.spectator) payload.spectator = true;
 	// the locked table's password rides the payload when this page knows it
 	// (the lobby's join prompt fills the entry); the server gates fresh joins

@@ -346,15 +346,29 @@ function renderLobbyPlayers () {
 
 // take a seat at — or take up a watch over — the table picked in the lobby:
 // the identity is the login's stored name (the gate asked for it before the
-// lobby ever stood), and a locked table asks for its password — the answer is
+// lobby ever stood), a locked table asks for its password — the answer is
 // remembered for this page's later joins, and a wrong one is forgotten by
-// the ack (actions.js), so the next click asks anew
+// the ack (actions.js), so the next click asks anew — and the seat asks how
+// many chips to bring: the buy-in is the player's own pick from the bank's
+// figure (the browse's ack carried it), the server clamping to the balance.
+// No figure — a bankless server, a browse yet to land — asks nothing and
+// rides the server's default buy-in; the watch takes no seat and asks
+// nothing either
 function enterTableFromLobby (tableName, spectator) {
 	let locked = STATE.tables.some(t => t.name === tableName && t.locked);
 	if(locked && !STATE.tablePasswords[tableName]) {
 		let pw = window.prompt("Password for " + tableName + "?");
 		if(!pw || !pw.trim()) return;
 		STATE.tablePasswords[tableName] = pw.trim();
+	}
+
+	let buyIn;
+	if(!spectator && typeof STATE.bank === "number") {
+		let raw = window.prompt("How many chips to bring to " + tableName + "? (bank " + STATE.bank + ")", String(STATE.bank));
+		if(raw === null) return; // cancelled: the join waits for the next click
+		let ask = Number(raw.trim());
+		if(!Number.isInteger(ask) || ask < 0) return;
+		buyIn = ask;
 	}
 
 	// the picked table's name rides the join — and a refused join (table-full,
@@ -367,7 +381,7 @@ function enterTableFromLobby (tableName, spectator) {
 		prevSpectator = STATE.spectator;
 	STATE.tableName = tableName;
 	STATE.spectator = !!spectator;
-	join().then(ack => {
+	join(buyIn).then(ack => {
 		if(!ack || !ack.ok) {
 			STATE.tableName = prevTable;
 			STATE.spectator = prevSpectator;

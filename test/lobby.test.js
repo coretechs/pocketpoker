@@ -269,8 +269,9 @@ test("lobby: the rise re-gates at the new blinds — the short stack sits out, t
 	assert.equal(bank.balanceOf("b"), 0, "the bank never moved: the money stayed seated");
 	assert.ok(room.log.some(l => /Bo is short of the big blind and sits out/.test(l.text)), "the sit-out is logged");
 
-	// the admin's top-up brings the sitter back in, and the risen hand deals
-	lobby.setChips("b", 100);
+	// a topped-up stack brings the sitter back in, and the risen hand deals
+	// (the top-up itself rides a buy-in now — the seat's own stack is the knob here)
+	room.table.getPlayer("b").chips = 100;
 	room.setAway("b", false);
 	assert.equal(room.beginHand(), true, "the topped-up table deals at the risen blinds");
 	assert.equal(room.status, "inhand");
@@ -801,9 +802,9 @@ test("lobby: a busted rejoiner sits out instead of dealing a one-player hand", (
 	room.joinPlayer("b", "Bob");
 	assert.equal(room.table.getPlayer("a").chips, 1000, "the rejoin takes a fresh buy-in");
 
-	// the busted stack now arrives by the admin's hand: the override lands
-	// on the seated stack
-	assert.deepEqual(lobby.setChips("a", 0), { ok: true, chips: 0 });
+	// the busted stack now arrives by the seat's own: the stack ground to zero,
+	// as a bust would leave it
+	room.table.getPlayer("a").chips = 0;
 
 	// beginHand sits the short stack out before the two-player check instead
 	// of letting blinds() evict mid-start and deal Bob a hand of one
@@ -1057,12 +1058,15 @@ test("lobby: the admin roster lists every seated player across the tables", () =
 	assert.equal(roster.find(p => p.id === "c").table, "High");
 });
 
-test("lobby: setChips overrides the stack, notes the ledger, and logs the table", () => {
+test("lobby: setBalance edits the bank outright, notes the ledger, tabled 'bank'", t => {
+	let dir = fs.mkdtempSync(path.join(os.tmpdir(), "pokerpoker-lobby-bank-"));
+	t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 	let noted = [],
 		saves = 0;
 	let lobby = new Lobby({
 		io: fakeIo(),
 		sessions: new Sessions(),
+		bank: new BankStore(path.join(dir, "bank.json")),
 		ledger: {
 			noteChange: ( id, from, to, name, table ) => noted.push([ id, from, to, name, table ]),
 			save: () => saves++
@@ -1072,24 +1076,32 @@ test("lobby: setChips overrides the stack, notes the ledger, and logs the table"
 	let room = lobby.getOrCreate("House Table");
 	room.joinPlayer("a", "Ann");
 	room.joinPlayer("b", "Bob");
+	assert.equal(lobby.deps.bank.balanceOf("a"), 0, "the fresh seats emptied the bank into the stacks");
 
-	assert.deepEqual(lobby.setChips("a", 2500), { ok: true, chips: 2500 });
-	assert.equal(room.table.getPlayer("a").chips, 2500, "the seat carries the new stack");
+	assert.deepEqual(lobby.setBalance("a", 2500), { ok: true, balance: 2500 });
+	assert.equal(lobby.deps.bank.balanceOf("a"), 2500, "the bank carries the new balance");
+	assert.equal(room.table.getPlayer("a").chips, GRANT, "the seated stack rides untouched — the next buy-in carries the figure");
 	assert.equal(saves, 1, "the note is flushed");
-	assert.deepEqual(noted, [ [ "a", 1000, 2500, "Ann", "House Table" ] ], "the override rides the ledger, before, after, name, and table");
-	assert.ok(room.log.some(l => /The admin sets Ann to 2500 chips/.test(l.text)), "the table logs the override");
+	assert.deepEqual(noted, [ [ "a", 0, 2500, "Ann", "bank" ] ], "the edit rides the ledger, before, after, name, and the bank's own table");
 
 	// the same value again costs the ledger nothing
-	lobby.setChips("a", 2500);
+	lobby.setBalance("a", 2500);
 	assert.equal(saves, 1);
-	assert.deepEqual(noted, [ [ "a", 1000, 2500, "Ann", "House Table" ] ], "an unchanged stack is no change");
+	assert.deepEqual(noted, [ [ "a", 0, 2500, "Ann", "bank" ] ], "an unchanged balance is no change");
+
+	// an id the bank does not know is no bank entry — no junk minted for a typo
+	assert.equal(lobby.setBalance("nobody", 10).code, "not-found");
+	assert.equal(noted.length, 1, "the refusal notes nothing");
 
 	// refusals
-	assert.equal(lobby.setChips("nobody", 10).code, "not-found");
-	assert.equal(lobby.setChips("", 10).code, "bad-payload");
-	assert.equal(lobby.setChips("a", 1.5).code, "bad-payload");
-	assert.equal(lobby.setChips("a", -1).code, "bad-payload");
-	assert.equal(lobby.setChips("a", undefined).code, "bad-payload");
+	assert.equal(lobby.setBalance("", 10).code, "bad-payload");
+	assert.equal(lobby.setBalance("a", 1.5).code, "bad-payload");
+	assert.equal(lobby.setBalance("a", -1).code, "bad-payload");
+	assert.equal(lobby.setBalance("a", undefined).code, "bad-payload");
+
+	// a bankless lobby holds no accounts at all
+	let bare = fakeLobby();
+	assert.equal(bare.setBalance("a", 10).code, "not-found");
 });
 
 test("lobby: resetAll walks every live stack to the default, one ledger entry each", () => {
@@ -1170,10 +1182,11 @@ test("lobby: the roster flags sitting-out players, and the toggle brings them ba
 	assert.equal(roster.find(p => p.id === "b").away, false);
 	assert.ok(room.log.some(l => /Ann is short of the big blind and sits out/.test(l.text)), "the sit-out is logged");
 
-	// the admin tops Ann's stack up: the seat carries it, still sitting out —
-	// the player's own toggle is the way back in
-	assert.deepEqual(lobby.setChips("a", 500), { ok: true, chips: 500 });
-	assert.deepEqual(noted, [ [ "a", 5, 500, "Ann", "House Table" ] ], "the top-up rides the ledger, table and all");
+	// the topped-up stack — the seat carries it, still sitting out; the
+	// player's own toggle is the way back in (a real top-up rides a buy-in
+	// now, the bank being the admin's one chip edit — the seat's own stack
+	// is the knob these roster tests turn)
+	room.table.getPlayer("a").chips = 500;
 	let topped = lobby.roster().find(p => p.id === "a");
 	assert.equal(topped.chips, 500);
 	assert.equal(topped.away, true, "the top-up does not un-sit the seat");
@@ -1231,8 +1244,10 @@ test("lobby: a sitting-out player's snapshot keeps the seat, flagged away", () =
 	// the seated player's snapshot carries the flag per seat, as ever
 	assert.equal(last("sock-b").players.find(p => p.id === "b").away, false);
 
-	// the admin's top-up syncs the sitter's chips live — the seat still sits out
-	lobby.setChips("a", 500);
+	// a topped-up stack syncs the sitter's chips live — the seat still sits out
+	// (the top-up itself rides a buy-in now; the seat's own stack is the knob here)
+	room.table.getPlayer("a").chips = 500;
+	room.sync();
 	sitterSnap = last("sock-a");
 	assert.equal(sitterSnap.players.find(p => p.id === "a").chips, 500);
 	assert.equal(sitterSnap.players.find(p => p.id === "a").away, true);
@@ -1300,6 +1315,52 @@ test("lobby: the bank funds the buy-in — grant, partial seat, and the resume's
 	let b2 = room.joinPlayer("b", "Bob");
 	assert.equal(b2.chips, GRANT, "the seat takes the buy-in, not the fortune");
 	assert.equal(bank.balanceOf("b"), 4250, "the remainder stays in the bank");
+});
+
+test("lobby: the join's own chips ask for the buy-in — clamped, junked, and no ride on a resume", t => {
+	let lobby = bankedLobby(t),
+		bank = lobby.deps.bank,
+		room = lobby.get(lobby.homeName);
+
+	// the lazy grant opens at the default, and the ask seats its own figure
+	let a = room.joinPlayer("a", "Ann", 400);
+	assert.equal(a.chips, 400, "the ask seats its own figure");
+	assert.equal(bank.balanceOf("a"), 600, "the seat debits the ask, not the balance");
+
+	// the ask above the grant still seats — the balance is the ceiling, and
+	// only the balance (a fatter balance set up through the admin's own edit)
+	room.standUp("a");                     // the 400 rides back: 1000 in the bank
+	lobby.setBalance("a", 5000);
+	let a2 = room.joinPlayer("a", "Ann", 3000);
+	assert.equal(a2.chips, 3000, "an ask past the default seats past it, the balance permitting");
+	assert.equal(bank.balanceOf("a"), 2000);
+
+	// an ask above the balance clamps to the balance
+	room.standUp("a");                     // the 3000 rides back: 5000
+	let a3 = room.joinPlayer("a", "Ann", 9000);
+	assert.equal(a3.chips, 5000, "the ceiling is the balance alone");
+	assert.equal(bank.balanceOf("a"), 0);
+
+	// the zero ask seats nothing — the short-stack rule owns the seat from there
+	room.standUp("a");
+	let a4 = room.joinPlayer("a", "Ann", 0);
+	assert.equal(a4.chips, 0, "the zero ask seats at nothing");
+	assert.equal(bank.balanceOf("a"), 5000, "and the bank never moved");
+
+	// a junk ask reads as none: the seat takes the default, as unasked ever did
+	room.standUp("a");
+	let a5 = room.joinPlayer("a", "Ann", 1.5);
+	assert.equal(a5.chips, GRANT, "the junk ask rides the default");
+	assert.equal(bank.balanceOf("a"), 4000, "the default debits, as the unasked seat ever did");
+	room.standUp("a");
+	let a6 = room.joinPlayer("a", "Ann", -50);
+	assert.equal(a6.chips, GRANT, "the negative ask rides the default too");
+
+	// the resume rides no buy-in: the held seat keeps its stack whatever the ask
+	let held = a6.chips;
+	let a7 = room.joinPlayer("a", "Ann", 50);
+	assert.equal(a7, a6, "the resume hands back the same seat");
+	assert.equal(a7.chips, held, "the seat's stack is untouched by the ask");
 });
 
 test("lobby: the leave's cash-out rides the bank — between hands and mid-hand alike", t => {

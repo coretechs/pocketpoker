@@ -37,7 +37,7 @@
 		<h2>Players</h2>
 		<table>
 			<thead>
-				<tr><th></th><th>Player</th><th>Table</th><th>Status</th><th>Chips</th><th>Bet</th><th>New chips</th><th></th></tr>
+				<tr><th></th><th>Player</th><th>Table</th><th>Status</th><th>Chips</th><th>Bet</th><th></th></tr>
 			</thead>
 			<tbody id="rosterBody"></tbody>
 		</table>
@@ -86,10 +86,10 @@
 
 	<section id="bank">
 		<h2>Bank</h2>
-		<p class="msg">Every player's off-table balance — the bank file's own figures, one row per account, by name.</p>
+		<p class="msg">Every player's off-table balance — the bank file's own figures, one row per account, by name. The bank is the admin's one chip-editing surface: Set writes the balance outright; the stacks on the felt are the run's own money and ride untouched until the next buy-in.</p>
 		<table>
 			<thead>
-				<tr><th>Player</th><th>Balance</th></tr>
+				<tr><th>Player</th><th>Balance</th><th>New balance</th><th></th></tr>
 			</thead>
 			<tbody id="bankBody"></tbody>
 		</table>

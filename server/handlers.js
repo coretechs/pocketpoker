@@ -1,7 +1,7 @@
 // server/handlers.js — protocol v1: validated socket handlers.
 //
 // client → server: joinLobby, listTables, join (the name-and-password pair,
-// optional spectator flag and password), leave, start, action, show, away, chat
+// optional spectator flag, table password, and buy-in), leave, start, action, show, away, chat
 // server → client: hello (this boot's version, and the server's clock),
 // state (sanitized snapshot), tables (lobby registry), players (the lobby's
 // connected players), event (log line), error (the un-acked pushes only)
@@ -102,10 +102,18 @@ function wire (io, lobby, sessions, options, version) {
 				password = wirePassword(payload),
 				tableName = (payload && str(payload.tableName, 32)) || lobby.homeName,
 				spectator = !!(payload && payload.spectator),
-				tablePassword = payload && str(payload.password, 64);
+				tablePassword = payload && str(payload.password, 64),
+				// the fresh seat's buy-in: the chips the player chose to
+				// bring from the bank when the lobby asked. Absent, the seat
+				// takes the default; a junk ask is a refused payload, not a
+				// silent default — the number came from a prompt
+				chips = payload && payload.chips !== undefined && payload.chips !== null ? payload.chips : undefined;
 
 			if(!name || !password) return fail(socket, ack, "bad-payload", "name and password are required");
 			if(password.length > 64) return fail(socket, ack, "bad-payload", "the password is at most 64 characters");
+			if(chips !== undefined && (!Number.isInteger(chips) || chips < 0)) {
+				return fail(socket, ack, "bad-payload", "the buy-in must be a whole number of at least 0");
+			}
 
 			// the pair *is* the account: the id is derived here, stored
 			// nowhere, and keys the session, the seat, and the bank. A wrong
@@ -191,7 +199,7 @@ function wire (io, lobby, sessions, options, version) {
 				// watchers take no seat: one left over from a player session stands
 				if(wasSeated) room.standUp(playerId);
 			}
-			else if(!room.joinPlayer(playerId, name)) {
+			else if(!room.joinPlayer(playerId, name, chips)) {
 				// joinPlayer's nulls are the name-clash cases the pre-checks
 				// above already refuse, so today this is latent — but the
 				// session is bound to the new table and the old seat is

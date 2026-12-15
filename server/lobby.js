@@ -271,12 +271,13 @@ class TableRoom {
 	}
 
 	// seat a player: resume the existing seat by id — the stacks live in the
-	// run, and a resume within the run moves nothing the bank carries — or
-	// take a new one with the bank's buy-in when a bank is wired (the seat
-	// opens at min(balance, default), debited), else at the default buy-in
-	// as ever. returns the player, or null when another seated player owns
+	// run, and a resume within the run moves nothing the bank carries, the
+	// asked buy-in riding no further than a fresh seat — or take a new one
+	// with the bank's buy-in when a bank is wired: the join's own chips when
+	// it rides one (the ceiling the balance alone), else the default buy-in,
+	// debited. returns the player, or null when another seated player owns
 	// the name.
-	joinPlayer (playerId, name) {
+	joinPlayer (playerId, name, chips) {
 		let existing = this.table.getPlayer(playerId);
 		if(existing) {
 			// a rename onto another seat's name would put two players under
@@ -293,7 +294,7 @@ class TableRoom {
 		// balance untouched
 		let bank = this.deps.bank;
 		if(bank) {
-			p.chips = bank.buyIn(playerId, name);
+			p.chips = bank.buyIn(playerId, name, chips);
 			bank.save();
 		}
 		return p;
@@ -409,9 +410,10 @@ class TableRoom {
 	// sit out anyone who cannot cover the big blind — no rebuy system yet:
 	// the seat, the chips, and the session stay, and the rounds skip the
 	// seat. nextHand runs this between hands; beginHand runs it again before
-	// the two-player check, because an admin override can land a seated stack
-	// below the blind. An admin top-up lands on the seated stack; the
-	// player's own toggle brings them back in.
+	// the two-player check, because a seated stack can still be drifted below
+	// the blind out from under the gate. A top-up rides the next buy-in — the
+	// bank is the admin's one chip edit — and the player's own toggle brings
+	// them back in.
 	sitOutShortStacks () {
 		for(let p of [ ...this.table.players ]) {
 			if(p.chips < this.table.bb && !p.away) {
@@ -1269,31 +1271,27 @@ class Lobby {
 		return out;
 	}
 
-	// admin override: set a player's stack to `chips`, right now — mid-hand
-	// or between. Seated players carry it immediately: the admin's word is
-	// the new settled truth, the change rides the ledger file as one of the
-	// admin's chip changes, the table logs it, and every snapshot syncs so
-	// the felt shows the change.
-	setChips (playerId, chips) {
+	// the admin's chip edit: the bank is the one place it lands. Sets the
+	// account's off-table balance outright — the seated stacks are the run's
+	// own money and ride untouched, the next buy-in carrying the new figure.
+	// An id the bank does not know answers not-found: no junk entry is minted
+	// for a typo. A real movement rides the ledger file as one of the admin's
+	// chip changes, tabled "bank" — the bank itself is no table's log line.
+	setBalance (playerId, balance) {
 		if(typeof playerId !== "string" || !playerId.trim()) return err("bad-payload", "playerId is required");
-		if(!Number.isInteger(chips) || chips < 0) return err("bad-payload", "chips must be a whole number of at least 0");
+		if(!Number.isInteger(balance) || balance < 0) return err("bad-payload", "balance must be a whole number of at least 0");
 
-		let id = playerId.trim();
-		for(let room of this.rooms.values()) {
-			let p = room.table.getPlayer(id);
-			if(!p) continue;
+		let bank = this.deps.bank;
+		if(!bank) return err("not-found", "the bank holds no such account");
 
-			let prev = p.chips;
-			p.chips = chips;
-			if(this.deps.ledger && prev !== chips) {
-				this.deps.ledger.noteChange(p.id, prev, chips, p.name, room.name);
-				this.deps.ledger.save();
-			}
-			room.logLine("The admin sets " + p.name + " to " + chips + " chips", "info");
-			room.sync();
-			return { ok: true, chips: chips };
+		let moved = bank.setBalance(playerId.trim(), balance);
+		if(!moved) return err("not-found", "the bank holds no such account");
+		if(this.deps.ledger && moved.prev !== moved.balance) {
+			this.deps.ledger.noteChange(playerId.trim(), moved.prev, moved.balance, moved.name, "bank");
+			this.deps.ledger.save();
 		}
-		return err("not-found", "no such player at any table");
+		bank.save();
+		return { ok: true, balance: moved.balance };
 	}
 
 	// admin reset-all: every player's wealth returns to the default buy-in.

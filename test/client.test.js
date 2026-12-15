@@ -1626,15 +1626,40 @@ test("lobby: the bank's figure rides the acks — the browse, the join, the leav
 	assert.equal(h.$("lobbyBank").textContent, "Your bank: 1250 chips");
 
 	// the join's ack keeps it current after the seat's movements — the
-	// buy-in's debit already landed server-side
+	// buy-in's debit already landed server-side. The lobby's prompt asks how
+	// many chips to bring; the player's pick rides the join
 	h.applyTables([ { name: "House Table", players: 1, status: "waiting", sb: 10, bb: 25 } ]);
 	h.render();
+	fake.sent.length = 0;
 	fake.reply = { ok: true, bank: 250 };
+	global.window.prompt = () => "250";
 	rows()[0].querySelector("button").click();
 	await settle();
 	fake.reply = null;
+	assert.deepEqual(fake.sent.find(x => x.msg === "join").payload.chips, 250, "the picked figure rides the join");
 	h.render();
 	assert.equal(h.$("lobbyBank").textContent, "Your bank: 250 chips", "the join's figure replaces the browse's");
+
+	// the prompt's refusals: a cancelled prompt (null) and a junk answer both
+	// leave the join home — the seat waits for the next, honest click. The
+	// watch asks nothing at all: no seat, no buy-in
+	fake.sent.length = 0;
+	global.window.prompt = () => null;
+	rows()[0].querySelector("button").click();
+	await settle();
+	assert.equal(fake.sent.some(x => x.msg === "join"), false, "the cancel rides no join");
+	global.window.prompt = () => "1.5";
+	rows()[0].querySelector("button").click();
+	await settle();
+	assert.equal(fake.sent.some(x => x.msg === "join"), false, "the junk answer rides no join");
+	global.window.prompt = () => { throw new Error("the watch should not be asked"); };
+	let spec = [ ...rows()[0].querySelectorAll("button") ].find(b => b.textContent === "Spec");
+	spec.click();
+	await settle();
+	let watch = fake.sent.find(x => x.msg === "join");
+	assert.equal(watch.payload.spectator, true, "the watch joins");
+	assert.equal(watch.payload.chips, undefined, "and asks for no buy-in");
+	global.window.prompt = undefined;
 
 	// the leave's ack after the cash-out
 	fake.reply = { ok: true, bank: 300 };

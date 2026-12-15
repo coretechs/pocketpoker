@@ -41,7 +41,8 @@ dealer (button holder) starts each hand, or the
 table auto-starts after a grace period. Blinds default to 10/25 and are
 configurable per table, including an escalating schedule — a list of levels
 that climb every N hands or every N minutes; the admin's back office opens
-tables with them. Buy-ins are 1000 chips, drawn from the player's **bank** —
+tables with them. A seat's buy-in is the player's own pick from the bank —
+the lobby asks how many chips to bring, up to the whole balance, drawn from
 the persisted per-player balance described below.
 
 The identity (name, password, table) lives in the browser's `localStorage`,
@@ -50,10 +51,11 @@ account: the server derives its id — the sha256 of the NUL-separated pair —
 on every join and browse and stores nothing, and the client remembers the
 id as `playerId`, the key the session, the seat, and the bank all ride. The
 same pair on any browser is the same account; a different password under the
-same name is a different one. The bank's balance follows the id: a seat
-costs a buy-in of `min(balance, 1000)` from the bank, a cash-out credits the
-stack back, and a first-time player is granted a fresh 1000 the first the
-bank is read for them. The Log out
+same name is a different one. The bank's balance follows the id: joining a
+table asks how many chips to bring, the seat opening at the asked amount
+(clamped to the balance; an unasked seat takes the 1000 default), a
+cash-out credits the stack back, and a first-time player is granted a fresh
+1000 the first the bank is read for them. The Log out
 button forgets the login — the name, its password, the derived id, and the
 table — the account and the browser's key being one now. Two windows of the same browser therefore share one identity —
 the second connection replaces the first, and the stepped-aside window
@@ -63,9 +65,11 @@ browsers, profiles, or an incognito window.
 `/admin` (linked in the header) is the password-protected back office: the
 live roster of every seated player — a busted one keeps its seat, flagged as
 sitting out — and the lobby browsers beside them, their rows carrying the
-bank's balance and none of the seat-side actions, with real-time chip
-overrides, Sit out buttons, and a Kick that takes a player off the table
-now, a table panel
+bank's balance and none of the seat-side actions, with Sit out buttons and a
+Kick that takes a player off the table
+now. The bank section carries the admin's one chip edit — every account's
+balance, set outright, the stacks on the felt riding untouched until the
+next buy-in — beside a table panel
 (create a table with its blinds, an escalating schedule, or a join password,
 force-start a hand, close empty tables, or delete one seated or not — the
 home table refuses both), an
@@ -104,7 +108,7 @@ DEBUG=1 npm start  # engine + socket tracing on stdout
 │   ├── bank.js            the players' bank (JSON, one entry per player — the persisted balance)
 │   ├── replay.js          re-run one recorded hand on a fresh table (pure, no I/O)
 │   ├── handlers.js        protocol v1: validated handlers, one per message
-│   └── admin.js           admin back office: throttled password gate, roster, overrides
+│   └── admin.js           admin back office: throttled password gate, roster, bank edits
 ├── client/
 │   ├── main.js            entry: identity, subscriptions, timer tick
 │   ├── state.js           the latest snapshot + event log
@@ -146,10 +150,12 @@ Design rules:
 - **The engine is pure JS.** `engine/` has no I/O; `poker.js` owns chips and
   the chip-conservation invariant (Σ chips + Σ wagers + Σ pot stays constant
   through every hand — asserted after every action in the simulations).
-- **The bank is the players' off-table money.** Chips are a per-player global
+- **The bank is the players' off-table money — and the admin's only chip
+  edit.** Chips are a per-player global
   balance (`bank.json`, keyed by the account's derived id), following the player across
-  tables, sessions, and restarts while the stacks live in the run: a seat
-  costs a buy-in of `min(balance, 1000)` debited from the bank (a first-time
+  tables, sessions, and restarts while the stacks live in the run: joining asks how many
+  chips to bring, the seat opening at the asked amount clamped to the balance
+  (an unasked seat takes the 1000 default; a first-time
   player is granted a fresh 1000 the first the bank is read for them), every
   seat removal credits the stack back, the admin's delete cashes its seated
   players out before the sweep, and a server close cashes every seated stack
@@ -241,7 +247,7 @@ the socket.io ack.
 |-----------|----------------------------------|-------|
 | `joinLobby` | `{}`                           | asks for the table registry; aliased by `listTables` |
 | `listTables` | `{ name?, accountPassword? }` | same registry request: `{ ok, tables, players, bank, id }` — the connected players ride the ack beside the registry, and a pair-bearing browse notes the socket as a lobby browser (the row reading `lobby`, an anonymous one noting nobody); the pair's derived `id` rides it too (null when the payload carries no pair), and `bank` the asker's balance in chips derives from the same pair (the read's lazy grant mints a first-time player's entry; a bankless server or an unnamed browse answers `null`) |
-| `join`    | `{ name, accountPassword, tableName?, spectator?, password? }` | seats (or resumes) the player; the pair *is* the account — the id is the sha256 hex of the NUL-separated name and password, derived server-side on every join and stored nowhere, so a wrong password isn't wrong, it's another account (the per-table `name-taken` guard still refuses the second one wherever the name sits); `spectator: true` joins as a watcher with no seat; the default table is the home table (the `tables.json` seed's flagged entry); an unknown table name falls back to the home table — a join never opens one; a lobby that seeded no tables answers `no-table`; a locked table asks a fresh joiner for its `password` — a session already bound to the table resumes without it. The ack carries `id` — the pair's derived id — and `bank`: the balance after the join's movements (the fresh seat's buy-in debited, a spectator's grant granted) |
+| `join`    | `{ name, accountPassword, tableName?, spectator?, password?, chips? }` | seats (or resumes) the player; the pair *is* the account — the id is the sha256 hex of the NUL-separated name and password, derived server-side on every join and stored nowhere, so a wrong password isn't wrong, it's another account (the per-table `name-taken` guard still refuses the second one wherever the name sits); `spectator: true` joins as a watcher with no seat; the default table is the home table (the `tables.json` seed's flagged entry); an unknown table name falls back to the home table — a join never opens one; a lobby that seeded no tables answers `no-table`; a locked table asks a fresh joiner for its `password` — a session already bound to the table resumes without it. `chips` is the fresh seat's buy-in — the chips the player chose to bring from the bank (the lobby's prompt): the seat opens at `min(chips, balance)`, a junk ask (non-integer, negative) answers `bad-payload`, and a resume rides no buy-in (the held seat keeps its stack; an unasked fresh seat takes the 1000 default). The ack carries `id` — the pair's derived id — and `bank`: the balance after the join's movements (the fresh seat's buy-in debited, a spectator's grant granted) |
 | `leave`   | `{}`                             | stands the player and records their cash-out stack — the stack rides the bank's balance; mid-hand wagers become dead money. The ack carries `bank`: the balance after the cash-out |
 | `start`   | `{}`                             | dealer-only; starts the hand now |
 | `action`  | `{ type, to? }`                  | `type`: fold/check/call/raise/allin; `to`: raise target (total wager) |
@@ -284,7 +290,7 @@ at (rounds tables), `next: null` once the schedule's last level holds.
 | `password-required` | `join` at a locked table: no password given |
 | `bad-password` | wrong password — `join` at a locked table, or the admin protocol |
 | `locked` / `not-admin` | admin protocol: a lockout after repeated wrong passwords, or a socket that never signed in |
-| `not-found` | admin `setChips`/`sitOut`/`endSession`/`kick`/`startTable`/`closeTable`/`deleteTable`/`history`/`historyHand`/`replayHand`: no such player, table, or recorded hand |
+| `not-found` | admin `setBalance`/`sitOut`/`endSession`/`kick`/`startTable`/`closeTable`/`deleteTable`/`history`/`historyHand`/`replayHand`: no such player, table, recorded hand — or, for `setBalance`, no bank entry under the id (no junk entry is minted for a typo) |
 | `not-empty` | admin `closeTable`: the table still holds players |
 | `home` | admin `closeTable`/`deleteTable`: the home table — permanent, it refuses both, seated or not (the refusal answers after `not-found`, and ahead of `closeTable`'s `not-empty` count: the most specific answer wins) |
 | `default` | admin `closeTable`/`deleteTable`: a default table — seeded from `tables.json`, it refuses both (the file is the boot's seed, not the run's, and the table would return on the next boot). The home table, the most specific refusal, answers `home` first; only the create line's tables close or delete |
@@ -301,7 +307,7 @@ protocol over the same socket bus, gated by the admin password
 | `adminLogin`    | `{ password }`         | marks the socket as admin; the ack carries the roster. Wrong passwords count per address: `maxFails` (default 5) lock the address out for `lockMs` (default 30s, doubling with every failed round); the `locked` ack spells out the seconds left |
 | `adminLogout`   | `{}`                   | signs the socket out; the page returns to the gate |
 | `adminRoster`   | `{}`                   | `{ ok, players }` — every seated player across the tables; a busted player keeps the seat, flagged `away`: `{ id, name, table, status, chips, wager, total, away, connected }`. The lobby browsers ride beside the seats — one row per pair the seats do not already carry: `table` and `status` `lobby`, `chips` the bank's balance, `wager`/`total`/`away` null, `connected` true, sorted by name and appended after the seats |
-| `adminSetChips` | `{ playerId, chips }`  | overrides a player's stack (whole chips ≥ 0): seated, mid-hand or between — a top-up on a sitting-out seat lands on the seated stack; the player's own toggle is the way back in. The bank is untouched — off-table money is the bank's alone — and the overridden number reaches the bank at the next cash-out. The change rides the file's ledger (below) |
+| `adminSetBalance` | `{ playerId, balance }` | the admin's one chip edit: sets the account's off-table bank balance outright (whole chips ≥ 0; `not-found` when the bank holds no entry under the id). The bank is the seat's funding source, not the seat's stack — the stacks on the felt ride untouched, and the new figure reaches the table at the next buy-in. A real movement rides the file's ledger (below), tabled `bank` |
 | `adminSitOut`   | `{ playerId }`         | sits a seated player out on the admin's word — the seat, the chips, and the session stay, and the rounds skip them; mid-hand the sit-out folds the live hand at once, the toggle's own path. A seatless session is not found: the button rides a seated row alone |
 | `adminEndSession`| `{ playerId }`        | ends a session's grace now: a seated player stands up (mid-hand wagers become dead money; a disconnected seat's grace lapses at once), a seatless session (a spectator) drops — a connected spectator's socket goes with it (out of the table's room, the `kicked` push stepping the window back to the lobby), a lapsed session simply loses its session; a connected seated player's end keeps the session with its socket — the window takes the spectator's view, the lobby's column reading the seatless session as `watching` |
 | `adminKick` | `{ playerId }`        | kicks a player off the table now, seated or watching: the seat stands (mid-hand wagers become dead money), the session ends with its grace, and the socket leaves the table's room and is pushed `kicked` — the window steps back to the lobby. The rejoin stays open; the buttons ride a roster row's Kick and a live session's row's Kick alike |

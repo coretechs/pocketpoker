@@ -1,17 +1,19 @@
 // client/admin.js — the admin back office: password gate, live roster with
-// chip overrides, sits, and kicks, table management, the session view, the
-// bank of every account's balance, the ledger of admin chip changes, the
-// settled hands' history with its step-through viewer, and announcements.
+// sits and kicks, table management, the session view, the editable bank of
+// every account's balance, the ledger of admin chip changes, the settled
+// hands' history with its step-through viewer, and announcements.
 //
 // A standalone page beside the game client: it signs one socket in with the
 // admin password, then renders three keyed tables — players, tables,
-// sessions — a bank of every account's off-table balance, a ledger of every
-// admin chip change, and a history of every settled hand whose View steps
-// through the record street by street, and lets the admin override a stack,
-// sit a player out, kick one off the table, end a session, create a table
-// with its blinds config or a join password, start, close, or delete one,
-// announce to every table, and reset every player's balance back to the
-// default buy-in.
+// sessions — a keyed bank of every account's off-table balance whose rows
+// carry the admin's one chip edit (the balance, set outright), a ledger of
+// every admin chip change, and a history of every settled hand whose View
+// steps through the record street by street, and lets the admin sit a player
+// out, kick one off the table, end a session, create a table with its blinds
+// config or a join password, start, close, or delete one, announce to every
+// table, and reset every player's balance back to the default buy-in. The
+// stacks on the felt are no edit surface: the bank's figure reaches them at
+// the next buy-in.
 // The views refresh on server pushes, after every action, and on a
 // two-second poll — rows update in place so a number input never loses focus
 // or the admin's typed value.
@@ -57,6 +59,7 @@ const socket = io(window.location.origin, { autoConnect: true });
 const rows = new Map();          // roster: player id → row element refs
 const tableRows = new Map();     // tables: name → row element refs
 const sessionRows = new Map();   // sessions: id → row element refs
+const bankRows = new Map();      // bank: account id → row element refs
 
 // the open history viewer: { data (the adminHistoryHand ack), step (index) },
 // or null when none is open. The steps ride the ack whole, so stepping never
@@ -163,6 +166,7 @@ function clearViews () {
 	rows.clear();
 	tableRows.clear();
 	sessionRows.clear();
+	bankRows.clear();
 	handView = null;
 	DOM.rosterBody.innerHTML = "";
 	DOM.tablesBody.innerHTML = "";
@@ -196,19 +200,7 @@ function signOut () {
 	});
 }
 
-// ---- the roster: players, chip overrides, sits, and kicks ----
-
-function setChips (id, value) {
-	emit("adminSetChips", { playerId: id, chips: value }).then(ack => {
-		if(ack && ack.ok) {
-			let row = rows.get(id);
-			DOM.adminMsg.textContent = (row ? row.name.textContent : id) + " set to " + ack.chips + " chips";
-			refresh();
-		}
-		else if(ack && ack.code === "not-admin") showGate();
-		else fail(ack && ack.message);
-	});
-}
+// ---- the roster: players, sits, and kicks ----
 
 function sitOut (id) {
 	emit("adminSitOut", { playerId: id }).then(ack => {
@@ -256,30 +248,13 @@ function buildRow () {
 		status = document.createElement("td"),
 		chips = document.createElement("td"),
 		bet = document.createElement("td"),
-		inputCell = document.createElement("td"),
 		buttonCell = document.createElement("td");
 
 	chips.className = "rosterChips";
 	bet.className = "rosterBet";
 
-	let input = document.createElement("input");
-	input.type = "number";
-	input.min = "0";
-	input.step = "1";
-	input.title = "New chip count (whole chips, 0 or more)";
-
-	let set = document.createElement("button");
-	set.textContent = "Set";
-	set.onclick = () => {
-		let value = Number(input.value);
-		if(input.value === "" || !Number.isInteger(value) || value < 0) {
-			DOM.adminMsg.textContent = "⚠ enter a whole number of chips, 0 or more";
-			return;
-		}
-		setChips(tr.dataset.playerId, value);
-		input.value = "";
-	};
-
+	// the roster reads: the chips column is the seat's live stack, and no
+	// edit surface — the admin's chip hand lands on the bank's rows alone
 	let sit = document.createElement("button");
 	sit.textContent = "Sit out";
 	sit.title = "Sit the player out — the seat and chips stay, the rounds skip them";
@@ -290,14 +265,11 @@ function buildRow () {
 	kick.title = "Kick the player off the table — the seat stands, the session ends, and their window steps back to the lobby";
 	kick.onclick = () => kickPlayer(tr.dataset.playerId);
 
-	input.onkeydown = e => { if(e.key === "Enter") set.click(); };
-
 	buttonCell.classList.add("actions");
-	buttonCell.append(set, sit, kick);
-	inputCell.append(input);
-	tr.append(dot, name, table, status, chips, bet, inputCell, buttonCell);
+	buttonCell.append(sit, kick);
+	tr.append(dot, name, table, status, chips, bet, buttonCell);
 
-	return { tr: tr, dot: dot, name: name, table: table, status: status, chips: chips, bet: bet, input: input, set: set, sit: sit, kick: kick };
+	return { tr: tr, dot: dot, name: name, table: table, status: status, chips: chips, bet: bet, sit: sit, kick: kick };
 }
 
 function renderRoster (players) {
@@ -326,11 +298,9 @@ function renderRoster (players) {
 		row.bet.textContent = p.wager ? "bet " + p.wager : "";
 		// a player already sitting out holds nothing to sit out — and the
 		// lobby browser holds no seat and no session at all: the table-side
-		// actions (the chips input, Set, Sit out, Kick) have nothing to act
-		// on, so the row reads as the browser it is
+		// actions (Sit out, Kick) have nothing to act on, so the row reads
+		// as the browser it is
 		let inLobby = p.status === "lobby";
-		row.input.hidden = inLobby;
-		row.set.hidden = inLobby;
 		row.kick.hidden = inLobby;
 		row.sit.hidden = inLobby || !!p.away;
 	}
@@ -564,27 +534,86 @@ function renderSessions (sessions) {
 	}
 }
 
-// ---- the bank: every account's off-table balance, the file's own figures ----
+// ---- the bank: every account's off-table balance, and the admin's chip edit ----
 
-// one row per account, by name — nothing here holds focus or a typed value,
-// so the body rebuilds wholesale like the ledger's. The id rides the name's
-// title: the bank's own key, opaque, but the one thing that tells two
-// nameless entries apart
+// the admin's edit: the balance, set outright. The bank is the one place the
+// admin's chip hand lands — the stacks on the felt are the run's own money,
+// and the new figure reaches them at the next buy-in
+function setBalance (id, value) {
+	emit("adminSetBalance", { playerId: id, balance: value }).then(ack => {
+		if(ack && ack.ok) {
+			let row = bankRows.get(id);
+			DOM.adminMsg.textContent = (row ? row.name.textContent : id) + " set to " + ack.balance + " chips";
+			refresh();
+		}
+		else if(ack && ack.code === "not-admin") showGate();
+		else fail(ack && ack.message);
+	});
+}
+
+// one keyed row per account, by name — the row carries the balance and the
+// admin's Set, so it updates in place like the roster's and the two-second
+// poll never eats a typed value. The id rides the name's title: the bank's
+// own key, opaque, but the one thing that tells two nameless entries apart
+function buildBankRow () {
+	let tr = document.createElement("tr"),
+		name = document.createElement("td"),
+		balance = document.createElement("td"),
+		inputCell = document.createElement("td"),
+		buttonCell = document.createElement("td");
+
+	let input = document.createElement("input");
+	input.type = "number";
+	input.min = "0";
+	input.step = "1";
+	input.title = "New balance (whole chips, 0 or more)";
+
+	let set = document.createElement("button");
+	set.textContent = "Set";
+	set.title = "Set the account's bank balance outright — the stacks on the felt ride untouched until the next buy-in";
+	set.onclick = () => {
+		let value = Number(input.value);
+		if(input.value === "" || !Number.isInteger(value) || value < 0) {
+			DOM.adminMsg.textContent = "⚠ enter a whole number of chips, 0 or more";
+			return;
+		}
+		setBalance(tr.dataset.playerId, value);
+		input.value = "";
+	};
+	input.onkeydown = e => { if(e.key === "Enter") set.click(); };
+
+	buttonCell.classList.add("actions");
+	buttonCell.append(set);
+	inputCell.append(input);
+	tr.append(name, balance, inputCell, buttonCell);
+
+	return { tr: tr, name: name, balance: balance, input: input, set: set };
+}
+
 function renderBank (entries) {
-	DOM.bankBody.innerHTML = "";
+	let seen = new Set();
 
 	for(let e of entries) {
-		let tr = document.createElement("tr"),
-			name = document.createElement("td"),
-			balance = document.createElement("td");
+		seen.add(e.id);
 
-		name.textContent = e.name || e.id;
-		name.title = e.id;
+		let row = bankRows.get(e.id);
+		if(!row) {
+			row = buildBankRow();
+			row.tr.dataset.playerId = e.id;
+			bankRows.set(e.id, row);
+			DOM.bankBody.append(row.tr);
+		}
 
-		balance.textContent = e.balance;
+		row.name.textContent = e.name || e.id;
+		row.name.title = e.id;
+		row.balance.textContent = e.balance;
+	}
 
-		tr.append(name, balance);
-		DOM.bankBody.append(tr);
+	for(let [ id, row ] of bankRows) {
+		if(!seen.has(id)) {
+			row.tr.remove();
+			bankRows.delete(id);
+		}
 	}
 }
 

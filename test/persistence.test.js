@@ -144,7 +144,7 @@ async function shutdown (srv, players) {
 }
 // ---------------------------------------------------------------- tests
 
-test("persistence: an admin override rides the ledger across a restart", async t => {
+test("persistence: the admin's bank edit rides the ledger across a restart", async t => {
 	let ledgerPath = tempFile();
 	let srv1 = await boot(ledgerPath);
 	let [p0, p1] = await joinPlayers(srv1, 2);
@@ -155,12 +155,13 @@ test("persistence: an admin override rides the ledger across a restart", async t
 
 	let ack = await admin.signIn();
 	assert.equal(ack.ok, true);
-	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 2500 });
+	ack = await admin.emit("adminSetBalance", { playerId: p0.id, balance: 2500 });
 	assert.equal(ack.ok, true);
 
-	// the change is on disk the moment the admin makes it, named and walked
+	// the change is on disk the moment the admin makes it, named and walked —
+	// the seat's buy-in emptied the entry, and the edit tabled the bank itself
 	let file = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
-	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [ [ p0.id, "House Table", "Player0", 1000, 2500 ] ]);
+	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [ [ p0.id, "bank", "Player0", 0, 2500 ] ]);
 
 	await shutdown(srv1, [ p0, p1, admin ]);
 
@@ -171,7 +172,7 @@ test("persistence: an admin override rides the ledger across a restart", async t
 	ack = await admin2.signIn();
 	assert.equal(ack.ok, true);
 	ack = await admin2.emit("adminLedger", {});
-	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [ [ p0.id, "House Table", "Player0", 1000, 2500 ] ],
+	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [ [ p0.id, "bank", "Player0", 0, 2500 ] ],
 		"the note survives the restart");
 });
 
@@ -259,12 +260,12 @@ test("persistence: a corrupt file boots empty and the next admin change rewrites
 
 	let ack = await admin.signIn();
 	assert.equal(ack.ok, true);
-	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 1200 });
+	ack = await admin.emit("adminSetBalance", { playerId: p0.id, balance: 1200 });
 	assert.equal(ack.ok, true);
 
 	// the history the file lost is gone; the note from here rides a clean file
 	let file = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
-	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.from, e.to ]), [ [ p0.id, 1000, 1200 ] ],
+	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.from, e.to ]), [ [ p0.id, 0, 1200 ] ],
 		"the rewrite carries the new note alone");
 
 	ack = await admin.emit("adminLedger", {});
@@ -280,7 +281,7 @@ test("persistence: the flush lands by rename, leaving no side file behind", asyn
 
 	let ack = await admin.signIn();
 	assert.equal(ack.ok, true);
-	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 2500 });
+	ack = await admin.emit("adminSetBalance", { playerId: p0.id, balance: 2500 });
 	assert.equal(ack.ok, true);
 
 	// the note's flush reaches the path by rename: a crash mid-write costs
@@ -301,14 +302,14 @@ test("persistence: the pair re-derives the id across a restart — the bank foll
 	let admin = makePlayer(srv1, "Adm");
 	t.after(() => shutdown(srv1, [ p0, admin ]));
 
-	// ground the stack so the bank's figure is legible: the override moves
-	// the seated stack, and the leave banks it
-	let ack = await admin.signIn();
+	// the bank's figure by the admin's hand: the seat cashes out first, and
+	// the edit sets the emptied entry outright
+	let ack = await p0.emit("leave", {});
+	assert.equal(ack.bank, 1000, "the untouched buy-in cashes out");
+	ack = await admin.signIn();
 	assert.equal(ack.ok, true);
-	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 250 });
+	ack = await admin.emit("adminSetBalance", { playerId: p0.id, balance: 250 });
 	assert.equal(ack.ok, true);
-	ack = await p0.emit("leave", {});
-	assert.equal(ack.bank, 250, "the banked figure rides the leave");
 	assert.equal(JSON.parse(fs.readFileSync(bankPath, "utf8")).bank[p0.id].balance, 250, "and the file");
 
 	await shutdown(srv1, [ p0, admin ]);
@@ -354,13 +355,14 @@ test("persistence: the bank's balances ride the file across a restart", async t 
 	let file = JSON.parse(fs.readFileSync(bankPath, "utf8"));
 	assert.equal(file.bank[p0.id].balance, 0, "the seat's buy-in rides the file");
 
-	// drift and leave: the ground-down stack cashes out onto the entry
-	let ack = await admin.signIn();
+	// the leave, then the admin's hand on the balance: the seat cashes its
+	// buy-in out, and the edit sets the entry outright
+	let ack = await p0.emit("leave", {});
+	assert.equal(ack.bank, 1000, "the leave's cash-out rides the ack");
+	ack = await admin.signIn();
 	assert.equal(ack.ok, true);
-	ack = await admin.emit("adminSetChips", { playerId: p0.id, chips: 250 });
+	ack = await admin.emit("adminSetBalance", { playerId: p0.id, balance: 250 });
 	assert.equal(ack.ok, true);
-	ack = await p0.emit("leave", {});
-	assert.equal(ack.bank, 250, "the leave's cash-out rides the ack");
 	assert.equal(JSON.parse(fs.readFileSync(bankPath, "utf8")).bank[p0.id].balance, 250, "and the file");
 
 	await shutdown(srv1, [ p0, admin ]);
