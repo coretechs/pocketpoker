@@ -369,10 +369,18 @@ p {
   min-width: 5rem;
 }
 
-/* the row's buttons ride the right end as a pair: the first takes the
-   slack, the second rides beside it (auto margins on both would split the
+/* the row's text and buttons ride two columns: on the wide desktop the
+   wrappers dissolve (display: contents), so every cell still sits on the
+   row's one line as before, and the buttons' pair holds the right end (the
+   column taking the slack; auto margins on both buttons would split the
    free space between them) */
-.lobbyTable button:first-of-type {
+.lobbyInfo, .lobbyDetail {
+  display: contents;
+}
+
+.lobbyBtns {
+  display: flex;
+  gap: 0.6rem;
   margin-left: auto;
 }
 
@@ -1340,11 +1348,38 @@ p {
     min-width: 100%;
   }
 
-  /* the lobby row wraps from the base rule now; what the phone band still
-     sheds are the cells' min-widths (10 + 6 + 7 + 6 + 5rem, ≈590px total),
-     which would land the buttons' line past a 390px screen even wrapped —
-     the fields pack tight instead, and the name ellipsizes like the seat's
-     does. */
+  /* the phone folds each row: the wrappers stand up and the row's text
+     column reads as two lines — the table name alone on the first, the
+     description cells on the second — while the Join and Spec buttons keep
+     their end as a column of their own. The cells' min-widths (10 + 6 + 7 +
+     6 + 5rem, ≈590px total) shed, and the description's font drops a step
+     so a riser's cue still reads on one line beside the button column —
+     the name ellipsizes like the seat's does. */
+
+  .lobbyTable .lobbyInfo {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .lobbyTable .lobbyDetail {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.1rem 0.5rem;
+    font-size: 0.75rem;
+  }
+
+  .lobbyTable .lobbyBtns {
+    flex-direction: column;
+    gap: 0.3rem;
+    margin-left: 0;
+  }
+
+  .lobbyTable .lobbyBtns button {
+    width: 100%;
+  }
 
   .lobbyTable .lobbyName {
     min-width: 0;
@@ -1614,6 +1649,22 @@ p {
 
   #playerButtons .btnRow {
     gap: 0.2rem;
+  }
+
+  /* the narrowest phones: the lobby's description line loses another step —
+     the font and the cell gap, plus the panel's and the row's side padding —
+     so a riser's cue still sits on the one line beside the buttons' column */
+  #lobbyList {
+    padding: 0.2rem;
+  }
+
+  .lobbyTable {
+    padding: 0.15rem 0.2rem;
+  }
+
+  .lobbyTable .lobbyDetail {
+    gap: 0.1rem 0.4rem;
+    font-size: 0.7rem;
   }
 
   /* the overlap steps in less deep here — the floor it guards is the

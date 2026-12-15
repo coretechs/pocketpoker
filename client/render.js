@@ -272,7 +272,14 @@ function renderLobbyTables () {
 				t.escalation.unit === "minutes" ? (t.escalation.every === 1 ? "minute" : "minutes") :
 				(t.escalation.every === 1 ? "round" : "rounds"),
 			esc = t.escalation ? el("span", "lobbyEsc", "↑" + t.escalation.every + " " + escUnit) : null,
+			// the row's own shape is two columns — the text and the buttons' —
+			// so the phone can fold the text into its two lines while the
+			// buttons keep their end; the desktop's one-line row is the CSS
+			// dissolving these wrappers away (display: contents)
 			row = el("div", "lobbyTable"),
+			info = el("div", "lobbyInfo"),
+			detail = el("div", "lobbyDetail"),
+			btns = el("div", "lobbyBtns"),
 			name = el("span", "lobbyName", t.name),
 			players = el("span", "lobbyPlayers", t.players + (t.players === 1 ? " player" : " players")),
 			blinds = el("span", "lobbyBlinds", "blinds " + t.sb + "/" + t.bb),
@@ -299,9 +306,12 @@ function renderLobbyTables () {
 			name.title = "Password protected — joining asks for the password";
 		}
 
-		row.append(name, players, blinds);
-		if(esc) row.append(esc);
-		row.append(status, joinBtn, specBtn);
+		row.append(info, btns);
+		info.append(name, detail);
+		detail.append(players, blinds);
+		if(esc) detail.append(esc);
+		detail.append(status);
+		btns.append(joinBtn, specBtn);
 		DOM.lobbyList.appendChild(row);
 	}
 }
