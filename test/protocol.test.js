@@ -1134,7 +1134,7 @@ test("lobby: listTables answers the registry, broadcasts track join and leave", 
 	let ack = await p0.emit("listTables", {});
 	assert.equal(ack.ok, true);
 	assert.deepEqual(ack.tables.map(x => x.name), [ "House Table", "5-Minute Blind Rise", "10-Round Blind Rise" ]);
-	assert.deepEqual(ack.tables[0], { name: "House Table", players: 0, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true });
+	assert.deepEqual(ack.tables[0], { name: "House Table", players: 0, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true, default: true });
 
 	// joinLobby answers the same way
 	ack = await p1.emit("joinLobby", {});
@@ -1178,7 +1178,7 @@ test("lobby: listTables answers the registry, broadcasts track join and leave", 
 	let names = list.map(x => x.name).sort();
 	assert.deepEqual(names, [ "10-Round Blind Rise", "5-Minute Blind Rise", "High Table", "House Table" ]);
 	assert.deepEqual(list.find(x => x.name === "High Table"),
-		{ name: "High Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: false });
+		{ name: "High Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: false, default: false });
 	assert.equal(list.find(x => x.name === "House Table").home, true);
 
 	// the list on demand matches the broadcast
@@ -1604,6 +1604,8 @@ test("admin: sit-outs, tables, broadcasts, sessions, and sign-out", async t => {
 	assert.equal(house.players, 2);
 	assert.equal(house.sb + "/" + house.bb, "10/25");
 	assert.equal(house.home, true, "the home row is flagged");
+	assert.equal(house.default, true, "the seed's rows carry the default flag");
+	assert.equal(ack.tables.find(x => x.name === "5-Minute Blind Rise").default, true, "so do the file's other tables");
 
 	// the sessions: the two game sockets, bound and live, holding no grace.
 	// The admin socket itself never joined, so it holds no session
@@ -1625,11 +1627,17 @@ test("admin: sit-outs, tables, broadcasts, sessions, and sign-out", async t => {
 	await p0.until(s => s.status === "inhand", "the hand runs");
 
 	// the refusals: the home table refuses the close and the delete, seated
-	// or not — the refusal is the most specific answer the table gets
+	// or not — the refusal is the most specific answer the table gets — and
+	// the file's other tables refuse the delete with their own word: the
+	// seed is the boot's, not the run's
 	ack = await admin.emit("adminCloseTable", { name: "House Table" });
 	assert.equal(ack.code, "home");
 	ack = await admin.emit("adminDeleteTable", { name: "House Table" });
 	assert.equal(ack.code, "home");
+	ack = await admin.emit("adminDeleteTable", { name: "5-Minute Blind Rise" });
+	assert.equal(ack.code, "default", "a default table refuses the delete");
+	ack = await admin.emit("adminTables", {});
+	assert.ok(ack.tables.some(x => x.name === "5-Minute Blind Rise"), "and it stays on offer");
 
 	// a spectator watches a room of their own — opened by the admin's create
 	// line, for a join never opens one; closing the empty table drops
@@ -1867,6 +1875,7 @@ test("admin: createTable opens a configured table, deleteTable sweeps its player
 	assert.equal(row.sb + "/" + row.bb, "10/25", "the schedule's first pair opens it, not the bare blinds");
 	assert.equal(row.escalation.level, 0);
 	assert.equal(row.escalation.next.hand, 3);
+	assert.equal(row.default, false, "the create line's table carries no default flag");
 
 	// the refusals
 	ack = await admin.emit("adminCreateTable", { name: "High Rollers" });

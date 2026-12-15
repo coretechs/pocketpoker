@@ -96,6 +96,11 @@ test("lobby: the tables.json edges — junk skipped, home flagged, missing or co
 	assert.equal(lobby.get("Flagged").table.sb, 25);
 	assert.equal(lobby.get("Second").table.sb, 5, "the schedule's first pair opens the table");
 
+	// every entry that seeded joins the delete's refusal set — home first
+	// with its own word, the rest with `default`
+	assert.equal(lobby.deleteTable("Flagged").code, "home");
+	assert.equal(lobby.deleteTable("Second").code, "default");
+
 	// a duplicate name: the first listing stands, and with no entry flagged
 	// home the first table is home
 	fs.writeFileSync(file("dup.json"), JSON.stringify({
@@ -418,6 +423,14 @@ test("lobby: deleteTable takes the table with its players seated", () => {
 	assert.equal(sessions.get("h").tableName, home.name, "the bound session stays bound");
 	assert.equal(emitted.length, before, "no sweep rides the refusal");
 
+	// the file's other tables refuse too, with their own word: the seed is
+	// the boot's, not the run's — only the create line's tables delete
+	assert.equal(lobby.deleteTable("5-Minute Blind Rise").code, "default");
+	assert.ok(lobby.get("5-Minute Blind Rise"), "the riser stays");
+	assert.equal(lobby.deleteTable("10-Round Blind Rise").code, "default");
+	lobby.getOrCreate("Fresh Table");
+	assert.equal(lobby.deleteTable("Fresh Table").ok, true, "a table the file never named deletes");
+
 	assert.equal(lobby.deleteTable("Nope").code, "not-found");
 	assert.equal(lobby.deleteTable("").code, "bad-payload");
 });
@@ -443,8 +456,8 @@ test("lobby: list() carries name, players, status, and blinds", () => {
 
 	let houseRow = list.find(t => t.name === "House Table"),
 		highRow = list.find(t => t.name === "High Table");
-	assert.deepEqual(houseRow, { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true });
-	assert.deepEqual(highRow, { name: "High Table", players: 2, max: 9, status: "waiting", sb: 25, bb: 50, escalation: null, locked: false, home: false });
+	assert.deepEqual(houseRow, { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true, default: true });
+	assert.deepEqual(highRow, { name: "High Table", players: 2, max: 9, status: "waiting", sb: 25, bb: 50, escalation: null, locked: false, home: false, default: false });
 });
 
 test("lobby: broadcastTables pushes the registry to every socket", () => {
@@ -458,7 +471,7 @@ test("lobby: broadcastTables pushes the registry to every socket", () => {
 	lobby.broadcastTables();
 	assert.equal(emitted.length, 2, "the connected players ride the registry's push");
 	assert.equal(emitted[0][0], "tables");
-	assert.deepEqual(emitted[0][1][0], { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true });
+	assert.deepEqual(emitted[0][1][0], { name: "House Table", players: 1, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true, default: true });
 	assert.deepEqual(emitted[0][1].slice(1).map(r => r.name), [ "5-Minute Blind Rise", "10-Round Blind Rise" ]);
 	assert.deepEqual(emitted[1], [ "players", [] ], "no session bound, nobody connected");
 
@@ -471,7 +484,7 @@ test("lobby: broadcastTables pushes the registry to every socket", () => {
 	lobby.remove(room);
 	assert.equal(emitted.length, 6);
 	assert.equal(lobby.get(lobby.homeName), room, "the home room's removal is spared");
-	assert.deepEqual(emitted[4][1][0], { name: "House Table", players: 0, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true });
+	assert.deepEqual(emitted[4][1][0], { name: "House Table", players: 0, max: 9, status: "waiting", sb: 10, bb: 25, escalation: null, locked: false, home: true, default: true });
 	assert.deepEqual(emitted[4][1].slice(1).map(r => r.name), [ "5-Minute Blind Rise", "10-Round Blind Rise" ]);
 	assert.deepEqual(emitted[5], [ "players", [] ]);
 });

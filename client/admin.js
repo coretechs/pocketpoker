@@ -447,13 +447,15 @@ function renderTables (tables) {
 		else row.blinds.title = "";
 		// the server re-validates; these are the same gates it applies. The
 		// home table is permanent: the server refuses its close and delete,
-		// and the buttons stop where the gate stops
+		// and the buttons stop where the gate stops. The file's tables are
+		// the seed, not the run: only the create line's tables delete
 		row.start.disabled = !(t.status === "waiting" && t.players >= 2);
 		row.start.title = "Start a hand now — no dealer needed";
 		row.close.disabled = t.players !== 0 || !!t.home;
 		row.close.title = t.home ? "The home table is permanent" : "Close the table — it must hold no players";
-		row.del.disabled = !!t.home;
+		row.del.disabled = !!t.home || !!t.default;
 		row.del.title = t.home ? "The home table is permanent" :
+			t.default ? "A default table — it returns on the next boot, so it never deletes" :
 			"Delete the table even with players seated — their windows step back to the lobby";
 	}
 
