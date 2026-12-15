@@ -945,7 +945,7 @@ class Lobby {
 		this.rooms = new Map();
 		this.deps = deps; // { io, sessions, options, tablesPath?, ledger?, history?, bank? }
 		this.homeName = null;
-		this.seedNames = new Set();   // the tables.json-seeded names — the delete's refusal set
+		this.seedNames = new Set();   // the tables.json-seeded names — the close and delete's refusal set
 
 		// the lobby browsers' presence: one entry per socket holding the
 		// lobby screen with the pair in hand — { id, name }, the id the

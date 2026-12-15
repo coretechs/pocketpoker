@@ -19,7 +19,7 @@ back office. Node >= 26.15.
 ```sh
 npm install
 npm start           # http://localhost:8442 (PORT env to change)
-npm test            # node --test test/ — expect green (280 tests at time of writing)
+npm test            # node --test test/ — expect green (291 tests at time of writing)
 npm run lint        # eslint — must stay clean
 DEBUG=1 npm start   # engine + socket tracing on stdout
 ```
@@ -33,7 +33,7 @@ tables.json         the default tables' seed config (committed): the home
                     it at boot; a seed, not a journal
 engine/             pure, zero I/O, zero deps: deck, evaluator, pots, betting, rng
 server/             server.js (bootstrap), lobby.js (rooms, timers, snapshots,
-                    hand recording, the tables.json seed), connection.js (sessions, reconnect
+                    hand recording, lobby presence, the tables.json seed), connection.js (sessions, reconnect
                     grace), handlers.js (protocol v1), ledger.js (admin chip
                     history — the persisted files' first), history.js
                     (settled hands — the second), bank.js (the players'
@@ -43,6 +43,7 @@ client/             main.js, state.js, render.js (signature-keyed DOM, no
                     logic), actions.js (intents → emit, offline queue), admin.js
 css/ base.css (tokens, linked first), client.css, admin.css
 html/               index.html, admin.html
+images/             the 52 card faces, the house chip (logo.svg), favicon
 test/               engine units, sims, lobby/ledger/history/bank/replay
                     units, protocol + persistence suites over real sockets,
                     jsdom client/admin
@@ -54,13 +55,12 @@ per table after every transition (hole cards to their owner only); chip
 conservation — Σ chips + Σ wagers + Σ pot is constant through a hand,
 asserted after every action in the sims; the default tables seed from the
 committed `tables.json` — no table is hard coded — and the home table is the
-entry the file flags `home` (`lobby.homeName`): the join's fallback, and the
-seed's first name; the file's tables are the boot's seed, not the run's, so
-the admin's close and delete refuse every one of them (the home with `home`,
-the rest with `default`) and only the create line's tables are taken down;
-a room outlives its players — only
-the admin's close and delete take a room down, and an emptied escalating
-table resets to its opening blinds until the first fresh hand. Stacks live
+entry the file flags `home` (`lobby.homeName`; with none flagged, the first
+entry) and the join falls back to; the file's tables are the boot's seed, not
+the run's, so the admin's close and delete refuse every one of them (the home
+with `home`, the rest with `default`) — a room outlives its players, only the
+create line's tables are ever taken down, and an emptied escalating table
+resets to its opening blinds until the first fresh hand. Stacks live
 in the run; the players' off-table money lives in the bank (`bank.json`, one
 balance per account id): a seat buys in at `min(balance, 1000)` debited from
 the bank, every seat removal credits the stack back, the admin's delete and
