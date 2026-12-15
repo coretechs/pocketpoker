@@ -381,8 +381,16 @@ p {
 
 /* --- felt & cards --- */
 
+/* the felt, dressed: light falls from above and the foot deepens into
+   shadow, both translucent layers over the house's green radial (opaque, so
+   any layer beneath it would be lost). It anchors the house mark's
+   absolute centre. */
 #main {
-  background: var(--felt);
+  background:
+    radial-gradient(ellipse at 50% -25%, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 55%),
+    radial-gradient(ellipse at 50% 125%, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0) 62%),
+    var(--felt);
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   border-radius: 50%;
@@ -396,10 +404,43 @@ p {
     inset 0 2px 12px rgba(255, 255, 255, 0.08);
 }
 
+/* the house mark on the felt: the chip and the house's name, worn faint at
+   the table's centre under the cards — the watermark a real table carries.
+   Absolute and pointer-free: it decorates, never intercepts a click, and
+   the table's content rides above it in the DOM's own order. */
+#tableMark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  pointer-events: none;
+  opacity: 0.16;
+}
+
+#tableMark img {
+  width: min(11rem, 26vw);
+  height: auto;
+}
+
+#tableMark span {
+  font-size: 1.35rem;
+  font-weight: bold;
+  letter-spacing: 0.35em;
+  margin-right: -0.35em;   /* the trailing letter-space would skew the centre */
+  color: #ffffff;
+}
+
 /* the table area is a centred column: the status line on top (when the
    action row has nothing to say), the board cards beneath, and the pot's
-   plaque a line below them — the same stacking on every layout */
+   plaque a line below them — the same stacking on every layout. Positioned,
+   so it rides above the house mark's absolute layer in the DOM's own order
+   (positioned siblings paint in tree order; an in-flow sibling would sit
+   under the watermark). */
 #table {
+  position: relative;
   width: 100%;
   flex-direction: column;
   align-items: center;
@@ -1162,6 +1203,16 @@ p {
     border-radius: 50% / 2.5rem;
   }
 
+  /* the mark shrinks with the band — a smaller chip and a smaller name,
+     faint behind the cards the strip has grown around */
+  #tableMark img {
+    width: min(6rem, 20vw);
+  }
+
+  #tableMark span {
+    font-size: 0.85rem;
+  }
+
   /* the board sizes itself to the cards — the desktop's 10.3rem reserved
      room for cards the phone draws smaller — but reserves the river row's
      height (min(110px, 17vw) at the cards' 167:243 ratio), so the band,
@@ -1577,6 +1628,16 @@ p {
   #main {
     padding: 1rem 6rem;
     border-radius: 50% / 4rem;
+  }
+
+  /* the compressed felt is a tight band: the mark rides it as a small chip
+     alone — the name would carry the mark past the felt's short edge */
+  #tableMark img {
+    width: min(5rem, 16vh);
+  }
+
+  #tableMark span {
+    display: none;
   }
 
   /* the pot plaque keeps its centred line under the board here too; the
