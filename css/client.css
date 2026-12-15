@@ -476,13 +476,10 @@ p {
 }
 
 /* card backs: cardImg() marks them with the class when it draws one — the
-   blue gradient is the fallback shown while the image loads; a thin light
-   border edges the back against the felt */
+   blue gradient is the fallback shown while the image loads */
 .cardBack {
   background: linear-gradient(160deg, #3f74d6 0%, #2a54ac 55%, #1a3a80 100%);
-  border: 1px solid rgba(255, 255, 255, 0.4);
   border-radius: 3px;
-  box-sizing: border-box; /* the border must not grow the card's footprint */
 }
 
 /* --- player box & action buttons --- */
