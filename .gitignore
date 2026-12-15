@@ -13,6 +13,9 @@ history.json
 # the players' bank (server/bank.js)
 bank.json
 
+# the tables' talk (server/chat.js)
+chat.json
+
 # Logs #
 ########
 *.log

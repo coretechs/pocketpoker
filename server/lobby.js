@@ -181,7 +181,7 @@ function resultText (result) {
 class TableRoom {
 	constructor (name, deps) {
 		this.name = name;
-		this.deps = deps;           // { io, sessions, options, ledger?, history?, bank? }
+		this.deps = deps;           // { io, sessions, options, ledger?, history?, bank?, chat? }
 		this.lobby = null;          // set by the Lobby
 		// every room is born seeded: the admin's seed at the create line when
 		// one arrived, else a random uint32. The seed rides the admin's table
@@ -204,6 +204,17 @@ class TableRoom {
 		this.createdAt = Date.now();   // the time-based escalation's clock zero
 		this.status = "waiting";    // waiting | inhand | showdown
 		this.log = [];
+		// the table's last words: a room born over the chat store wears its
+		// table's persisted talk in the log's head, capped beside the room's
+		// own keep. The lines rest without an event push — no socket is bound
+		// to a room that is only now being born
+		let chat = deps.chat;
+		if(chat) {
+			for(let m of chat.messages(name)) {
+				this.log.push({ at: m.at, text: m.name + ": " + m.text, kind: "chat" });
+			}
+			if(this.log.length > this.options.logKeep) this.log.splice(0, this.log.length - this.options.logKeep);
+		}
 		this.lastResult = null;
 		this.startsAt = null;
 		this.turnEndsAt = null;
@@ -943,7 +954,7 @@ class TableRoom {
 class Lobby {
 	constructor (deps) {
 		this.rooms = new Map();
-		this.deps = deps; // { io, sessions, options, tablesPath?, ledger?, history?, bank? }
+		this.deps = deps; // { io, sessions, options, tablesPath?, ledger?, history?, bank?, chat? }
 		this.homeName = null;
 		this.seedNames = new Set();   // the tables.json-seeded names — the close and delete's refusal set
 

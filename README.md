@@ -247,7 +247,7 @@ the socket.io ack.
 | `action`  | `{ type, to? }`                  | `type`: fold/check/call/raise/allin; `to`: raise target (total wager) |
 | `show`    | `{}`                             | the uncontested win's reveal: the winner puts their hand up for the table, once; the winner of an uncontested hand only |
 | `away`    | `{ away }`                       | the sit-out toggle: `true` sits out, `false` rejoins — the seat, the chips, and the session all stay; mid-hand the toggle out folds the live hand at once, the next deal deals the returning seat in |
-| `chat`    | `{ text }`                       | logged line, broadcast to the table |
+| `chat`    | `{ text }`                       | logged line, broadcast to the table — and noted to the chat file: a room born over the store wears the table's last words back after a restart |
 
 ### server → client
 
@@ -341,7 +341,12 @@ third file: `bank.json`, a `{ bank: {…} }` document, one entry per player —
 `{ at, name, balance }`, keyed by the account's id (the pair's sha256, the
 rename-proof key), the name
 kept current on every movement. Uncapped, no journal — the file carries
-balances, not history — and landing whole by rename like its siblings. A short stack
+balances, not history — and landing whole by rename like its siblings. The
+tables' talk rides a fourth: `chat.json`, a `{ chat: {…} }` document, one
+entry per table — `{ at, name, text }` per message, oldest first, newest kept
+to the 100 per table — the room's log being the room's short memory and the
+file what outlives the restart: a room born over the store wears its table's
+last words into the log's head. A short stack
 sits out at the next hand start, as always — the seat stays, flagged `away`,
 until the stack covers the big blind again and the player toggles back in. The
 server pushes the roster, the table registry, and the ledger

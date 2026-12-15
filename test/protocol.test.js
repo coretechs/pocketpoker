@@ -25,9 +25,9 @@ const PW = "hunter2";
 // against it, so the formula itself is pinned, not trusted
 const accountId = (name, password) => crypto.createHash("sha256").update(name + "\u0000" + password).digest("hex");
 
-// every boot gets its own ledger, history, and bank file, so each test starts
-// from an empty history and an empty bank instead of inheriting what an
-// earlier test noted
+// every boot gets its own ledger, history, bank, and chat file, so each test
+// starts from an empty history, an empty bank, and an empty chat instead of
+// inheriting what an earlier test noted
 const ledgerDir = fs.mkdtempSync(path.join(os.tmpdir(), "pokerpoker-protocol-"));
 let bootCount = 0;
 test.after(() => fs.rmSync(ledgerDir, { recursive: true, force: true }));
@@ -39,6 +39,7 @@ async function boot (options, ledgerPath, adminPassword, adminThrottle, historyP
 		ledgerPath: ledgerPath || path.join(ledgerDir, "ledger-" + n + ".json"),
 		historyPath: historyPath || path.join(ledgerDir, "history-" + n + ".json"),
 		bankPath: path.join(ledgerDir, "bank-" + n + ".json"),
+		chatPath: path.join(ledgerDir, "chat-" + n + ".json"),
 		tablesPath: tablesPath,
 		adminPassword: adminPassword,
 		adminThrottle: adminThrottle,

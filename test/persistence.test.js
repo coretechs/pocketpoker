@@ -1,11 +1,12 @@
-// test/persistence.test.js — the ledger, the hand history, and the bank
-// across restarts.
+// test/persistence.test.js — the ledger, the hand history, the bank, and the
+// tables' talk across restarts.
 //
 // Real sockets against booted servers sharing one ledger.json (and its
-// history.json and bank.json beside it): the admin's chip changes survive a
-// restart, a settled hand's record does too and replays off the reloaded
-// file, the bank carries the players' balances across a restart (the close
-// cashing the seated out), and a corrupted file falls back gracefully.
+// history.json, bank.json, and chat.json beside it): the admin's chip changes
+// survive a restart, a settled hand's record does too and replays off the
+// reloaded file, the bank carries the players' balances across a restart (the
+// close cashing the seated out), a table's last words ride into the room born
+// over the store, and a corrupted file falls back gracefully.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -21,11 +22,13 @@ const { start } = require("../server/server.js");
 // implementation — the id pins here check the server's answers against it)
 const accountId = (name, password) => crypto.createHash("sha256").update(name + "\u0000" + password).digest("hex");
 
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
 // one directory for the whole suite, each test's files in their own subdir:
 // the cleanup rides a module-level after hook, so it lands after every
 // test's own shutdown hooks — a per-test rmSync would run first (hooks run
 // in registration order) and close()'s bank flush would find the directory
-// gone. The subdirs keep the derived siblings (bank.json, history.json)
+// gone. The subdirs keep the derived siblings (bank.json, history.json, chat.json)
 // per test, as the old per-test directories did.
 const runDir = fs.mkdtempSync(path.join(os.tmpdir(), "pokerpoker-ledger-"));
 let bootCount = 0;
@@ -48,6 +51,7 @@ async function boot (ledgerPath, options) {
 		ledgerPath: ledgerPath,
 		historyPath: path.join(path.dirname(ledgerPath), "history.json"),
 		bankPath: path.join(path.dirname(ledgerPath), "bank.json"),
+		chatPath: path.join(path.dirname(ledgerPath), "chat.json"),
 		adminPassword: "s3cret",
 		options: Object.assign({ turnMs: 5000, startMs: 5000, resultMs: 120, graceMs: 30000 }, options)
 	});
@@ -390,4 +394,54 @@ test("persistence: a corrupted bank file starts empty, and the grants re-make it
 
 	let file = JSON.parse(fs.readFileSync(bankPath, "utf8"));
 	assert.equal(file.bank[p0.id].balance, 0, "the join's flush rewrote the file");
+});
+
+test("persistence: the tables' talk rides the chat file across a restart", async t => {
+	let ledgerPath = tempFile();
+	let chatPath = path.join(path.dirname(ledgerPath), "chat.json");
+	let srv1 = await boot(ledgerPath);
+	let [ p0, p1 ] = await joinPlayers(srv1, 2);
+
+	let ack = await p0.emit("chat", { text: "gl hf" });
+	assert.equal(ack.ok, true);
+	let line = null;
+	for(let i = 0; i < 50 && !line; i++) {
+		line = p1.events.find(e => e.kind === "chat" && e.text === "Player0: gl hf");
+		if(!line) await sleep(10);
+	}
+	assert.ok(line, "the word reaches the table");
+
+	// the talk is on disk the moment it is said, keyed by its table
+	let file = JSON.parse(fs.readFileSync(chatPath, "utf8"));
+	assert.deepEqual(file.chat["House Table"].map(m => [ m.name, m.text ]), [ [ "Player0", "gl hf" ] ]);
+
+	await shutdown(srv1, [ p0, p1 ]);
+
+	// a fresh server on the same files: the room born over the store wears
+	// the table's last words into the log's head
+	let srv2 = await boot(ledgerPath);
+	let re = await joinPlayers(srv2, 2);
+	t.after(() => shutdown(srv2, re));
+	let s = re[0].latest();
+	assert.ok(s.log.some(l => l.kind === "chat" && l.text === "Player0: gl hf"),
+		"the persisted talk rests in the new room's log");
+});
+
+test("persistence: a corrupted chat file leaves the room silent, and the next word rewrites it", async t => {
+	let ledgerPath = tempFile();
+	let chatPath = path.join(path.dirname(ledgerPath), "chat.json");
+	fs.writeFileSync(chatPath, "{ broken json !!!");
+
+	let srv = await boot(ledgerPath);
+	let [ p0 ] = await joinPlayers(srv, 1);
+	t.after(() => shutdown(srv, [ p0 ]));
+
+	let s = p0.latest();
+	assert.ok(!s.log.some(l => l.kind === "chat"), "the corruption falls back to a silent room");
+
+	let ack = await p0.emit("chat", { text: "hello again" });
+	assert.equal(ack.ok, true);
+	let file = JSON.parse(fs.readFileSync(chatPath, "utf8"));
+	assert.deepEqual(file.chat["House Table"].map(m => m.text), [ "hello again" ],
+		"the rewrite carries the new word alone");
 });

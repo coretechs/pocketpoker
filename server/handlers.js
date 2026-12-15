@@ -321,6 +321,15 @@ function wire (io, lobby, sessions, options, version) {
 			if(!text) return fail(socket, ack, "bad-payload", "text is required");
 
 			room.logLine(s.name + ": " + text, "chat");
+
+			// the talk rides the file: the room's log is the room's short
+			// memory, and the chat store is what outlives the restart — a room
+			// born over it wears the table's last words back
+			let store = lobby.deps.chat;
+			if(store) {
+				store.note(room.name, s.name, text);
+				store.save();
+			}
 			done(ack, { ok: true });
 		});
 

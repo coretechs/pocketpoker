@@ -19,7 +19,7 @@ back office. Node >= 26.15.
 ```sh
 npm install
 npm start           # http://localhost:8442 (PORT env to change)
-npm test            # node --test test/ — expect green (294 tests at time of writing)
+npm test            # node --test test/ — expect green (303 tests at time of writing)
 npm run lint        # eslint — must stay clean
 DEBUG=1 npm start   # engine + socket tracing on stdout
 ```
@@ -37,14 +37,15 @@ server/             server.js (bootstrap), lobby.js (rooms, timers, snapshots,
                     grace), handlers.js (protocol v1), ledger.js (admin chip
                     history — the persisted files' first), history.js
                     (settled hands — the second), bank.js (the players'
-                    balances — the third), replay.js (a recorded hand re-run
+                    balances — the third), chat.js (the tables' talk — the
+                    fourth), replay.js (a recorded hand re-run
                     on a fresh table), admin.js (password gate, roster, overrides)
 client/             main.js, state.js, render.js (signature-keyed DOM, no
                     logic), actions.js (intents → emit, offline queue), admin.js
 css/ base.css (tokens, linked first), client.css, admin.css
 html/               index.html, admin.html
 images/             the 52 card faces, the house chip (logo.svg), favicon
-test/               engine units, sims, lobby/ledger/history/bank/replay
+test/               engine units, sims, lobby/ledger/history/bank/chat/replay
                     units, protocol + persistence suites over real sockets,
                     jsdom client/admin
 ```
@@ -71,9 +72,11 @@ conserved. The pair
 (name, password) is the login and lives in the browser's `localStorage`; the
 account's id — the sha256 of the NUL-separated pair — is derived server-side
 on every join and browse, stored nowhere, and remembered by the client as
-`playerId`. Three gitignored files persist — the ledger (`ledger.json`, admin
+`playerId`. Four gitignored files persist — the ledger (`ledger.json`, admin
 chip changes), the settled hands' history (`history.json`, one replayable
-record per hand), and the bank (`bank.json`, one balance per player) —
+record per hand), the bank (`bank.json`, one balance per player), and the
+tables' talk (`chat.json`, one capped line list per table — a room born over
+it wears the table's last words back) —
 beside the committed `tables.json` the default tables seed from: a seed, not
 a journal — admin-made tables live and die within the run, and the file's
 tables return on the next boot.
