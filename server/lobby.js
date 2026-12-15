@@ -2,11 +2,11 @@
 //
 // The default tables seed the lobby from tables.json — the committed config
 // at the repo's root; no table is hard coded. The entry the file flags
-// `home` is the home table: the join's fallback and the permanent table the
-// admin's close and delete refuse. The file's tables are the boot's seed,
-// not the run's journal: the delete refuses every one of them (the home
-// with its own `home` refusal, the rest with `default`) — only the tables
-// the admin's create line opens are deletable.
+// `home` is the home table: the join's fallback, and the seed's first name.
+// The file's tables are the boot's seed, not the run's journal: the close
+// and the delete refuse every one of them (the home with its own `home`
+// refusal, the rest with `default`) — only the tables the admin's create
+// line opens are ever taken down.
 //
 // A room wraps an engine Table with the server-side lifecycle the protocol
 // needs: waiting → inhand → showdown → waiting, auto-start, per-turn action
@@ -37,8 +37,8 @@ const DEFAULTS = {
 // seed) and an optional `home` flag — the flagged entry is the home table:
 // the join's fallback and the permanent table the admin's close and delete
 // refuse. With none flagged, the first entry is home. Every entry that
-// reads also joins the delete's refusal set: the seed is the boot's, not
-// the run's, and only the create line's tables are deletable. Missing or
+// reads also joins the seed's refusal set: the seed is the boot's, not
+// the run's, and only the create line's tables are ever taken down. Missing or
 // corrupted file, junk entries, and unusable configs are the log's word:
 // the lobby seeds with what reads, and an unreadable file seeds nothing.
 const DEFAULT_TABLES_PATH = path.join(__dirname, "..", "tables.json");
@@ -960,9 +960,10 @@ class Lobby {
 		// seeds nothing; absent, the repo's tables.json). The home table —
 		// the join's fallback, the registry's `home` flag, and the close and
 		// delete's refusal — is the entry flagged `home`, the first entry
-		// with none flagged. seedNames is the set the delete refuses: the
-		// names that actually seeded (junk entries and duplicates skip), so
-		// only the create line's tables are ever deletable.
+		// with none flagged. seedNames is the set the close and delete
+		// refuse: the names that actually seeded (junk entries and
+		// duplicates skip), so only the create line's tables are ever taken
+		// down.
 		let filePath = deps.tablesPath || DEFAULT_TABLES_PATH,
 			defs = deps.tablesPath === null ? [] : loadTableDefs(filePath),
 			born = [];
@@ -1065,12 +1066,13 @@ class Lobby {
 	// would stand the seat in the captured room, never a re-created
 	// namesake; the capture is the belt, the sweep the braces.
 	//
-	// The home table is the one room that never goes: the admin's close and
-	// delete refuse it, so the guarded branch below is the belt to those
-	// refusals — should a room ever reach here, its timers die as everywhere
-	// and the registry rebroadcasts, but the room and the sessions bound to
-	// it stay: no sweep, no table-gone, and the watchers' seatless windows
-	// sync rather than freeze on the last snapshot.
+	// The seed's rooms are the ones that never go: the admin's close and
+	// delete refuse every tables.json table (the home first, with `home`),
+	// and the guarded branch below is the belt to the home's refusals —
+	// should the room ever reach here, its timers die as everywhere and the
+	// registry rebroadcasts, but the room and the sessions bound to it stay:
+	// no sweep, no table-gone, and the watchers' seatless windows sync rather
+	// than freeze on the last snapshot.
 	remove (room) {
 		room.clearTimers();
 		// the home guard first: the guarded room stays with its players, so
@@ -1125,8 +1127,9 @@ class Lobby {
 	// table — the flag only; the password itself never rides the wire here.
 	// `home` marks the permanent default table: the one row no removal path
 	// takes and the admin's close and delete refuse. `default` marks every
-	// tables.json-seeded row — the delete's refusal set, home included — so
-	// the admin's page can gate its buttons where the server's gate stops.
+	// tables.json-seeded row — the close and delete's refusal set, home
+	// included — so the admin's page can gate its buttons where the server's
+	// gate stops.
 	list () {
 		return [ ...this.rooms.values() ].map(r => this.row(r));
 	}
@@ -1462,15 +1465,18 @@ class Lobby {
 
 	// admin close: an empty table goes away — its timers die with it, and the
 	// sessions bound to it (the spectators) drop with it via Lobby.remove's
-	// sweep, which also steps their windows back to the lobby. The home table
-	// refuses, seated or not — the refusal answers ahead of the not-empty
-	// count so the most specific answer wins.
+	// sweep, which also steps their windows back to the lobby. The file's
+	// tables refuse, the home answering its own `home` first and the rest of
+	// the seed `default` — the refusal answers ahead of the not-empty count
+	// so the most specific answer wins, and a default's close would only be
+	// undone by the next boot. Only the create line's tables close.
 	closeTable (name) {
 		if(typeof name !== "string" || !name.trim()) return err("bad-payload", "name is required");
 
 		let room = this.get(name.trim());
 		if(!room) return err("not-found", "no such table");
 		if(room.name === this.homeName) return err("home", "the home table cannot be closed");
+		if(this.seedNames.has(room.name)) return err("default", "default tables cannot be closed — the file's tables return on the next boot");
 		if(room.table.players.length) return err("not-empty", room.table.players.length + " player(s) still seated");
 
 		this.remove(room);

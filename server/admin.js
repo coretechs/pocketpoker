@@ -12,9 +12,9 @@
 // adminTables/adminStartTable/adminCloseTable manage the rooms,
 // adminCreateTable opens a named table with its own blinds config (and an
 // optional birth seed, riding the admin's table view alone),
-// adminDeleteTable removes one seated or not — the create line's tables
-// only; the tables.json seed refuses (home with `home`, the rest with
-// `default`), adminBroadcast announces into
+// adminDeleteTable removes one seated or not — the close and the delete
+// take the create line's tables down alone; the tables.json seed refuses
+// (home with `home`, the rest with `default`), adminBroadcast announces into
 // every table's log, adminResetAll returns every live stack to the default
 // buy-in, adminSessions lists the session registry with its grace
 // countdowns, adminLedger reads the ledger file — every admin chip change,

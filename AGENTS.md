@@ -55,7 +55,10 @@ conservation — Σ chips + Σ wagers + Σ pot is constant through a hand,
 asserted after every action in the sims; the default tables seed from the
 committed `tables.json` — no table is hard coded — and the home table is the
 entry the file flags `home` (`lobby.homeName`): the join's fallback, and the
-one the admin's close and delete refuse; a room outlives its players — only
+seed's first name; the file's tables are the boot's seed, not the run's, so
+the admin's close and delete refuse every one of them (the home with `home`,
+the rest with `default`) and only the create line's tables are taken down;
+a room outlives its players — only
 the admin's close and delete take a room down, and an emptied escalating
 table resets to its opening blinds until the first fresh hand. Stacks live
 in the run; the players' off-table money lives in the bank (`bank.json`, one
@@ -201,8 +204,10 @@ These cost debugging time; don't "simplify" them away.
 19. **The home table is a file entry, not a constant**: `HOME_TABLE` is gone —
     the home table is the `tables.json` entry flagged `home` (`lobby.homeName`;
     with none flagged, the first entry). The join handler's fallback, the
-    registry's `home` row flag, and the close/delete refusals all ride
-    `lobby.homeName`, and a file that seeds nothing leaves it null — a join
+    registry's `home` row flag, and the home's close/delete refusals all ride
+    `lobby.homeName` (the rest of the seed's refusals ride `lobby.seedNames` —
+    the close and delete refuse every tables.json table, `default` for the
+    non-home ones), and a file that seeds nothing leaves it null — a join
     with no table then answers the `no-table` error rather than stranding a
     session. The create line's and the file entries' validation is one word
     (`parseTableConfig`), so a payload and a file entry are judged by the same

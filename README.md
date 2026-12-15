@@ -169,11 +169,11 @@ Design rules:
   Table", plus a "5-Minute Blind Rise" and a "10-Round Blind Rise" climbing
   the eight-pair schedule 10/25 → 100/200 every 5 minutes / every 10 hands.
   The entry the file flags `home` (with none flagged, the first entry) is the
-  **home table**: the join's fallback, and the one the admin's close and
-  delete refuse with `home`. The file's tables refuse the admin's *delete*
-  alike — the home with `home`, the rest with `default` — because the file
-  is the boot's seed, not the run's: only the tables the create line opens
-  are deletable. Tables are born only from the admin's create
+  **home table**: the join's fallback, and the seed's first name. The file's
+  tables refuse the admin's close and delete alike — the home with `home`,
+  the rest with `default` — because the file is the boot's seed, not the
+  run's: only the tables the create line opens are ever taken down. Tables
+  are born only from the admin's create
   line and the file's seed: a join
   naming a table the registry does not know (a page reloaded onto a table
   since deleted, its stored name stale) falls back to the home table instead.
@@ -286,7 +286,7 @@ at (rounds tables), `next: null` once the schedule's last level holds.
 | `not-found` | admin `setChips`/`sitOut`/`endSession`/`kick`/`startTable`/`closeTable`/`deleteTable`/`history`/`replayHand`: no such player, table, or recorded hand |
 | `not-empty` | admin `closeTable`: the table still holds players |
 | `home` | admin `closeTable`/`deleteTable`: the home table — permanent, it refuses both, seated or not (the refusal answers after `not-found`, and ahead of `closeTable`'s `not-empty` count: the most specific answer wins) |
-| `default` | admin `deleteTable`: a default table — seeded from `tables.json`, it refuses the delete (the file is the boot's seed, not the run's, and the table would return on the next boot). The home table, the most specific refusal, answers `home` first; only the create line's tables delete |
+| `default` | admin `closeTable`/`deleteTable`: a default table — seeded from `tables.json`, it refuses both (the file is the boot's seed, not the run's, and the table would return on the next boot). The home table, the most specific refusal, answers `home` first; only the create line's tables close or delete |
 | `no-table` | `join`: the lobby holds no table to seat at — `tables.json` seeded none, and there is no home to fall back to |
 
 ### Admin back office
@@ -307,7 +307,7 @@ protocol over the same socket bus, gated by the admin password
 | `adminTables`   | `{}`                   | `{ ok, tables }` — the registry: `{ name, players, max, status, sb, bb, escalation, locked, home, default, seed }`. `default` marks every `tables.json`-seeded row (the home included) — the delete's refusal set, so the page's buttons stop where the server's gate stops. The admin's view carries each room's birth `seed`; the public `tables` wire never does (a public seed would leak future deals) |
 | `adminCreateTable`| `{ name, smallBlind?, bigBlind?, levels?, escalation?, password?, seed? }` | opens a named table (up to 32 characters) with its own config: bare blinds, a `levels` schedule (`"10/25, 15/30"` or `[[sb, bb], …]`), an `escalation` trigger (`{ unit: "rounds"|"minutes", every }` — the schedule is required with it, whole rounds only, minutes may be fractional), a `password` (1–64 characters, trimmed) that locks the table — fresh joins, seated or watching, must give it — and a birth `seed` (a whole uint32, 0–4294967295; absent, a random one) fixing the room's shuffle sequence. A refused payload leaves no table behind; a taken name answers `exists` |
 | `adminStartTable`| `{ name }`            | starts a hand without the dealer gate; the room's own checks (waiting, two players, short stacks) still apply |
-| `adminCloseTable`| `{ name }`            | removes an empty table — its timers die with it, and the sessions bound to it are dropped; a table holding players refuses `not-empty`, and the home table refuses `home`, seated or not |
+| `adminCloseTable`| `{ name }`            | removes an empty table — its timers die with it, and the sessions bound to it are dropped; a table holding players refuses `not-empty`. The file's tables refuse alike — the home table `home`, the other defaults `default`, seated or not; only the create line's tables close |
 | `adminDeleteTable`| `{ name }`           | removes the table seated or not: the sweep drops the sessions and steps every bound window back to the lobby (`table-gone`). The file's tables refuse — the home table `home`, the other defaults `default`; only the create line's tables delete |
 | `adminBroadcast`| `{ text }`             | announces a line into every table's log ("The admin announces: …"), to seated and spectating sockets alike |
 | `adminSessions` | `{}`                   | `{ ok, sessions }` — the session registry: `{ id, name, type, table, connected, graceLeftMs }`, the held column counting a disconnected seat's grace down |
@@ -372,8 +372,8 @@ mulberry32 state at each hand's start replaying the deal exactly.
 `adminDeleteTable`/`lobby.deleteTable(name)` removes a
 table seated or not — the create line's tables alone: the file's tables
 refuse (the home, the `tables.json` entry flagged `home` and `lobby.homeName`,
-answers `home`; the other defaults `default`). `closeTable` refuses the home
-alike.
+answers `home`; the other defaults `default`). `closeTable` refuses the
+file's tables alike.
 
 The default tables are config, not code: `tables.json` at the repo's root
 (committed; `start({ tablesPath })` names the file) carries a
@@ -390,5 +390,6 @@ both the eight-pair schedule 10/25, 15/30, 20/40, 30/60, 40/80, 50/100,
 75/150, 100/200 — one on a minutes trigger every 5, one on a rounds trigger
 every 10. The file is the boot's seed, not a journal: admin-created and
 admin-deleted tables live within the run, and the file's tables return on
-the next boot — which is why the delete refuses them (the home with `home`,
-the rest with `default`); only the create line's tables are deletable.
+the next boot — which is why the close and the delete refuse them (the home
+with `home`, the rest with `default`); only the create line's tables are
+ever taken down.

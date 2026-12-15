@@ -244,10 +244,10 @@ test("admin: the tables panel starts, closes, and follows pushes", async () => {
 	assert.deepEqual(cells(rows[2]).slice(0, 4), [ "Busy Table", "in hand", "1", "10/25" ]);
 
 	// the gates mirror the server's: start wants waiting + two players,
-	// close wants an empty table, the home row's close and delete are dead
-	// whatever it holds (the server refuses both with `home`), and the
-	// file's tables refuse the delete with their own word (`default`) —
-	// only the create line's tables delete
+	// close wants an empty table the file never seeded, the home row's close
+	// and delete are dead whatever it holds (the server refuses both with
+	// `home`), and the file's tables refuse the close and the delete alike
+	// with their own word (`default`) — only the create line's tables go
 	assert.equal(button(rows[0], "Start").disabled, false);
 	assert.equal(button(rows[0], "Close").disabled, true);
 	assert.match(button(rows[0], "Close").title, /permanent/);
@@ -255,10 +255,11 @@ test("admin: the tables panel starts, closes, and follows pushes", async () => {
 	assert.match(button(rows[0], "Delete").title, /permanent/);
 	assert.equal(button(rows[1], "Start").disabled, true);
 	assert.equal(button(rows[1], "Close").disabled, false);
-	assert.equal(button(rows[1], "Delete").disabled, false, "a non-default empty table deletes");
+	assert.equal(button(rows[1], "Delete").disabled, false, "a non-default empty table closes and deletes");
 	assert.equal(button(rows[2], "Start").disabled, true);
 	assert.equal(button(rows[2], "Close").disabled, true);
-	assert.equal(button(rows[2], "Delete").disabled, true, "a default table never deletes");
+	assert.match(button(rows[2], "Close").title, /next boot/, "a default table never closes");
+	assert.equal(button(rows[2], "Delete").disabled, true, "and never deletes");
 	assert.match(button(rows[2], "Delete").title, /next boot/);
 
 	// the actions go out by table name

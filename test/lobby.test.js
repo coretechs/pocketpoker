@@ -431,6 +431,14 @@ test("lobby: deleteTable takes the table with its players seated", () => {
 	lobby.getOrCreate("Fresh Table");
 	assert.equal(lobby.deleteTable("Fresh Table").ok, true, "a table the file never named deletes");
 
+	// the close refuses the seed's rooms with the same words — the home
+	// first with its own, seated or not — and still takes an empty table
+	// the file never named
+	assert.equal(lobby.closeTable(lobby.homeName).code, "home");
+	assert.equal(lobby.closeTable("5-Minute Blind Rise").code, "default");
+	lobby.getOrCreate("Fresh Table");
+	assert.equal(lobby.closeTable("Fresh Table").ok, true, "an empty table the file never named closes");
+
 	assert.equal(lobby.deleteTable("Nope").code, "not-found");
 	assert.equal(lobby.deleteTable("").code, "bad-payload");
 });

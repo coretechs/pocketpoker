@@ -1628,14 +1628,16 @@ test("admin: sit-outs, tables, broadcasts, sessions, and sign-out", async t => {
 
 	// the refusals: the home table refuses the close and the delete, seated
 	// or not — the refusal is the most specific answer the table gets — and
-	// the file's other tables refuse the delete with their own word: the
-	// seed is the boot's, not the run's
+	// the file's other tables refuse the close and the delete alike with
+	// their own word: the seed is the boot's, not the run's
 	ack = await admin.emit("adminCloseTable", { name: "House Table" });
 	assert.equal(ack.code, "home");
 	ack = await admin.emit("adminDeleteTable", { name: "House Table" });
 	assert.equal(ack.code, "home");
+	ack = await admin.emit("adminCloseTable", { name: "5-Minute Blind Rise" });
+	assert.equal(ack.code, "default", "a default table refuses the close");
 	ack = await admin.emit("adminDeleteTable", { name: "5-Minute Blind Rise" });
-	assert.equal(ack.code, "default", "a default table refuses the delete");
+	assert.equal(ack.code, "default", "and the delete");
 	ack = await admin.emit("adminTables", {});
 	assert.ok(ack.tables.some(x => x.name === "5-Minute Blind Rise"), "and it stays on offer");
 
