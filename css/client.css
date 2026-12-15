@@ -475,13 +475,6 @@ p {
   height: 76px;
 }
 
-/* card backs: cardImg() marks them with the class when it draws one — the
-   blue gradient is the fallback shown while the image loads */
-.cardBack {
-  background: linear-gradient(160deg, #3f74d6 0%, #2a54ac 55%, #1a3a80 100%);
-  border-radius: 3px;
-}
-
 /* --- player box & action buttons --- */
 
 #player {
