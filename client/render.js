@@ -273,9 +273,9 @@ function renderLobbyTables () {
 				(t.escalation.every === 1 ? "round" : "rounds"),
 			esc = t.escalation ? el("span", "lobbyEsc", "↑" + t.escalation.every + " " + escUnit) : null,
 			// the row's own shape is two columns — the text and the buttons' —
-			// so the phone can fold the text into its two lines while the
-			// buttons keep their end; the desktop's one-line row is the CSS
-			// dissolving these wrappers away (display: contents)
+			// the text reading as two lines (the name above the description)
+			// on every width; the phone folds the buttons' pair beneath the
+			// text, the desktop keeps it at the row's end, all of it the CSS
 			row = el("div", "lobbyTable"),
 			info = el("div", "lobbyInfo"),
 			detail = el("div", "lobbyDetail"),

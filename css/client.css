@@ -369,13 +369,24 @@ p {
   min-width: 5rem;
 }
 
-/* the row's text and buttons ride two columns: on the wide desktop the
-   wrappers dissolve (display: contents), so every cell still sits on the
-   row's one line as before, and the buttons' pair holds the right end (the
-   column taking the slack; auto margins on both buttons would split the
-   free space between them) */
-.lobbyInfo, .lobbyDetail {
-  display: contents;
+/* the row's two columns — the text and the buttons' — and the text reads
+   as two lines on every width: the table name above, the description's
+   cells below (their min-widths keeping the columns aligned down the
+   list). The buttons' pair holds the row's right end, centred on the two
+   lines (the column taking the slack; auto margins on both buttons would
+   split the free space between them); on the phone the text takes the
+   full row and the pair falls beneath it. */
+.lobbyInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.lobbyDetail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.6rem;
 }
 
 .lobbyBtns {
@@ -1348,37 +1359,20 @@ p {
     min-width: 100%;
   }
 
-  /* the phone folds each row: the wrappers stand up and the row's text
-     column reads as two lines — the table name alone on the first, the
-     description cells on the second — while the Join and Spec buttons keep
-     their end as a column of their own. The cells' min-widths (10 + 6 + 7 +
-     6 + 5rem, ≈590px total) shed, and the description's font drops a step
-     so a riser's cue still reads on one line beside the button column —
-     the name ellipsizes like the seat's does. */
+  /* the phone folds the row: the text column takes the full width — the
+     name alone on the first line, the description on the second, a step
+     down in size so a riser's cue still reads on one line — and the
+     buttons' pair falls beneath it (the row's wrap doing the falling, its
+     auto margin keeping the pair at the row's right end). The cells'
+     min-widths (10 + 6 + 7 + 6 + 5rem, ≈590px total) shed, and the name
+     ellipsizes like the seat's does. */
 
   .lobbyTable .lobbyInfo {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
+    flex: 1 1 100%;
   }
 
   .lobbyTable .lobbyDetail {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.1rem 0.5rem;
-    font-size: 0.75rem;
-  }
-
-  .lobbyTable .lobbyBtns {
-    flex-direction: column;
-    gap: 0.3rem;
-    margin-left: 0;
-  }
-
-  .lobbyTable .lobbyBtns button {
-    width: 100%;
+    font-size: 0.85rem;
   }
 
   .lobbyTable .lobbyName {
@@ -1653,7 +1647,7 @@ p {
 
   /* the narrowest phones: the lobby's description line loses another step —
      the font and the cell gap, plus the panel's and the row's side padding —
-     so a riser's cue still sits on the one line beside the buttons' column */
+     so a riser's cue still sits on the one line */
   #lobbyList {
     padding: 0.2rem;
   }
@@ -1664,7 +1658,7 @@ p {
 
   .lobbyTable .lobbyDetail {
     gap: 0.1rem 0.4rem;
-    font-size: 0.7rem;
+    font-size: 0.75rem;
   }
 
   /* the overlap steps in less deep here — the floor it guards is the
