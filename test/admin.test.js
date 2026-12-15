@@ -48,7 +48,8 @@ async function harness (storedPassword) {
 		tableRows: () => [ ...dom.window.document.querySelectorAll("#tablesBody tr") ],
 		sessionRows: () => [ ...dom.window.document.querySelectorAll("#sessionsBody tr") ],
 		bankRows: () => [ ...dom.window.document.querySelectorAll("#bankBody tr") ],
-		ledgerRows: () => [ ...dom.window.document.querySelectorAll("#ledgerBody tr") ]
+		ledgerRows: () => [ ...dom.window.document.querySelectorAll("#ledgerBody tr") ],
+		historyRows: () => [ ...dom.window.document.querySelectorAll("#historyBody tr") ]
 	};
 }
 
@@ -498,6 +499,8 @@ test("admin: the toolbar announces and signs out", async () => {
 	assert.equal(h.sessionRows().length, 0);
 	assert.equal(h.bankRows().length, 0);
 	assert.equal(h.ledgerRows().length, 0);
+	assert.equal(h.historyRows().length, 0);
+	assert.equal($("handViewer").hidden, true, "the open viewer closes with the views");
 });
 
 test("admin: the bank view lists every account's off-table balance", async () => {
@@ -608,4 +611,89 @@ test("admin: the ledger lists the admin's chip changes, newest first", async () 
 	assert.equal(h.ledgerRows().length, 1);
 	assert.deepEqual(cells(h.ledgerRows()[0]).slice(1), [ "Ann", "House Table", "2500 → 2500", "0" ]);
 	assert.equal(h.ledgerRows()[0].querySelectorAll("td")[4].className, "", "no walk, no colour");
+});
+
+test("admin: the history section lists settled hands and the viewer steps them", async () => {
+	let h = await harness();
+	let $ = h.$;
+
+	// one settled hand, trimmed for the wire
+	fake.acks.adminLogin = { ok: true, players: players };
+	fake.acks.adminHistory = { ok: true, hands: [
+		{ at: 1000, table: "House Table", round: 1, seed: 777,
+			players: [ "Ann", "Bob" ], board: [ "2C", "7D", "9H", "5S", "TH" ],
+			winners: [ "Ann" ], rank: "Pair of A's", pots: [ 225 ] }
+	] };
+
+	// the viewer's fuel: the deal, a raise, the flop's call, and the settled
+	// river — steps shaped like replaySteps' snapshots
+	let seatRow = (id, name, chips, wager, hand, extra) => Object.assign(
+		{ id: id, name: name, chips: chips, wager: wager, total: wager, folded: false, allIn: false, away: false, hand: hand }, extra);
+	let flop = [ "2C", "7D", "9H" ], river = flop.concat([ "5S", "TH" ]);
+	let steps = [
+		{ event: null, stage: 1, over: false, byFold: false, board: [], pot: 0, turn: "b",
+			players: [ seatRow("a", "Ann", 990, 10, [ "AH", "KD" ]), seatRow("b", "Bob", 975, 25, [ "QS", "8C" ]) ] },
+		{ event: { type: "action", who: "b", action: "raise", to: 100, timedOut: false }, stage: 1, over: false, byFold: false, board: [], pot: 0, turn: "a",
+			players: [ seatRow("a", "Ann", 990, 10, [ "AH", "KD" ]), seatRow("b", "Bob", 900, 100, [ "QS", "8C" ]) ] },
+		{ event: { type: "action", who: "a", action: "call", to: null, timedOut: false }, stage: 2, over: false, byFold: false, board: flop, pot: 0, turn: "b",
+			players: [ seatRow("a", "Ann", 900, 100, [ "AH", "KD" ]), seatRow("b", "Bob", 900, 100, [ "QS", "8C" ]) ] },
+		{ event: { type: "action", who: "b", action: "call", to: null, timedOut: false }, stage: 4, over: true, byFold: false, board: river, pot: 225, turn: null,
+			players: [ seatRow("a", "Ann", 900, 0, [ "AH", "KD" ]), seatRow("b", "Bob", 900, 0, [ "QS", "8C" ]) ] }
+	];
+	fake.acks.adminHistoryHand = { ok: true, at: 1000, table: "House Table", round: 1, sb: 10, bb: 25, button: 0,
+		roster: [ { id: "a", name: "Ann" }, { id: "b", name: "Bob" } ], steps: steps,
+		result: { round: 1, board: river, rank: "Pair of A's", pots: [ { amount: 225, winners: [ "Ann" ], shares: [ 225 ] } ], winners: [ "Ann" ] } };
+
+	// signing in refreshes every view — the history renders with the panel
+	$("adminPassword").value = "s3cret";
+	$("adminLogin").click();
+	await settle();
+
+	let rows = h.historyRows();
+	assert.equal(rows.length, 1);
+	assert.deepEqual(cells(rows[0]).slice(0, 8), [
+		new Date(1000).toLocaleString(), "House Table", "1", "Ann, Bob",
+		"2C 7D 9H 5S TH", "Ann", "Pair of A's", "225"
+	]);
+
+	// the viewer opens on the deal's step
+	let viewer = $("handViewer");
+	assert.equal(viewer.hidden, true, "the viewer stays shut until View is pressed");
+	button(rows[0], "View").click();
+	await settle();
+	assert.deepEqual(fake.sent.find(x => x.msg === "adminHistoryHand").payload, { table: "House Table", round: 1 });
+	assert.equal(viewer.hidden, false);
+	assert.equal(viewer.querySelector(".viewerStep").textContent, "Step 1 / 4");
+	assert.equal(viewer.querySelector(".viewerStreet").textContent, "Preflop");
+	assert.match(viewer.querySelector(".viewerEvent").textContent, /blinds 10\/25/, "the deal's step reads as the deal");
+	assert.equal(viewer.querySelectorAll(".viewerBoard img").length, 0, "the deal's board is empty");
+	assert.equal(viewer.querySelectorAll(".viewerPlayer").length, 2);
+	assert.equal(viewer.querySelectorAll(".viewerHand img").length, 4, "both hole cards of both seats ride the deal");
+	assert.equal(viewer.querySelector("#handPrev").disabled, true, "the deal is the first step");
+	assert.match(viewer.querySelector(".viewerMeta").textContent, /Hand #1 — House Table — blinds 10\/25 — button Ann/);
+
+	// the walk: next steps to the raise, and on to the settled river
+	let next = () => { viewer.querySelector("#handNext").click(); };
+	next();
+	assert.equal(viewer.querySelector(".viewerStep").textContent, "Step 2 / 4");
+	assert.equal(viewer.querySelector(".viewerEvent").textContent, "Bob raises to 100");
+	assert.equal(viewer.querySelector("#handPrev").disabled, false);
+	next();
+	next();
+	assert.equal(viewer.querySelector(".viewerStep").textContent, "Step 4 / 4");
+	assert.equal(viewer.querySelector(".viewerStreet").textContent, "River");
+	assert.equal(viewer.querySelector("#handNext").disabled, true, "the settled step is the last");
+	assert.equal(viewer.querySelectorAll(".viewerBoard img").length, 5, "the full board rides the settled step");
+	assert.match(viewer.querySelector(".viewerResult").textContent, /Pair of A's — Ann takes 225/);
+
+	// prev walks back
+	viewer.querySelector("#handPrev").click();
+	assert.equal(viewer.querySelector(".viewerStep").textContent, "Step 3 / 4");
+	assert.equal(viewer.querySelector(".viewerStreet").textContent, "Flop");
+	assert.equal(viewer.querySelectorAll(".viewerBoard img").length, 3);
+
+	// the close shuts the viewer; the list stands behind it
+	viewer.querySelector("#handClose").click();
+	assert.equal(viewer.hidden, true);
+	assert.equal(h.historyRows().length, 1, "the list survives the viewer's close");
 });

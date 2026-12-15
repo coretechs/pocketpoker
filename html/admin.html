@@ -2,7 +2,7 @@
 <html>
 <head>
 <title>Pocket Poker — Admin</title>
-<meta name="description" content="Admin back office for Pocket Poker: the live player roster, chip overrides, table and session management, and the admin ledger.">
+<meta name="description" content="Admin back office for Pocket Poker: the live player roster, chip overrides, table and session management, the admin ledger, and the settled hands' history.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="content-type" content="text/html; charset=UTF-8">
 <link href="/css/base.css" rel="stylesheet">
@@ -104,6 +104,18 @@
 			</thead>
 			<tbody id="ledgerBody"></tbody>
 		</table>
+	</section>
+
+	<section id="history">
+		<h2>Hand history</h2>
+		<p class="msg">Every settled hand, newest first — View steps one through its record, street by street.</p>
+		<table>
+			<thead>
+				<tr><th>When</th><th>Table</th><th>Round</th><th>Players</th><th>Board</th><th>Winners</th><th>Rank</th><th>Pots</th><th></th></tr>
+			</thead>
+			<tbody id="historyBody"></tbody>
+		</table>
+		<div id="handViewer" hidden></div>
 	</section>
 </div>
 </body>

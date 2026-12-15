@@ -86,6 +86,75 @@ td.off { color: #777777; }
 .ledgerUp { color: #66dd66; }
 .ledgerDown { color: #ff8080; }
 
+/* the history viewer: the stepped hand — controls over the board, the seats
+   with their cards, and the settled step's result. The card faces are the
+   repo's own SVGs, sized down for the back office */
+#handViewer {
+  margin-top: 0.6rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  max-width: 60rem;
+}
+
+.viewerBar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.viewerStep { color: var(--status-grey); }
+.viewerStreet { color: var(--wager-gold); }
+
+/* the event rides the bar's tail: the line the step ran on */
+.viewerEvent {
+  flex: 1 1 12rem;
+  min-width: 0;
+  color: var(--status-grey);
+}
+
+.viewerMeta {
+  color: var(--status-grey);
+  font-size: 0.85rem;
+  margin: 0.3rem 0;
+}
+
+.viewerBoard {
+  min-height: 2rem;
+  margin: 0.2rem 0;
+}
+
+.handCard {
+  height: 2rem;
+  vertical-align: middle;
+}
+
+.viewerPlayer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.1rem 0;
+}
+
+/* the folded seat steps back: the street runs on without it */
+.viewerPlayer.folded { opacity: 0.45; }
+
+.viewerName { min-width: 8rem; }
+.viewerHand { min-width: 4.5rem; }
+.viewerChips { color: var(--chip-green); font-weight: bold; }
+.viewerBet, .viewerAllIn { color: var(--wager-gold); }
+
+.viewerPot {
+  color: var(--wager-gold);
+  margin: 0.3rem 0 0;
+}
+
+.viewerResult {
+  color: var(--chip-green);
+  margin: 0.2rem 0 0;
+}
+
 /* the signed-in panel: toolbar, message line, and the sections */
 #toolbar {
   display: flex;

@@ -20,9 +20,10 @@
 // countdowns, adminBank reads the bank file — every account's off-table
 // balance — adminLedger reads the ledger file — every admin chip change,
 // newest first — adminHistory reads the settled hand history (trimmed for the
-// wire), adminReplayHand re-runs one recorded hand and answers whether the
-// re-run reproduces it, and adminLogout signs out. Every admin chip change
-// the lobby takes notes on rides the ledger either way.
+// wire), adminHistoryHand re-runs one recorded hand into its per-event steps
+// for the page's viewer, adminReplayHand re-runs one recorded hand and answers
+// whether the re-run reproduces it, and adminLogout signs out. Every admin chip
+// change the lobby takes notes on rides the ledger either way.
 // The password comes from ADMIN_PASSWORD (default "admin"); the roster and
 // the table registry are pushed after mutations and polled by the page.
 // Wrong passwords are throttled per address: maxFails (default 5) lock the
@@ -30,7 +31,7 @@
 
 const crypto = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
-const { replayHand } = require("./replay.js");
+const { replayHand, replaySteps } = require("./replay.js");
 
 const DEFAULT_PASSWORD = "admin";
 
@@ -258,6 +259,40 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 						pots: e.result && Array.isArray(e.result.pots) ? e.result.pots.map(p => p.amount) : []
 					}));
 			done(ack, { ok: true, hands: hands });
+		}));
+
+		// the viewer's fuel: the record's hand re-run into its steps — the deal
+		// first, then one snapshot per event — off the replay, so the page steps
+		// through the hand street by street without a live table anywhere
+		socket.on("adminHistoryHand", gated((payload, ack) => {
+			let store = lobby.deps.history,
+				table = payload && typeof payload.table === "string" && payload.table.trim() ? payload.table.trim() : null,
+				round = payload && payload.round;
+			if(!table || !Number.isInteger(round)) return fail(socket, ack, "bad-payload", "table and round are required");
+
+			let record = store ? store.find(table, round) : null;
+			if(!record) return fail(socket, ack, "not-found", "no such recorded hand");
+
+			let steps;
+			try {
+				steps = replaySteps(record);
+			}
+			catch (e) {
+				return fail(socket, ack, "bad-payload", "the recorded hand is structurally bad: " + e.message);
+			}
+
+			done(ack, {
+				ok: true,
+				at: record.at,
+				table: record.table,
+				round: record.round,
+				sb: record.sb,
+				bb: record.bb,
+				button: record.button,
+				roster: (record.roster || []).map(r => ({ id: r.id, name: r.name })),
+				steps: steps,
+				result: record.result || null
+			});
 		}));
 
 		// the verify-replay: the record's hand re-run on a fresh table, and

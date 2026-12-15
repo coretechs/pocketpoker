@@ -19,7 +19,7 @@ back office. Node >= 26.15.
 ```sh
 npm install
 npm start           # http://localhost:8442 (PORT env to change)
-npm test            # node --test test/ — expect green (291 tests at time of writing)
+npm test            # node --test test/ — expect green (294 tests at time of writing)
 npm run lint        # eslint — must stay clean
 DEBUG=1 npm start   # engine + socket tracing on stdout
 ```
@@ -224,15 +224,6 @@ These cost debugging time; don't "simplify" them away.
 
 ## Backlog (open)
 
-- **Replays / hand history — the rest of it**: the foundation shipped —
-  every room born seeded (`Table.seed`, the admin's `seed` at the create
-  line riding `adminTables` alone), each settled hand recorded to
-  `history.json` (the HistoryStore beside the ledger: capped newest-500,
-  atomic rename), and `replayHand` re-running a record on a fresh table,
-  reachable over the wire via `adminHistory` and `adminReplayHand`. What
-  remains open is the page's side: a history section on `/admin` listing
-  the settled hands, and a step-through viewer that plays a record's event
-  stream street by street.
 - **Ban list**: a persisted list of banned players checked in the `join`
   handler and managed from `/admin`. The key needs deciding — the account's
   derived id survives a rename only while the pair does (a new password is a

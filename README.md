@@ -284,7 +284,7 @@ at (rounds tables), `next: null` once the schedule's last level holds.
 | `password-required` | `join` at a locked table: no password given |
 | `bad-password` | wrong password — `join` at a locked table, or the admin protocol |
 | `locked` / `not-admin` | admin protocol: a lockout after repeated wrong passwords, or a socket that never signed in |
-| `not-found` | admin `setChips`/`sitOut`/`endSession`/`kick`/`startTable`/`closeTable`/`deleteTable`/`history`/`replayHand`: no such player, table, or recorded hand |
+| `not-found` | admin `setChips`/`sitOut`/`endSession`/`kick`/`startTable`/`closeTable`/`deleteTable`/`history`/`historyHand`/`replayHand`: no such player, table, or recorded hand |
 | `not-empty` | admin `closeTable`: the table still holds players |
 | `home` | admin `closeTable`/`deleteTable`: the home table — permanent, it refuses both, seated or not (the refusal answers after `not-found`, and ahead of `closeTable`'s `not-empty` count: the most specific answer wins) |
 | `default` | admin `closeTable`/`deleteTable`: a default table — seeded from `tables.json`, it refuses both (the file is the boot's seed, not the run's, and the table would return on the next boot). The home table, the most specific refusal, answers `home` first; only the create line's tables close or delete |
@@ -315,6 +315,7 @@ protocol over the same socket bus, gated by the admin password
 | `adminBank`   | `{}`                   | `{ ok, bank }` — every account's off-table balance from the bank file: `{ id, name, balance }`, one row per entry sorted by name (`name` null for an entry that never carried one). The page renders it as its own section, polled like the sessions |
 | `adminLedger`  | `{}`                   | `{ ok, ledger }` — the ledger file's history of admin chip changes, newest first: `{ at, playerId, table, name, from, to }`, `from` null when the change had no start worth carrying and `table` the table the player held their seat at. The page renders it as its own section |
 | `adminHistory` | `{ table?, limit? }`   | `{ ok, hands }` — the settled hands, newest first (limit defaults to 50; `table` filters, an unknown one answers `not-found`), trimmed for the wire: `{ at, table, round, seed, players (names), board, winners, rank, pots (amounts) }`. The deck, the stream state, and the event stream are the replay's fuel and never ride it |
+| `adminHistoryHand`| `{ table, round }`  | the history viewer's fuel: the recorded hand re-run on a fresh table into its steps, answering `{ ok, at, table, round, sb, bb, button, roster (ids and names, seat order), steps, result }` — the deal's step first (its `event` null), then one snapshot per event: `{ event, stage, over, byFold, board, pot (the pushed wagers), turn, players }`, each player carrying `{ id, name, chips, wager, total, folded, allIn, away, hand }`. `table` and `round` both required (`bad-payload`); a missing record answers `not-found`. The page steps through these street by street — no live table rides the viewer |
 | `adminReplayHand`| `{ table, round }`   | the verify-replay: the recorded hand re-run on a fresh table off its record's fuel, answering `{ ok, match, board, winners, pots }` — `match` whether board, hands, winners, and pots reproduce the way the record settled. `table` and `round` both required (`bad-payload`); a missing table or a hand that never settled answers `not-found` |
 | `adminResetAll`| `{}`                   | `{ ok, chips, players, bank }` — returns every player's wealth to the default buy-in: each seated stack to 1000, logged and synced, the walk riding the ledger one entry per reset stack, and the bank normalizing beside them — a seated player's entry zeroes (the stack rides back beside it), an unseated one returns to the grant — `bank` the number of entries moved. The tables, the sessions, and any hand in flight live on |
 
@@ -334,7 +335,8 @@ rewrites them. The settled hands ride a second file of the same shape:
 newest kept to the 500, the file landing whole by rename as each hand
 settles: the room's seed, the mulberry32 stream state and the deck at the
 hand's start, the roster, the engine-affecting event stream, and the settled
-result — the fuel `adminReplayHand` re-runs a hand from. The players' balances ride a
+result — the fuel `adminReplayHand` re-runs a hand from, and
+`adminHistoryHand` steps through. The players' balances ride a
 third file: `bank.json`, a `{ bank: {…} }` document, one entry per player —
 `{ at, name, balance }`, keyed by the account's id (the pair's sha256, the
 rename-proof key), the name

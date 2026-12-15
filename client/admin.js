@@ -1,15 +1,17 @@
 // client/admin.js — the admin back office: password gate, live roster with
 // chip overrides, sits, and kicks, table management, the session view, the
-// bank of every account's balance, the ledger of admin chip changes, and
-// announcements.
+// bank of every account's balance, the ledger of admin chip changes, the
+// settled hands' history with its step-through viewer, and announcements.
 //
 // A standalone page beside the game client: it signs one socket in with the
 // admin password, then renders three keyed tables — players, tables,
-// sessions — a bank of every account's off-table balance, and a ledger of
-// every admin chip change, and lets the admin override a stack, sit a player
-// out, kick one off the table, end a session, create a table with its blinds
-// config or a join password, start, close, or delete one, announce to every
-// table, and reset every player's balance back to the default buy-in.
+// sessions — a bank of every account's off-table balance, a ledger of every
+// admin chip change, and a history of every settled hand whose View steps
+// through the record street by street, and lets the admin override a stack,
+// sit a player out, kick one off the table, end a session, create a table
+// with its blinds config or a join password, start, close, or delete one,
+// announce to every table, and reset every player's balance back to the
+// default buy-in.
 // The views refresh on server pushes, after every action, and on a
 // two-second poll — rows update in place so a number input never loses focus
 // or the admin's typed value.
@@ -36,6 +38,8 @@ const DOM = {
 	sessionsBody: document.getElementById("sessionsBody"),
 	bankBody: document.getElementById("bankBody"),
 	ledgerBody: document.getElementById("ledgerBody"),
+	historyBody: document.getElementById("historyBody"),
+	handViewer: document.getElementById("handViewer"),
 	tableAddName: document.getElementById("tableAddName"),
 	tableAddSb: document.getElementById("tableAddSb"),
 	tableAddBb: document.getElementById("tableAddBb"),
@@ -53,6 +57,11 @@ const socket = io(window.location.origin, { autoConnect: true });
 const rows = new Map();          // roster: player id → row element refs
 const tableRows = new Map();     // tables: name → row element refs
 const sessionRows = new Map();   // sessions: id → row element refs
+
+// the open history viewer: { data (the adminHistoryHand ack), step (index) },
+// or null when none is open. The steps ride the ack whole, so stepping never
+// re-asks the server
+let handView = null;
 
 socket.on("connect", () => {
 	// a stored password re-signs the fresh socket automatically
@@ -123,14 +132,16 @@ async function signIn (pw) {
 
 // every view re-polls: pushes cover the roster, the registry, and the
 // ledger, but the sessions, the bank's own movements (the buy-ins and
-// cash-outs), and the game's chip movements land within a poll
+// cash-outs), the game's chip movements, and the settled hands land within
+// a poll
 async function refresh () {
-	let [ roster, tables, sessions, ledger, bank ] = await Promise.all([
+	let [ roster, tables, sessions, ledger, bank, history ] = await Promise.all([
 		emit("adminRoster", {}),
 		emit("adminTables", {}),
 		emit("adminSessions", {}),
 		emit("adminLedger", {}),
-		emit("adminBank", {})
+		emit("adminBank", {}),
+		emit("adminHistory", {})
 	]);
 	// render only what came back: a missing field is no news, not an empty view
 	if(roster && roster.ok && roster.players) renderRoster(roster.players);
@@ -138,7 +149,8 @@ async function refresh () {
 	if(sessions && sessions.ok && sessions.sessions) renderSessions(sessions.sessions);
 	if(ledger && ledger.ok && ledger.ledger) renderLedger(ledger.ledger);
 	if(bank && bank.ok && bank.bank) renderBank(bank.bank);
-	if([ roster, tables, sessions, ledger, bank ].some(a => a && a.code === "not-admin")) showGate();
+	if(history && history.ok && history.hands) renderHistory(history.hands);
+	if([ roster, tables, sessions, ledger, bank, history ].some(a => a && a.code === "not-admin")) showGate();
 }
 
 function showGate () {
@@ -151,11 +163,15 @@ function clearViews () {
 	rows.clear();
 	tableRows.clear();
 	sessionRows.clear();
+	handView = null;
 	DOM.rosterBody.innerHTML = "";
 	DOM.tablesBody.innerHTML = "";
 	DOM.sessionsBody.innerHTML = "";
 	DOM.bankBody.innerHTML = "";
 	DOM.ledgerBody.innerHTML = "";
+	DOM.historyBody.innerHTML = "";
+	DOM.handViewer.innerHTML = "";
+	DOM.handViewer.hidden = true;
 	DOM.adminMsg.innerHTML = "&nbsp;";
 	DOM.broadcastInput.value = "";
 	DOM.tableAddName.value = "";
@@ -607,6 +623,189 @@ function renderLedger (entries) {
 
 		tr.append(when, who, where, change, deltaCell);
 		DOM.ledgerBody.append(tr);
+	}
+}
+
+// ---- the history: the settled hands, and the step-through viewer ----
+
+// the street labels, by the engine's stage number (0 is the deal's own, the
+// stage before the first card)
+const STREETS = [ "Deal", "Preflop", "Flop", "Turn", "River" ];
+
+// one row per settled hand, newest first. Nothing here holds focus or a typed
+// value, so the body rebuilds wholesale like the ledger's — the open viewer
+// beside it is separate state and survives the rebuild
+function renderHistory (hands) {
+	DOM.historyBody.innerHTML = "";
+
+	for(let h of hands) {
+		let tr = document.createElement("tr"),
+			when = document.createElement("td"),
+			table = document.createElement("td"),
+			round = document.createElement("td"),
+			players = document.createElement("td"),
+			board = document.createElement("td"),
+			winners = document.createElement("td"),
+			rank = document.createElement("td"),
+			pots = document.createElement("td"),
+			buttonCell = document.createElement("td");
+
+		let stamp = new Date(h.at);
+		when.textContent = stamp.toLocaleString();
+		when.title = stamp.toISOString();
+
+		table.textContent = h.table;
+		round.textContent = h.round;
+		players.textContent = (h.players || []).join(", ");
+		board.textContent = (h.board && h.board.length) ? h.board.join(" ") : "—";
+		winners.textContent = (h.winners && h.winners.length) ? h.winners.join(", ") : "—";
+		// an uncontested win carries no rank — the unshown hand would be theater
+		rank.textContent = h.rank || "—";
+		pots.textContent = (h.pots && h.pots.length) ? h.pots.join(" + ") : "—";
+
+		let view = document.createElement("button");
+		view.textContent = "View";
+		view.title = "Step through the hand street by street";
+		view.onclick = () => openHandViewer(h.table, h.round);
+
+		buttonCell.classList.add("actions");
+		buttonCell.append(view);
+		tr.append(when, table, round, players, board, winners, rank, pots, buttonCell);
+		DOM.historyBody.append(tr);
+	}
+}
+
+// the viewer's fetch: the record re-run into its steps, and the whole stream
+// rides the ack — stepping is a local walk
+function openHandViewer (table, round) {
+	emit("adminHistoryHand", { table: table, round: round }).then(ack => {
+		if(ack && ack.ok) {
+			handView = { data: ack, step: 0 };
+			renderHandViewer();
+		}
+		else if(ack && ack.code === "not-admin") showGate();
+		else fail(ack && ack.message);
+	});
+}
+
+// a card face from the repo's own images — the same faces the felt wears
+function cardImg (card) {
+	let img = document.createElement("img");
+	img.className = "handCard";
+	img.src = "images/" + card + ".svg";
+	img.alt = card;
+	return img;
+}
+
+// the event line's phrase: who did what, off the record's own event. The deal
+// step carries no event and reads as the deal itself; the fold event is the
+// off-turn sit-out fold, the stand the mid-hand leave
+function stepText (data, step) {
+	let ev = step.event;
+	if(!ev) return "The hand is dealt — blinds " + data.sb + "/" + data.bb;
+
+	let name = (data.roster.find(r => r.id === ev.who) || {}).name || ev.who;
+	if(ev.type === "stand") return name + " leaves the table";
+	if(ev.type === "fold") return name + " folds";
+
+	let what = ev.action === "raise" ? "raises to " + ev.to :
+		ev.action === "call" ? "calls" :
+		ev.action === "check" ? "checks" :
+		ev.action === "fold" ? "folds" : ev.action;
+	return name + " " + what + (ev.timedOut ? " (timed out)" : "");
+}
+
+// the viewer, rebuilt wholesale on every step: the controls, the hand's
+// meta line, the board, the seats with their cards, the pot, the event that
+// carried to here, and — on the settled step — the result
+function renderHandViewer () {
+	let v = DOM.handViewer;
+	v.innerHTML = "";
+	if(!handView) {
+		v.hidden = true;
+		return;
+	}
+	v.hidden = false;
+
+	let data = handView.data,
+		steps = data.steps,
+		step = steps[Math.min(handView.step, steps.length - 1)],
+		dealer = (data.roster[data.button] || {}).name;
+
+	let el = (tag, cls, text) => {
+		let e = document.createElement(tag);
+		if(cls) e.className = cls;
+		if(text !== undefined) e.textContent = text;
+		return e;
+	};
+
+	// the control bar: the counter, the street, the walk, the close
+	let prev = el("button", null, "◀");
+	prev.id = "handPrev";
+	prev.title = "One step back";
+	prev.disabled = handView.step === 0;
+	prev.onclick = () => { if(handView.step > 0) { handView.step--; renderHandViewer(); } };
+
+	let next = el("button", null, "▶");
+	next.id = "handNext";
+	next.title = "One step forward";
+	next.disabled = handView.step >= steps.length - 1;
+	next.onclick = () => { if(handView.step < steps.length - 1) { handView.step++; renderHandViewer(); } };
+
+	let closeBtn = el("button", null, "Close");
+	closeBtn.id = "handClose";
+	closeBtn.title = "Close the viewer";
+	closeBtn.onclick = () => { handView = null; renderHandViewer(); };
+
+	let bar = el("div", "viewerBar");
+	bar.append(
+		prev, next,
+		el("span", "viewerStep", "Step " + (handView.step + 1) + " / " + steps.length),
+		el("span", "viewerStreet", STREETS[step.stage] || "Street " + step.stage),
+		el("span", "viewerEvent", stepText(data, step)),
+		closeBtn
+	);
+	v.append(bar);
+
+	// the meta line: which hand, where, at what blinds, who held the button
+	v.append(el("p", "viewerMeta",
+		"Hand #" + data.round + " — " + data.table + " — blinds " + data.sb + "/" + data.bb + " — button " + (dealer || "?")));
+
+	// the board as it stands at this step
+	let board = el("div", "viewerBoard");
+	for(let card of step.board) board.append(cardImg(card));
+	v.append(board);
+
+	// the seats, seat order: cards when they hold a live hand, the state tags
+	// otherwise, the turn riding the name
+	let inFront = 0;
+	for(let p of step.players) {
+		let row = el("div", "viewerPlayer" + (p.folded ? " folded" : ""));
+		row.append(el("span", "viewerName", (step.turn === p.id ? "▸ " : "") + p.name));
+
+		let cards = el("span", "viewerHand");
+		if(p.hand.length && p.hand[0] !== "Fold") for(let card of p.hand) cards.append(cardImg(card));
+		else if(p.away || !p.hand.length) cards.textContent = "sitting out";
+		else cards.textContent = "folded";
+		row.append(cards);
+
+		inFront += p.wager;
+		row.append(el("span", "viewerChips", p.chips));
+		if(p.wager) row.append(el("span", "viewerBet", "bet " + p.wager));
+		if(p.allIn) row.append(el("span", "viewerAllIn", "all-in"));
+		v.append(row);
+	}
+
+	// the pot: the pushed wagers plus what the street still holds in front
+	v.append(el("p", "viewerPot", "Pot " + (step.pot + inFront) + (step.over ? " — hand over" : "")));
+
+	// the settled step's result: the rank, the winners, and the pots' amounts
+	if(step.over && data.result) {
+		let r = data.result;
+		v.append(el("p", "viewerResult",
+			(r.rank ? r.rank + " — " : "") +
+			(r.winners || []).join(", ") + " takes " +
+			(r.pots || []).map(p => p.amount).join(" + ")));
 	}
 }
 

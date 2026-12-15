@@ -2193,6 +2193,8 @@ test("replay: a settled hand rides the history — adminHistory and adminReplayH
 	// gated like the rest of the toolkit
 	ack = await admin.emit("adminHistory", {});
 	assert.equal(ack.code, "not-admin");
+	ack = await admin.emit("adminHistoryHand", { table: "House Table", round: 1 });
+	assert.equal(ack.code, "not-admin");
 	ack = await admin.emit("adminReplayHand", { table: "House Table", round: 1 });
 	assert.equal(ack.code, "not-admin");
 
@@ -2252,10 +2254,35 @@ test("replay: a settled hand rides the history — adminHistory and adminReplayH
 	assert.ok(Array.isArray(rec.events) && rec.events.length >= 3, "the event stream carries the hand");
 	assert.ok(rec.result && rec.result.board.length === 5, "the settled result");
 
+	// the viewer's fuel over the wire: the hand re-run into its steps — the
+	// deal first, the blinds riding its wagers, and the settled step's board
+	// the way the hand ended. The replay's fuel (the deck, the stream state)
+	// stays off the viewer's copy
+	ack = await admin.emit("adminHistoryHand", { table: "House Table", round: 1 });
+	assert.equal(ack.ok, true);
+	assert.equal(ack.table, "House Table");
+	assert.equal(ack.round, 1);
+	assert.equal(ack.sb, 10);
+	assert.equal(ack.bb, 25);
+	assert.deepEqual(ack.roster.map(r => [ r.id, r.name ]), [ [ p0.id, "Player0" ], [ p1.id, "Player1" ] ]);
+	assert.equal(ack.steps.length, rec.events.length + 1, "the deal plus one step per event");
+	assert.equal(ack.steps[0].event, null);
+	assert.equal(ack.steps[0].stage, 1);
+	assert.deepEqual(ack.steps[0].board, []);
+	let lastStep = ack.steps[ack.steps.length - 1];
+	assert.equal(lastStep.over, true);
+	assert.deepEqual(lastStep.board, s.result.board);
+	assert.deepEqual(ack.result, s.result);
+	assert.equal("deck" in ack, false, "the deck never rides the viewer's copy");
+
 	// refusals: an unknown table, a hand that never settled, a payload
 	// without its parts
 	ack = await admin.emit("adminHistory", { table: "Nowhere" });
 	assert.equal(ack.code, "not-found");
+	ack = await admin.emit("adminHistoryHand", { table: "Nowhere", round: 1 });
+	assert.equal(ack.code, "not-found");
+	ack = await admin.emit("adminHistoryHand", { table: "House Table" });
+	assert.equal(ack.code, "bad-payload");
 	ack = await admin.emit("adminReplayHand", { table: "House Table", round: 99 });
 	assert.equal(ack.code, "not-found");
 	ack = await admin.emit("adminReplayHand", { table: "Nowhere", round: 1 });

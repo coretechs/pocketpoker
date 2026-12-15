@@ -15,7 +15,7 @@ const path = require("node:path");
 const { Lobby, DEFAULTS } = require("../server/lobby.js");
 const { Sessions } = require("../server/connection.js");
 const { HistoryStore } = require("../server/history.js");
-const { replayHand } = require("../server/replay.js");
+const { replayHand, replaySteps } = require("../server/replay.js");
 
 function fakeIo () {
 	return { to: () => ({ emit: () => {} }), emit: () => {} };
@@ -92,6 +92,30 @@ function assertReplayTrue (rec, room, label) {
 	return replay;
 }
 
+// the steps mirror the record: one snapshot per event, the deal first, the
+// stages and the board never stepping back, and the walk ending settled —
+// the final table matching the room's own
+function assertStepsMirror (steps, rec, room, label) {
+	assert.equal(steps.length, rec.events.length + 1, label + ": the deal plus one step per event");
+
+	assert.equal(steps[0].event, null, label + ": the deal's step carries no event");
+	assert.equal(steps[0].stage, 1, label + ": the deal sits on the preflop");
+	assert.deepEqual(steps[0].board, [], label + ": the deal's board is empty");
+	assert.ok(steps[0].players.some(p => p.wager === 25), label + ": the big blind's wager rides the deal step");
+
+	for(let i = 1; i < steps.length; i++) {
+		assert.ok(steps[i].stage >= steps[i - 1].stage, label + ": the stage never steps back at " + i);
+		assert.ok(steps[i].board.length >= steps[i - 1].board.length, label + ": the board only grows at " + i);
+	}
+
+	let last = steps[steps.length - 1];
+	assert.equal(last.event, rec.events[rec.events.length - 1], label + ": the last step ran the last event");
+	assert.equal(last.over, true, label + ": the walk ends settled");
+	assert.equal(last.turn, null, label + ": the settled hand holds no turn");
+	assert.deepEqual(last.board, room.table.cards, label + ": the board");
+	assert.deepEqual(last.players.map(p => p.chips), room.table.players.map(p => p.chips), label + ": the stacks");
+}
+
 test("replay: a plain all-call hand replays true", t => {
 	let ctx = lobbyWith(t, 777),
 		lobby = ctx.lobby;
@@ -119,6 +143,9 @@ test("replay: a plain all-call hand replays true", t => {
 	rec.events.forEach(ev => assert.equal(ev.type, "action", "the plain drive is all actions"));
 
 	assertReplayTrue(rec, room, "the plain hand");
+
+	// and the same hand walked into its steps: the viewer's walk
+	assertStepsMirror(replaySteps(rec), rec, room, "the plain hand's steps");
 });
 
 test("replay: a mid-hand stand replays true — the dead money rides the pot", t => {
@@ -151,6 +178,13 @@ test("replay: a mid-hand stand replays true — the dead money rides the pot", t
 	assert.equal(replay.pots.reduce((s, p) => s + p.amount, 0), 75, "the dead money is in the pot");
 	assert.deepEqual(replay.stood, [ 975 ], "the stander's stack cashes out, the posted 25 behind as dead money");
 	assert.equal(rec.roster.length, 3, "the record's roster still holds the leaver's seat");
+
+	// the steps mirror the stand: one snapshot per event, and the leaver's
+	// seat gone from the step the stand event ran
+	let steps = replaySteps(rec);
+	assertStepsMirror(steps, rec, room, "the standing hand's steps");
+	assert.equal(steps[1].event.type, "stand", "the first step after the deal is the stand");
+	assert.equal(steps[1].players.length, 2, "the stand step drops the leaver's seat");
 });
 
 test("replay: a mid-hand sit-out fold replays true — both branches", t => {
