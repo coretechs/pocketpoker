@@ -130,11 +130,21 @@ p {
   margin: 0;
 }
 
+/* the prompt stacks: the password below the name, Play below both — each
+   field one row of label-beside-input, the pair reading down the page */
 #gateRow {
   display: flex;
+  flex-direction: column;
   align-items: center;
   gap: 0.5rem;
   margin-top: 0.5rem;
+}
+
+.gateField {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
 }
 
 #gateRow label {
@@ -1181,7 +1191,7 @@ p {
   }
 
   /* the title page shrinks to the phone: a smaller chip and title, and the
-     prompt's row wraps with the name field taking the width it's owed */
+     stacked prompt's fields take the width they're owed */
   #gateLogo {
     width: 6rem;
     height: 6rem;
@@ -1191,9 +1201,8 @@ p {
     font-size: 2.1rem;
   }
 
-  #gateRow {
-    flex-wrap: wrap;
-    justify-content: center;
+  .gateField {
+    width: 100%;
   }
 
   #nameInput {
