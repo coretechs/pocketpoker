@@ -2130,6 +2130,51 @@ test("admin: the ledger view lists every admin chip change, newest first", async
 	assert.equal(fs.existsSync(srv.ledger.filePath + ".tmp"), false, "the side file renamed into place");
 });
 
+test("admin: the bank view lists every account's off-table balance", async t => {
+	let srv = await boot({ startMs: 60000 }, undefined, "s3cret");
+	let p0 = await makePlayer(srv, "Player0"),
+		p1 = await makePlayer(srv, "Player1");
+
+	let ack = await p0.join();
+	assert.equal(ack.ok, true);
+	await p0.seated();
+
+	let admin = await makePlayer(srv, "AdminSocket");
+	t.after(() => shutdown(srv, [ p0, p1, admin ]));
+
+	// gated like the rest of the toolkit
+	ack = await admin.emit("adminBank", {});
+	assert.equal(ack.code, "not-admin");
+	ack = await admin.emit("adminLogin", { password: "s3cret" });
+	assert.equal(ack.ok, true);
+
+	// one row per account, by name: the seated player's balance is the
+	// fresh grant's, minus the full buy-in the seat took
+	ack = await admin.emit("adminBank", {});
+	assert.equal(ack.ok, true);
+	assert.deepEqual(ack.bank, [ { id: p0.id, name: "Player0", balance: 0 } ],
+		"the seat's buy-in debited the grant to nothing");
+
+	// the second joiner rides it, and a leave cashes the untouched stack
+	// back into the balance
+	ack = await p1.join();
+	assert.equal(ack.ok, true);
+	await p1.seated();
+	ack = await admin.emit("adminBank", {});
+	assert.deepEqual(ack.bank, [
+		{ id: p0.id, name: "Player0", balance: 0 },
+		{ id: p1.id, name: "Player1", balance: 0 }
+	], "the rows read by name");
+
+	ack = await p1.emit("leave", {});
+	assert.equal(ack.ok, true);
+	ack = await admin.emit("adminBank", {});
+	assert.deepEqual(ack.bank, [
+		{ id: p0.id, name: "Player0", balance: 0 },
+		{ id: p1.id, name: "Player1", balance: 1000 }
+	], "the untouched stack rode back on the leave");
+});
+
 test("replay: a settled hand rides the history — adminHistory and adminReplayHand over the wire", async t => {
 	let srv = await boot({ startMs: 5000, turnMs: 5000 }, undefined, "s3cret");
 	let p0 = await makePlayer(srv, "Player0"),

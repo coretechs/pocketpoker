@@ -3,7 +3,7 @@
 // The page's socket is a fake that records emitted intents and answers acks
 // from a per-test script; the DOM comes from the real html/admin.html, and
 // admin.js is re-imported fresh per test. Covers the gate, the roster, the
-// tables panel, the sessions view, the ledger, and the toolbar.
+// tables panel, the sessions view, the bank, the ledger, and the toolbar.
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -47,6 +47,7 @@ async function harness (storedPassword) {
 		rows: () => [ ...dom.window.document.querySelectorAll("#rosterBody tr") ],
 		tableRows: () => [ ...dom.window.document.querySelectorAll("#tablesBody tr") ],
 		sessionRows: () => [ ...dom.window.document.querySelectorAll("#sessionsBody tr") ],
+		bankRows: () => [ ...dom.window.document.querySelectorAll("#bankBody tr") ],
 		ledgerRows: () => [ ...dom.window.document.querySelectorAll("#ledgerBody tr") ]
 	};
 }
@@ -495,7 +496,45 @@ test("admin: the toolbar announces and signs out", async () => {
 	assert.equal(h.rows().length, 0, "the views are cleared");
 	assert.equal(h.tableRows().length, 0);
 	assert.equal(h.sessionRows().length, 0);
+	assert.equal(h.bankRows().length, 0);
 	assert.equal(h.ledgerRows().length, 0);
+});
+
+test("admin: the bank view lists every account's off-table balance", async () => {
+	let h = await harness();
+	let $ = h.$;
+
+	fake.acks.adminLogin = { ok: true, players: players };
+	fake.acks.adminBank = { ok: true, bank: [
+		{ id: "p0", name: "Ann", balance: 0 },
+		{ id: "p1", name: "Bob", balance: 1250 },
+		{ id: "x9", name: null, balance: 1000 }
+	] };
+
+	// signing in refreshes every view — the bank renders with the panel
+	$("adminPassword").value = "s3cret";
+	$("adminLogin").click();
+	await settle();
+
+	let rows = h.bankRows();
+	assert.equal(rows.length, 3);
+	assert.deepEqual(cells(rows[0]), [ "Ann", "0" ]);
+	assert.deepEqual(cells(rows[1]), [ "Bob", "1250" ]);
+	assert.deepEqual(cells(rows[2]), [ "x9", "1000" ], "a nameless entry reads by its id");
+
+	// the id rides the name's title — the bank's own key, opaque
+	assert.equal(rows[0].querySelectorAll("td")[0].title, "p0");
+	assert.equal(rows[2].querySelectorAll("td")[0].title, "x9");
+
+	// the next refresh replaces the view wholesale: an action re-polls, and
+	// the bank comes back with the movements the seat and the cash-out made
+	fake.acks.adminBank = { ok: true, bank: [ { id: "p1", name: "Bob", balance: 200 } ] };
+	fake.acks.adminSetChips = { ok: true, chips: 2500 };
+	h.rows()[0].querySelector("input").value = "2500";
+	button(h.rows()[0], "Set").click();
+	await settle();
+	assert.equal(h.bankRows().length, 1, "the re-poll replaces the bank view");
+	assert.deepEqual(cells(h.bankRows()[0]), [ "Bob", "200" ]);
 });
 
 test("admin: the toolbar's reset-all goes out and reports back", async () => {

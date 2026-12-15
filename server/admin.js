@@ -17,7 +17,8 @@
 // (home with `home`, the rest with `default`), adminBroadcast announces into
 // every table's log, adminResetAll returns every live stack to the default
 // buy-in, adminSessions lists the session registry with its grace
-// countdowns, adminLedger reads the ledger file — every admin chip change,
+// countdowns, adminBank reads the bank file — every account's off-table
+// balance — adminLedger reads the ledger file — every admin chip change,
 // newest first — adminHistory reads the settled hand history (trimmed for the
 // wire), adminReplayHand re-runs one recorded hand and answers whether the
 // re-run reproduces it, and adminLogout signs out. Every admin chip change
@@ -219,6 +220,14 @@ function wireAdmin (io, lobby, sessions, password, throttle) {
 
 		socket.on("adminSessions", gated((payload, ack) => {
 			done(ack, { ok: true, sessions: sessionList() });
+		}));
+
+		// the bank's view: every account's off-table balance, one plain row
+		// per entry by name — the file's own figures, polled like the
+		// sessions (the buy-ins and cash-outs land within a poll)
+		socket.on("adminBank", gated((payload, ack) => {
+			let store = lobby.deps.bank;
+			done(ack, { ok: true, bank: store ? store.list() : [] });
 		}));
 
 		socket.on("adminLedger", gated((payload, ack) => {

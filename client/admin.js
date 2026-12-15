@@ -1,14 +1,15 @@
 // client/admin.js — the admin back office: password gate, live roster with
 // chip overrides, sits, and kicks, table management, the session view, the
-// ledger of admin chip changes, and announcements.
+// bank of every account's balance, the ledger of admin chip changes, and
+// announcements.
 //
 // A standalone page beside the game client: it signs one socket in with the
 // admin password, then renders three keyed tables — players, tables,
-// sessions — and a ledger of every admin chip change, and lets the admin
-// override a stack, sit a player out, kick one off the table, end a
-// session, create a table with its blinds config or a join password,
-// start, close, or delete one, announce to every table, and reset every
-// player's balance back to the default buy-in.
+// sessions — a bank of every account's off-table balance, and a ledger of
+// every admin chip change, and lets the admin override a stack, sit a player
+// out, kick one off the table, end a session, create a table with its blinds
+// config or a join password, start, close, or delete one, announce to every
+// table, and reset every player's balance back to the default buy-in.
 // The views refresh on server pushes, after every action, and on a
 // two-second poll — rows update in place so a number input never loses focus
 // or the admin's typed value.
@@ -33,6 +34,7 @@ const DOM = {
 	rosterBody: document.getElementById("rosterBody"),
 	tablesBody: document.getElementById("tablesBody"),
 	sessionsBody: document.getElementById("sessionsBody"),
+	bankBody: document.getElementById("bankBody"),
 	ledgerBody: document.getElementById("ledgerBody"),
 	tableAddName: document.getElementById("tableAddName"),
 	tableAddSb: document.getElementById("tableAddSb"),
@@ -120,21 +122,23 @@ async function signIn (pw) {
 }
 
 // every view re-polls: pushes cover the roster, the registry, and the
-// ledger, but the sessions and the game's own chip movements land within a
-// poll
+// ledger, but the sessions, the bank's own movements (the buy-ins and
+// cash-outs), and the game's chip movements land within a poll
 async function refresh () {
-	let [ roster, tables, sessions, ledger ] = await Promise.all([
+	let [ roster, tables, sessions, ledger, bank ] = await Promise.all([
 		emit("adminRoster", {}),
 		emit("adminTables", {}),
 		emit("adminSessions", {}),
-		emit("adminLedger", {})
+		emit("adminLedger", {}),
+		emit("adminBank", {})
 	]);
 	// render only what came back: a missing field is no news, not an empty view
 	if(roster && roster.ok && roster.players) renderRoster(roster.players);
 	if(tables && tables.ok && tables.tables) renderTables(tables.tables);
 	if(sessions && sessions.ok && sessions.sessions) renderSessions(sessions.sessions);
 	if(ledger && ledger.ok && ledger.ledger) renderLedger(ledger.ledger);
-	if([ roster, tables, sessions, ledger ].some(a => a && a.code === "not-admin")) showGate();
+	if(bank && bank.ok && bank.bank) renderBank(bank.bank);
+	if([ roster, tables, sessions, ledger, bank ].some(a => a && a.code === "not-admin")) showGate();
 }
 
 function showGate () {
@@ -150,6 +154,7 @@ function clearViews () {
 	DOM.rosterBody.innerHTML = "";
 	DOM.tablesBody.innerHTML = "";
 	DOM.sessionsBody.innerHTML = "";
+	DOM.bankBody.innerHTML = "";
 	DOM.ledgerBody.innerHTML = "";
 	DOM.adminMsg.innerHTML = "&nbsp;";
 	DOM.broadcastInput.value = "";
@@ -540,6 +545,30 @@ function renderSessions (sessions) {
 			row.tr.remove();
 			sessionRows.delete(id);
 		}
+	}
+}
+
+// ---- the bank: every account's off-table balance, the file's own figures ----
+
+// one row per account, by name — nothing here holds focus or a typed value,
+// so the body rebuilds wholesale like the ledger's. The id rides the name's
+// title: the bank's own key, opaque, but the one thing that tells two
+// nameless entries apart
+function renderBank (entries) {
+	DOM.bankBody.innerHTML = "";
+
+	for(let e of entries) {
+		let tr = document.createElement("tr"),
+			name = document.createElement("td"),
+			balance = document.createElement("td");
+
+		name.textContent = e.name || e.id;
+		name.title = e.id;
+
+		balance.textContent = e.balance;
+
+		tr.append(name, balance);
+		DOM.bankBody.append(tr);
 	}
 }
 
