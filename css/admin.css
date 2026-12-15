@@ -142,8 +142,10 @@ td.off { color: #777777; }
   margin: 0.2rem 0;
 }
 
+/* the faces ride double the back office's old half-size: 4rem tall, the
+   seat rows growing around them (the probe's viewer holds its width) */
 .handCard {
-  height: 2rem;
+  height: 4rem;
   vertical-align: middle;
 }
 
