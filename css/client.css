@@ -1135,6 +1135,13 @@ p {
   border-radius: 4px;
 }
 
+/* the feeds' lines wear the body's own size, not the p rule's 0.8rem
+   step-down: the table's talk and the game's history are the page's
+   reading, not its footnotes */
+#messages p, #chatLog p {
+  font-size: 1rem;
+}
+
 /* the feeds' kind colours, brightened across the board for readability on
    the dark windows: the greys step up a band each (#888 → #aa, #bb → #cc),
    the error red and chat green lighten a step, and the result's gold stays
@@ -1575,18 +1582,21 @@ p {
   }
 
   /* the game log holds a fixed peek of about five lines: the feed's own
-     0.8rem type on its ~1.2 line, plus the lines' 0.1rem top and bottom
-     margins, lands ≈1.16rem a line — five of them is 5.8rem, and the
+     1rem type on its ~1.2 line, plus the lines' 0.1rem top and bottom
+     margins, lands ≈1.4rem a line — five of them is 7rem, and the
      window scrolls within it */
   #messages {
-    height: 5.8rem;
+    height: 7rem;
   }
 
   /* the chat window keeps the viewport budget: the shock absorber's own
-     arithmetic, now that the log beside it stands at its fixed peek */
+     arithmetic, now that the log beside it stands at its fixed peek —
+     the peek's step-up (the feeds' 1rem type, 7rem box) adds ≈19px to
+     the stack above the window, so the budget's measured base steps
+     with it: 590 → 610 */
   #chatLog {
-    height: max(3rem, min(25vh, 100vh - 590px));
-    height: max(3rem, min(25vh, 100dvh - 590px));
+    height: max(3rem, min(25vh, 100vh - 610px));
+    height: max(3rem, min(25vh, 100dvh - 610px));
   }
 }
 

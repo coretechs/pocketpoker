@@ -188,9 +188,9 @@ These cost debugging time; don't "simplify" them away.
     so a `:has` hook outranks a plain rule that would otherwise win on
     source order; a flex row needs `min-width: 0` or its automatic minimum
     is its text's full width (a long table name shoves the header past the
-    viewport); the log's `100dvh − 590px` is the compressed stack's *measured*
-    budget, not a round number — retune it with the probe when the stack
-    above the log changes shape.
+    viewport); the chat window's `100dvh − 610px` is the compressed
+    stack's *measured* budget, not a round number — retune it with
+    the probe when the stack above the chat changes shape.
 16. **A detached `node --test` child can spin forever, and `timeout` does
     not always catch it**: default isolation runs each test file as a child,
     so `timeout` kills the runner and orphans the spinning child (it has OOMed
