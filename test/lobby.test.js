@@ -1058,7 +1058,7 @@ test("lobby: the admin roster lists every seated player across the tables", () =
 	assert.equal(roster.find(p => p.id === "c").table, "High");
 });
 
-test("lobby: setBalance edits the bank outright, notes the ledger, tabled 'bank'", t => {
+test("lobby: setBalance edits the bank outright and notes the ledger", t => {
 	let dir = fs.mkdtempSync(path.join(os.tmpdir(), "pokerpoker-lobby-bank-"));
 	t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 	let noted = [],
@@ -1068,7 +1068,7 @@ test("lobby: setBalance edits the bank outright, notes the ledger, tabled 'bank'
 		sessions: new Sessions(),
 		bank: new BankStore(path.join(dir, "bank.json")),
 		ledger: {
-			noteChange: ( id, from, to, name, table ) => noted.push([ id, from, to, name, table ]),
+			noteChange: ( id, from, to, name ) => noted.push([ id, from, to, name ]),
 			save: () => saves++
 		},
 		options: Object.assign({}, DEFAULTS)
@@ -1082,12 +1082,12 @@ test("lobby: setBalance edits the bank outright, notes the ledger, tabled 'bank'
 	assert.equal(lobby.deps.bank.balanceOf("a"), 2500, "the bank carries the new balance");
 	assert.equal(room.table.getPlayer("a").chips, GRANT, "the seated stack rides untouched — the next buy-in carries the figure");
 	assert.equal(saves, 1, "the note is flushed");
-	assert.deepEqual(noted, [ [ "a", 0, 2500, "Ann", "bank" ] ], "the edit rides the ledger, before, after, name, and the bank's own table");
+	assert.deepEqual(noted, [ [ "a", 0, 2500, "Ann" ] ], "the edit rides the ledger, before, after, and name");
 
 	// the same value again costs the ledger nothing
 	lobby.setBalance("a", 2500);
 	assert.equal(saves, 1);
-	assert.deepEqual(noted, [ [ "a", 0, 2500, "Ann", "bank" ] ], "an unchanged balance is no change");
+	assert.deepEqual(noted, [ [ "a", 0, 2500, "Ann" ] ], "an unchanged balance is no change");
 
 	// an id the bank does not know is no bank entry — no junk minted for a typo
 	assert.equal(lobby.setBalance("nobody", 10).code, "not-found");
@@ -1110,7 +1110,7 @@ test("lobby: resetAll walks every live stack to the default, one ledger entry ea
 		io: fakeIo(),
 		sessions: new Sessions(),
 		ledger: {
-			noteChange: ( id, from, to, name, table ) => noted.push([ id, from, to, name, table ]),
+			noteChange: ( id, from, to, name ) => noted.push([ id, from, to, name ]),
 			save: () => saves++
 		},
 		options: Object.assign({}, DEFAULTS)
@@ -1127,8 +1127,8 @@ test("lobby: resetAll walks every live stack to the default, one ledger entry ea
 
 	let result = lobby.resetAll();
 	assert.deepEqual(result, { ok: true, chips: 1000, players: 3, bank: 0 }, "the count covers the seated, the sitter included");
-	assert.deepEqual(noted, [ [ "a", 900, 1000, "Ann", "House Table" ], [ "b", 1500, 1000, "Bob", "House Table" ], [ "c", 300, 1000, "Cy", "High" ] ],
-		"each reset stack rides the ledger, before, after, name, and its own table");
+	assert.deepEqual(noted, [ [ "a", 900, 1000, "Ann" ], [ "b", 1500, 1000, "Bob" ], [ "c", 300, 1000, "Cy" ] ],
+		"each reset stack rides the ledger, before, after, and name");
 	assert.equal(house.table.getPlayer("a").chips, 1000);
 	assert.equal(house.table.getPlayer("b").chips, 1000, "the sitter's stack is reset too");
 	assert.equal(high.table.getPlayer("c").chips, 1000);
@@ -1159,7 +1159,7 @@ test("lobby: the roster flags sitting-out players, and the toggle brings them ba
 		io: fakeIo(),
 		sessions: new Sessions(),
 		ledger: {
-			noteChange: ( id, from, to, name, table ) => noted.push([ id, from, to, name, table ]),
+			noteChange: ( id, from, to, name ) => noted.push([ id, from, to, name ]),
 			save: () => {}
 		},
 		options: Object.assign({}, DEFAULTS)

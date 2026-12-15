@@ -1276,7 +1276,7 @@ class Lobby {
 	// own money and ride untouched, the next buy-in carrying the new figure.
 	// An id the bank does not know answers not-found: no junk entry is minted
 	// for a typo. A real movement rides the ledger file as one of the admin's
-	// chip changes, tabled "bank" — the bank itself is no table's log line.
+	// chip changes.
 	setBalance (playerId, balance) {
 		if(typeof playerId !== "string" || !playerId.trim()) return err("bad-payload", "playerId is required");
 		if(!Number.isInteger(balance) || balance < 0) return err("bad-payload", "balance must be a whole number of at least 0");
@@ -1287,7 +1287,7 @@ class Lobby {
 		let moved = bank.setBalance(playerId.trim(), balance);
 		if(!moved) return err("not-found", "the bank holds no such account");
 		if(this.deps.ledger && moved.prev !== moved.balance) {
-			this.deps.ledger.noteChange(playerId.trim(), moved.prev, moved.balance, moved.name, "bank");
+			this.deps.ledger.noteChange(playerId.trim(), moved.prev, moved.balance, moved.name);
 			this.deps.ledger.save();
 		}
 		bank.save();
@@ -1317,7 +1317,7 @@ class Lobby {
 				let prev = p.chips;
 				p.chips = poker.DEFAULT_CHIPS;
 				if(store && prev !== p.chips) {
-					store.noteChange(p.id, prev, p.chips, p.name, room.name);
+					store.noteChange(p.id, prev, p.chips, p.name);
 					noted = true;
 				}
 			}

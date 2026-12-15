@@ -159,9 +159,10 @@ test("persistence: the admin's bank edit rides the ledger across a restart", asy
 	assert.equal(ack.ok, true);
 
 	// the change is on disk the moment the admin makes it, named and walked —
-	// the seat's buy-in emptied the entry, and the edit tabled the bank itself
+	// the seat's buy-in emptied the entry, and the edit rides the bank's own
+	// figure
 	let file = JSON.parse(fs.readFileSync(ledgerPath, "utf8"));
-	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [ [ p0.id, "bank", "Player0", 0, 2500 ] ]);
+	assert.deepEqual(file.ledger.map(e => [ e.playerId, e.name, e.from, e.to ]), [ [ p0.id, "Player0", 0, 2500 ] ]);
 
 	await shutdown(srv1, [ p0, p1, admin ]);
 
@@ -172,7 +173,7 @@ test("persistence: the admin's bank edit rides the ledger across a restart", asy
 	ack = await admin2.signIn();
 	assert.equal(ack.ok, true);
 	ack = await admin2.emit("adminLedger", {});
-	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.table, e.name, e.from, e.to ]), [ [ p0.id, "bank", "Player0", 0, 2500 ] ],
+	assert.deepEqual(ack.ledger.map(e => [ e.playerId, e.name, e.from, e.to ]), [ [ p0.id, "Player0", 0, 2500 ] ],
 		"the note survives the restart");
 });
 

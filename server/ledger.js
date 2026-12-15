@@ -2,8 +2,8 @@
 //
 // The file on disk carries one thing: the ledger, one entry per time an
 // admin changes a player's chip count (the bank edit, the reset-all's walk),
-// each with its timestamp, the before and the after, the name the change was
-// made under, and the table the player held their seat at. The store loads
+// each with its timestamp, the before and the after, and the name the change
+// was made under. The store loads
 // once at boot; noteChange() appends the
 // entry and a flush with a synchronous write lands it. A missing or corrupted
 // file just starts empty. The ledger is the file's whole history — there are
@@ -22,9 +22,7 @@ function validStack (value) {
 }
 
 // a name worth carrying: a non-blank string, trimmed; anything else is no
-// name, and the entry simply reads without one. The table's name rides the
-// same rule — an entry from before the field, or one whose caller had no
-// table, reads without one
+// name, and the entry simply reads without one
 function validName (value) {
 	return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
 }
@@ -76,7 +74,7 @@ class LedgerStore {
 		if(Array.isArray(data.ledger)) {
 			for(let e of data.ledger) {
 				if(validLedgerEntry(e)) {
-					this.ledger.push({ at: e.at, playerId: e.playerId, table: validName(e.table), name: validName(e.name), from: e.from, to: e.to });
+					this.ledger.push({ at: e.at, playerId: e.playerId, name: validName(e.name), from: e.from, to: e.to });
 				}
 			}
 		}
@@ -84,16 +82,14 @@ class LedgerStore {
 
 	// the ledger's one entry: an admin changed this id's chips. The name is
 	// the one the change was made under (the caller hands it — the store
-	// keeps no stacks to read one from), the table the one the player held
-	// their seat at, from is null when the walk had no start worth carrying,
-	// and the entry keeps the newest LEDGER_KEEP of them. Only a real note
-	// dirties the file.
-	noteChange (playerId, from, to, name, table) {
+	// keeps no stacks to read one from), from is null when the walk had no
+	// start worth carrying, and the entry keeps the newest LEDGER_KEEP of
+	// them. Only a real note dirties the file.
+	noteChange (playerId, from, to, name) {
 		if(!playerId || !validStack(to)) return false;
 		this.ledger.push({
 			at: Date.now(),
 			playerId: playerId,
-			table: validName(table),
 			name: validName(name),
 			from: validStack(from) ? from : null,
 			to: to
