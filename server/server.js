@@ -100,6 +100,21 @@ function start ({ port = process.env.PORT || 8442, options = {}, tablesPath = pa
 if(require.main === module) {
 	start().then(srv => {
 		console.log("Express server started on port " + srv.port);
+		// the exit rides close(): the halt cashes every seated stack out to
+		// the bank, and a signal that skips it loses those credits — the
+		// buy-in's debit already saved, the balance left at its post-seat
+		// zero and the stack gone with the run. close()'s synchronous first
+		// half (io, halt, grace) lands the credit before server.close waits
+		// on connections, so the second signal's at-once exit — a hung
+		// close's own escape — is safe on the money.
+		let closing = false;
+		for(let sig of [ "SIGINT", "SIGTERM", "SIGHUP" ]) {
+			process.on(sig, () => {
+				if(closing) process.exit(0);
+				closing = true;
+				srv.close().then(() => process.exit(0), () => process.exit(0));
+			});
+		}
 	});
 }
 

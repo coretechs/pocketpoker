@@ -153,7 +153,8 @@ Design rules:
   player is granted a fresh 1000 the first the bank is read for them), every
   seat removal credits the stack back, the admin's delete cashes its seated
   players out before the sweep, and a server close cashes every seated stack
-  out on the way down — the system's whole money is then conserved: grants in
+  out on the way down (the bare boot's SIGINT, SIGTERM, and SIGHUP ride it)
+  — the system's whole money is then conserved: grants in
   = Σ bank balances + Σ seated stacks. The bank is optional as the ledger's:
   a lobby without one buys in at the default, as ever.
 

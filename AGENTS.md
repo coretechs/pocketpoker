@@ -147,7 +147,15 @@ These cost debugging time; don't "simplify" them away.
    timer) — and `halt()` first cashes every seated stack out to the bank,
    the wealth riding across the restart (mid-hand wagers ride the dying hand
    as dead money ever did). Left running, a shut-down room keeps cycling
-   hands behind the closed door. Don't move the halt out of `close()`.
+   hands behind the closed door. **The bare boot's exit rides it**: the
+   `require.main` branch registers SIGINT, SIGTERM, and SIGHUP onto
+   `srv.close()` (the second signal escapes a hung close at once — close()'s
+   synchronous first half, io + halt + grace, lands the credit before
+   `server.close` waits on connections, so the escape is safe on the money).
+   A signal that skipped close() was the zeroing bug: the buy-in's debit
+   already saved, the seated stacks' credits lost with the process, and
+   every seated player's balance left at its post-seat figure. Don't move
+   the halt out of `close()`, and don't let the signals skip it.
 10. **The seat quadrant is a body-level section**, a three-column grid
     between `#player` and `#footer` — one home on every layout. Don't
     reintroduce `matchMedia` reparenting or nest it under `#main`. `renderSeats`
