@@ -88,13 +88,30 @@ td.off { color: #777777; }
 
 /* the history viewer: the stepped hand — controls over the board, the seats
    with their cards, and the settled step's result. The card faces are the
-   repo's own SVGs, sized down for the back office */
+   repo's own SVGs, sized down for the back office. It rides above the list:
+   View opens it over the hand's own row, not a screenful below it */
 #handViewer {
-  margin-top: 0.6rem;
+  margin: 0 0 0.6rem;
   padding: 0.5rem 0.6rem;
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 8px;
   max-width: 60rem;
+}
+
+/* the history's own scroll box: every settled hand rides the list and the
+   archive grows to its cap of 500, so the list scrolls in a box about a
+   dozen rows tall instead of stretching the page — the header pinned over
+   the rows it labels */
+#historyScroll {
+  max-height: 24rem;
+  overflow-y: auto;
+}
+
+#historyScroll thead th {
+  position: sticky;
+  top: 0;
+  /* the page's own black, so the scrolled rows pass beneath the header */
+  background-color: #000000;
 }
 
 .viewerBar {
