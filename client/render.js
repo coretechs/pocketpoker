@@ -458,12 +458,11 @@ function renderActions (s) {
 
 	let raiseBox = null;
 	if(legal.raise) {
-		// the street's opening wager level: the big blind preflop, nothing
-		// after. While no wager rides above it, nothing has been bet yet and
-		// this is the street's first bet — the caption and the commit
-		// button's face read Bet; above it, Raise
-		let openLevel = s.stage === 1 ? s.bb : 0,
-			verb = s.players.every(p => p.wager <= openLevel) ? "Bet" : "Raise";
+		// the verb by what the actor faces: a call to face — the blinds
+		// preflop, a bet after — makes this street's wager a Raise; facing
+		// nothing (a check, the big blind's option), the wager in is the
+		// street's first bet and reads Bet
+		let verb = legal.call ? "Raise" : "Bet";
 
 		let slider = document.createElement("input");
 		slider.type = "range";

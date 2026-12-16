@@ -822,7 +822,7 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 	assert.deepEqual((await click("All In")).payload, { type: "allin" }, "the lone All In still fires");
 });
 
-test("actions: the street's first bet reads Bet, a raise after it reads Raise", async () => {
+test("actions: facing a call reads Raise, facing nothing reads Bet", async () => {
 	let h = await harness();
 	reset(h.S);
 	let box = h.$("playerButtons");
@@ -834,12 +834,12 @@ test("actions: the street's first bet reads Bet, a raise after it reads Raise", 
 		slider.dispatchEvent(new h.dom.window.Event("input"));
 	};
 
-	// preflop, the blinds in front and nothing above them: the big blind's
-	// option is the street's first bet, the button carrying its amount
+	// preflop, the big blind's option: the blinds already in front, nothing
+	// to call — the wager in is the street's first bet, carrying its amount
 	h.applyState(snap({
 		status: "inhand", stage: 1, turn: "you",
-		players: [ seat("you", "You", { wager: 0 }), seat("ada", "Ada", { wager: 25 }) ],
-		you: { seat: 0, hand: [ "As", "Kh" ], legal: { check: true, call: false, raise: true, callAmount: 0, raiseTo: 50, raiseMax: 1000 } }
+		players: [ seat("you", "You", { wager: 25 }), seat("ada", "Ada", { wager: 10 }) ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: { check: true, call: false, raise: true, callAmount: 0, raiseTo: 50, raiseMax: 1025 } }
 	}));
 	h.render();
 	assert.equal(label().textContent, "Bet to 50");
@@ -850,7 +850,17 @@ test("actions: the street's first bet reads Bet, a raise after it reads Raise", 
 	assert.equal(label().textContent, "Bet to 75");
 	assert.equal(raiseBtn().textContent, "Bet (75)");
 
-	// preflop, a raise in front of the blinds: a Raise, not a Bet
+	// preflop, facing the blinds: the call in front makes it a Raise
+	h.applyState(snap({
+		status: "inhand", stage: 1, turn: "you",
+		players: [ seat("you", "You"), seat("ada", "Ada", { wager: 25 }) ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: { check: false, call: true, raise: true, callAmount: 25, raiseTo: 50, raiseMax: 1025 } }
+	}));
+	h.render();
+	assert.equal(label().textContent, "Raise to 50");
+	assert.equal(raiseBtn().textContent, "Raise (50)");
+
+	// preflop, a raise in front: still a Raise
 	h.applyState(snap({
 		status: "inhand", stage: 1, turn: "you",
 		players: [ seat("you", "You", { wager: 25 }), seat("ada", "Ada", { wager: 100 }) ],
