@@ -521,7 +521,7 @@ function renderActions (s) {
 		let sliderRow = el("div", "btnRow sliderRow");
 		sliderRow.append(label, slider);
 		let presetRow = el("div", "btnRow");
-		presetRow.append(presetButton("1/2", 0.5), presetButton("Pot", 1), presetButton("2x", 2));
+		presetRow.append(presetButton("1/2 Pot", 0.5), presetButton("Pot", 1), presetButton("2x Pot", 2));
 		let allin = el("button", "btnAllin", "All In");
 		allin.onclick = () => setRaise(legal.raiseMax);
 		raiseBox.append(sliderRow, presetRow, allin);
