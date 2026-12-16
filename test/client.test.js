@@ -721,13 +721,13 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 	h.render();
 
 	let buttons = () => [ ...box.querySelectorAll("button") ].map(b => b.textContent);
-	assert.deepEqual(buttons(), [ "Call 100", "Raise", "Fold", "½ pot", "¾ pot", "Pot", "All In" ],
+	assert.deepEqual(buttons(), [ "Call 100", "Raise (150)", "Fold", "½ pot", "¾ pot", "Pot", "All In" ],
 		"no check when facing a bet — the actions' column reads first, the component after");
 
 	// the area stands in two columns: the actions' column on the left, the
 	// raise component filling the right
 	assert.deepEqual([ ...box.children ].map(e => e.className), [ "actCol", "raiseBox" ]);
-	assert.deepEqual([ ...box.firstChild.children ].map(b => b.textContent), [ "Call 100", "Raise", "Fold" ]);
+	assert.deepEqual([ ...box.firstChild.children ].map(b => b.textContent), [ "Call 100", "Raise (150)", "Fold" ]);
 
 	let slider = () => box.querySelector(".raiseSlider");
 	let label = () => box.querySelector(".raiseLabel");
@@ -740,7 +740,8 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 	assert.equal(label().textContent, "Raise to 150");
 
 	// the slider, the presets, and All In live in the raise component — one
-	// bordered unit — with the Raise button outside it, reading "Raise"
+	// bordered unit — with the commit button outside it, reading the verb
+	// at the slider's amount
 	let raiseBox = box.querySelector(".raiseBox");
 	assert.ok(raiseBox);
 	assert.equal(raiseBox.querySelector(".raiseSlider"), slider());
@@ -771,7 +772,7 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 
 	assert.deepEqual((await click("Fold")).payload, { type: "fold" });
 	press("½ pot");
-	assert.deepEqual((await click("Raise")).payload, { type: "raise", to: 225 }, "raise follows the preset");
+	assert.deepEqual((await click("Raise (225)")).payload, { type: "raise", to: 225 }, "raise follows the preset");
 
 	// All In never fires on its own: it winds the slider to the max, the
 	// Raise button's face turns ALL IN, and that button commits the shove
@@ -804,7 +805,7 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 	h.render();
 	press("½ pot");
 	assert.equal(slider().value, "400", "clamped to raiseTo");
-	assert.equal(raiseBtn().textContent, "Raise", "off the max, the button reads Raise again");
+	assert.equal(raiseBtn().textContent, "Raise (400)", "off the max, the button reads Raise at the amount again");
 
 	// short stack: no raise range, no component, all-in is just a call
 	h.applyState(snap({
@@ -818,6 +819,67 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 	assert.equal(box.querySelector(".raiseBox"), null, "no raise range, no component");
 	assert.deepEqual([ ...box.children ].map(e => e.className), [ "actCol" ], "the lone column stands alone");
 	assert.deepEqual((await click("All In")).payload, { type: "allin" }, "the lone All In still fires");
+});
+
+test("actions: the street's first bet reads Bet, a raise after it reads Raise", async () => {
+	let h = await harness();
+	reset(h.S);
+	let box = h.$("playerButtons");
+	let raiseBtn = () => [ ...box.querySelectorAll("button") ].find(b => b.className.includes("btnRaise"));
+	let label = () => box.querySelector(".raiseLabel");
+	let slide = value => {
+		let slider = box.querySelector(".raiseSlider");
+		slider.value = value;
+		slider.dispatchEvent(new h.dom.window.Event("input"));
+	};
+
+	// preflop, the blinds in front and nothing above them: the big blind's
+	// option is the street's first bet, the button carrying its amount
+	h.applyState(snap({
+		status: "inhand", stage: 1, turn: "you",
+		players: [ seat("you", "You", { wager: 0 }), seat("ada", "Ada", { wager: 25 }) ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: { check: true, call: false, raise: true, callAmount: 0, raiseTo: 50, raiseMax: 1000 } }
+	}));
+	h.render();
+	assert.equal(label().textContent, "Bet to 50");
+	assert.equal(raiseBtn().textContent, "Bet (50)");
+
+	// the amount rides the slider, the verb stays
+	slide("75");
+	assert.equal(label().textContent, "Bet to 75");
+	assert.equal(raiseBtn().textContent, "Bet (75)");
+
+	// preflop, a raise in front of the blinds: a Raise, not a Bet
+	h.applyState(snap({
+		status: "inhand", stage: 1, turn: "you",
+		players: [ seat("you", "You", { wager: 25 }), seat("ada", "Ada", { wager: 100 }) ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: { check: false, call: true, raise: true, callAmount: 75, raiseTo: 150, raiseMax: 1000 } }
+	}));
+	h.render();
+	assert.equal(label().textContent, "Raise to 150");
+	assert.equal(raiseBtn().textContent, "Raise (150)");
+
+	// postflop, checked around to the actor: the first wager in is a Bet
+	h.applyState(snap({
+		status: "inhand", stage: 2, turn: "you",
+		players: [ seat("you", "You"), seat("ada", "Ada") ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: { check: true, call: false, raise: true, callAmount: 0, raiseTo: 25, raiseMax: 1000 } }
+	}));
+	h.render();
+	assert.equal(raiseBtn().textContent, "Bet (25)");
+
+	// postflop, a bet in front: a Raise
+	h.applyState(snap({
+		status: "inhand", stage: 2, turn: "you",
+		players: [ seat("you", "You"), seat("ada", "Ada", { wager: 50 }) ],
+		you: { seat: 0, hand: [ "As", "Kh" ], legal: { check: false, call: true, raise: true, callAmount: 50, raiseTo: 100, raiseMax: 1000 } }
+	}));
+	h.render();
+	assert.equal(raiseBtn().textContent, "Raise (100)");
+
+	// at the top of the range the shove face still wins over the verb
+	slide("1000");
+	assert.equal(raiseBtn().textContent, "ALL IN");
 });
 
 test("actions: the status line carries the hints while it is not my turn", async () => {

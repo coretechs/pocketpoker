@@ -458,6 +458,13 @@ function renderActions (s) {
 
 	let raiseBox = null;
 	if(legal.raise) {
+		// the street's opening wager level: the big blind preflop, nothing
+		// after. While no wager rides above it, nothing has been bet yet and
+		// this is the street's first bet — the caption and the commit
+		// button's face read Bet; above it, Raise
+		let openLevel = s.stage === 1 ? s.bb : 0,
+			verb = s.players.every(p => p.wager <= openLevel) ? "Bet" : "Raise";
+
 		let slider = document.createElement("input");
 		slider.type = "range";
 		slider.className = "raiseSlider";
@@ -466,22 +473,24 @@ function renderActions (s) {
 		slider.step = 1;
 		slider.value = legal.raiseTo;
 
-		let label = el("span", "raiseLabel", "Raise to " + slider.value);
+		let label = el("span", "raiseLabel", verb + " to " + slider.value);
 
-		// the commit button: Raise at the slider's amount, ALL IN at the top
-		// of the range — the all-in intent, which the engine reads as the
-		// shove it is
-		let raiseBtn = actionButton("Raise", () =>
+		// the commit button: the verb with the slider's amount in
+		// parentheses — "Raise (150)", "Bet (50)" — and ALL IN at the top of
+		// the range, the all-in intent, which the engine reads as the shove
+		// it is
+		let raiseBtn = actionButton(verb, () =>
 			Number(slider.value) >= Number(slider.max) ? act("allin") : act("raise", Number(slider.value)),
 			"btnRaise");
 
-		// the caption and the button's face both follow the slider; at the
-		// top of the range the button also takes a pulse class so the CSS
-		// can flare it — bigger type, pulsing gold — as the shove it is
+		// the caption and the button's face both follow the slider — the
+		// amount rides the button's text; at the top of the range the button
+		// also takes a pulse class so the CSS can flare it — bigger type,
+		// pulsing gold — as the shove it is
 		let syncRaise = () => {
-			label.textContent = "Raise to " + slider.value;
+			label.textContent = verb + " to " + slider.value;
 			let allin = Number(slider.value) >= Number(slider.max);
-			raiseBtn.textContent = allin ? "ALL IN" : "Raise";
+			raiseBtn.textContent = allin ? "ALL IN" : verb + " (" + slider.value + ")";
 			raiseBtn.classList.toggle("raiseAllin", allin);
 		};
 		slider.oninput = syncRaise;
