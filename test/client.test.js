@@ -737,6 +737,7 @@ test("actions: legal buttons, raise slider, emitted intents", async () => {
 	assert.ok(slider());
 	assert.equal(slider().min, "150");
 	assert.equal(slider().max, "950");
+	assert.equal(slider().step, "25", "the slider slides in big-blind increments");
 	assert.equal(label().textContent, "Raise to 150");
 
 	// the slider, the presets, and All In live in the raise component — one

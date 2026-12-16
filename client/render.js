@@ -470,7 +470,12 @@ function renderActions (s) {
 		slider.className = "raiseSlider";
 		slider.min = legal.raiseTo;
 		slider.max = legal.raiseMax;
-		slider.step = 1;
+		// the slider slides in increments the size of the current level's
+		// big blind: drag and arrows step the wager by one bb from the
+		// minimum, the top of the range the all-in it always reaches. A step
+		// only binds user movement — the programmatic jumps (the presets'
+		// clamped figures, All In's max) land where they land
+		slider.step = s.bb;
 		slider.value = legal.raiseTo;
 
 		let label = el("span", "raiseLabel", verb + " to " + slider.value);
