@@ -496,7 +496,8 @@ function renderActions (s) {
 		slider.oninput = syncRaise;
 		syncRaise(); // face the slider's starting value too, max included
 
-		// quick-raise presets: a fraction of the pot plus the call, kept within the legal range
+		// quick-raise presets: half the pot, the pot, and double it — each
+		// plus the call, kept within the legal range
 		let setRaise = value => {
 			slider.value = value;
 			syncRaise();
@@ -515,7 +516,7 @@ function renderActions (s) {
 		let sliderRow = el("div", "btnRow sliderRow");
 		sliderRow.append(label, slider);
 		let presetRow = el("div", "btnRow");
-		presetRow.append(presetButton("½ pot", 0.5), presetButton("¾ pot", 0.75), presetButton("Pot", 1));
+		presetRow.append(presetButton("1/2", 0.5), presetButton("Pot", 1), presetButton("2x", 2));
 		let allin = el("button", "btnAllin", "All In");
 		allin.onclick = () => setRaise(legal.raiseMax);
 		raiseBox.append(sliderRow, presetRow, allin);
