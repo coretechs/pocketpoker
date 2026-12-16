@@ -477,7 +477,9 @@ function renderActions (s) {
 		slider.step = s.bb;
 		slider.value = legal.raiseTo;
 
-		let label = el("span", "raiseLabel", verb + " to " + slider.value);
+		// the caption stands as a label over the track; the running amount
+		// rides the commit button's face, not this line
+		let label = el("span", "raiseLabel", "Amount");
 
 		// the commit button: the verb with the slider's amount in
 		// parentheses — "Raise (150)", "Bet (50)" — and ALL IN at the top of
@@ -487,12 +489,10 @@ function renderActions (s) {
 			Number(slider.value) >= Number(slider.max) ? act("allin") : act("raise", Number(slider.value)),
 			"btnRaise");
 
-		// the caption and the button's face both follow the slider — the
-		// amount rides the button's text; at the top of the range the button
-		// also takes a pulse class so the CSS can flare it — bigger type,
-		// pulsing gold — as the shove it is
+		// the button's face follows the slider — the amount rides its text;
+		// at the top of the range it also takes a pulse class so the CSS can
+		// flare it — bigger type, pulsing gold — as the shove it is
 		let syncRaise = () => {
-			label.textContent = verb + " to " + slider.value;
 			let allin = Number(slider.value) >= Number(slider.max);
 			raiseBtn.textContent = allin ? "ALL IN" : verb + " (" + slider.value + ")";
 			raiseBtn.classList.toggle("raiseAllin", allin);
@@ -520,7 +520,7 @@ function renderActions (s) {
 		let sliderRow = el("div", "btnRow sliderRow");
 		sliderRow.append(label, slider);
 		let presetRow = el("div", "btnRow");
-		presetRow.append(presetButton("1/2", 0.5), presetButton("Pot", 1), presetButton("2x", 2));
+		presetRow.append(presetButton("1/2 Pot", 0.5), presetButton("Pot", 1), presetButton("2x Pot", 2));
 		let allin = el("button", "btnAllin", "All In");
 		allin.onclick = () => setRaise(legal.raiseMax);
 		raiseBox.append(sliderRow, presetRow, allin);

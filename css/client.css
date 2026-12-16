@@ -1497,6 +1497,16 @@ p {
     white-space: nowrap;
   }
 
+  /* the preset trio's longer faces — "1/2 Pot", "2x Pot" — step down a
+     step of their own, across the phone's whole width: three buttons share
+     the component's row, and the probe measured the row bursting the box by
+     21px at the grid's step (203 of 182px at 381) and 16px at the 380
+     step — 14px lands the row inside the box at every width (184 → 162 at
+     381, the trio's 62+32+54 inside the 166px floor at 320) */
+  #playerButtons button.btnPreset {
+    font-size: 0.875rem;
+  }
+
   /* the caption rides beside the track on the phone's folded component,
      not above it — one 2.75rem row */
   #playerButtons .sliderRow {
@@ -1640,6 +1650,8 @@ p {
   #playerButtons .raiseLabel {
     font-size: 1rem;
   }
+
+  /* the presets keep the phone's 0.875rem step from the 600px block */
 
   #playerButtons .btnRow {
     gap: 0.2rem;
